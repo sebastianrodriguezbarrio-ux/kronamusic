@@ -3,6 +3,7 @@
   "appName": "KRONA",
   "webDir": ".output/public",
   "server": {
-    "androidScheme": "https"
+    "url": "https://TU-ENLACE-AQUI.com",
+    "cleartext": false
   }
 }
