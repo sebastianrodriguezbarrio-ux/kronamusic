@@ -30,6 +30,7 @@ import {
   Verified,
 } from "@/components/krona/ui";
 import { RewardAdCard, VerifiedPromo } from "@/components/krona/premium";
+import { AccountCard, MediaLibrary } from "@/components/krona/cloud";
 import { EqBars } from "@/components/krona/Waveform";
 import { Switch } from "@/components/ui/switch";
 import { ACHIEVEMENTS, formatCount, ME_ID } from "@/lib/krona/data";
@@ -216,6 +217,7 @@ function Perfil() {
         </div>
 
         <div className="mt-4 space-y-2">
+          <AccountCard />
           <VerifiedPromo />
           <RewardAdCard />
         </div>
@@ -320,6 +322,9 @@ function Perfil() {
             );
           })}
         </ul>
+
+        <h2 className="mt-6 mb-3 font-display text-sm font-bold">Mis enlaces multimedia</h2>
+        <MediaLibrary />
       </div>
 
       <Sheet

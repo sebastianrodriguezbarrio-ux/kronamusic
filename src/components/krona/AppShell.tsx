@@ -8,6 +8,7 @@ import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
 import { AdPlayer, VerifiedSheet, WalletSheet } from "./premium";
+import { AuthSheet } from "./cloud";
 import { StudioExpress } from "./StudioExpress";
 import { Coin, KAvatar } from "./ui";
 
@@ -33,6 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <VerifiedSheet />
         <WalletSheet />
         <AdPlayer />
+        <AuthSheet />
         <div
           ref={setOverlay}
           className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto"

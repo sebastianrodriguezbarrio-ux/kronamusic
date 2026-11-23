@@ -33,7 +33,7 @@ export function MediaPreview({
 }: {
   kind: MediaKind;
   url: string;
-  className?: string;
+  className?: string | undefined;
 }) {
   if (kind === "image")
     return (
