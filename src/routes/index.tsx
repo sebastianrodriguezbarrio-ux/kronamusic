@@ -5,16 +5,24 @@ import { CommentsSheet } from "@/components/krona/arena/CommentsSheet";
 import { Duels } from "@/components/krona/arena/Duels";
 import { FeedCard } from "@/components/krona/arena/FeedCard";
 import { ShareSheet } from "@/components/krona/arena/ShareSheet";
+import { FeedAdCard } from "@/components/krona/premium";
 import { Segmented } from "@/components/krona/ui";
+import { interleaveAds } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "Arena · KRONA" },
-      { name: "description", content: "Descubre temas urbanos emergentes, vota en duelos 1v1 y gana Krones en KRONA." },
+      {
+        name: "description",
+        content: "Descubre temas urbanos emergentes, vota en duelos 1v1 y gana Krones en KRONA.",
+      },
       { property: "og:title", content: "Arena · KRONA" },
-      { property: "og:description", content: "Feed de trap, reggaetón, R&B, rap y drill emergente con duelos 1v1." },
+      {
+        property: "og:description",
+        content: "Feed de trap, reggaetón, R&B, rap y drill emergente con duelos 1v1.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -26,7 +34,7 @@ function Arena() {
   const [tab, setTab] = useState<"para-ti" | "duelos">("para-ti");
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<string | null>(null);
-  const { songs } = useKrona();
+  const { songs, verified } = useKrona();
   const feed = [...songs].sort((a, b) => Number(!!b.boosted) - Number(!!a.boosted));
 
   return (
@@ -44,11 +52,21 @@ function Arena() {
       <div key={tab} className="animate-screen min-h-0 flex-1">
         {tab === "para-ti" ? (
           <div className="no-scrollbar h-full snap-y snap-mandatory overflow-y-auto px-3">
-            {feed.map((s) => (
-              <div key={s.id} className="h-full snap-start pb-3">
-                <FeedCard song={s} onComments={() => setCommentsFor(s.id)} onShare={() => setShareFor(s.id)} />
-              </div>
-            ))}
+            {interleaveAds(feed, verified).map((e) =>
+              e.kind === "ad" ? (
+                <div key={`ad-${e.slot}`} className="h-full snap-start pb-3">
+                  <FeedAdCard slot={e.slot} />
+                </div>
+              ) : (
+                <div key={e.item.id} className="h-full snap-start pb-3">
+                  <FeedCard
+                    song={e.item}
+                    onComments={() => setCommentsFor(e.item.id)}
+                    onShare={() => setShareFor(e.item.id)}
+                  />
+                </div>
+              ),
+            )}
           </div>
         ) : (
           <Duels />

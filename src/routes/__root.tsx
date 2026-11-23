@@ -87,10 +87,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { title: "KRONA · La arena de los artistas urbanos emergentes" },
-      { name: "description", content: "Sube tus temas, compite en duelos 1v1, sube en los rankings y forma tu clan en KRONA." },
+      {
+        name: "description",
+        content:
+          "Sube tus temas, compite en duelos 1v1, sube en los rankings y forma tu clan en KRONA.",
+      },
       { name: "author", content: "KRONA" },
       { property: "og:title", content: "KRONA · La arena de los artistas urbanos emergentes" },
-      { property: "og:description", content: "Trap, reggaetón, R&B, rap y drill emergente. Duelos, rankings y clanes." },
+      {
+        property: "og:description",
+        content: "Trap, reggaetón, R&B, rap y drill emergente. Duelos, rankings y clanes.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

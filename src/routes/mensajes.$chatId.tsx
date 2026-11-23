@@ -56,24 +56,40 @@ function ChatView({ chatId }: { chatId: string }) {
   }, [chat.messages.length, typing[chatId]]);
 
   const clan = clans.find((c) => c.id === chat.clanId);
-  const subtitle = chat.kind === "clan"
-    ? `${(clan?.memberIds.length ?? 0) + (clan?.extraMembers ?? 0)}/${CLAN_MAX_MEMBERS} miembros`
-    : typing[chatId]
-      ? "escribiendo…"
-      : chat.online
-        ? "En línea"
-        : meta.person?.role ?? "";
+  const subtitle =
+    chat.kind === "clan"
+      ? `${(clan?.memberIds.length ?? 0) + (clan?.extraMembers ?? 0)}/${CLAN_MAX_MEMBERS} miembros`
+      : typing[chatId]
+        ? "escribiendo…"
+        : chat.online
+          ? "En línea"
+          : (meta.person?.role ?? "");
 
   return (
     <div className="flex h-full flex-col">
       <header className="glass z-10 flex shrink-0 items-center gap-3 border-b border-border px-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3">
-        <Link to="/mensajes" aria-label="Volver" className="pressable flex size-9 items-center justify-center rounded-full hover:bg-accent">
+        <Link
+          to="/mensajes"
+          aria-label="Volver"
+          className="pressable flex size-9 items-center justify-center rounded-full hover:bg-accent"
+        >
           <ChevronLeft className="size-6" />
         </Link>
-        {meta.clan ? <ClanBadge badge={meta.clan.badge} tone={meta.clan.tone} size={40} /> : meta.person && <KAvatar artist={meta.person} size={40} />}
+        {meta.clan ? (
+          <ClanBadge badge={meta.clan.badge} tone={meta.clan.tone} size={40} />
+        ) : (
+          meta.person && <KAvatar artist={meta.person} size={40} />
+        )}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold">{meta.title}</p>
-          <p className={cn("truncate text-xs", typing[chatId] || chat.online ? "text-primary" : "text-muted-foreground")}>{subtitle}</p>
+          <p
+            className={cn(
+              "truncate text-xs",
+              typing[chatId] || chat.online ? "text-primary" : "text-muted-foreground",
+            )}
+          >
+            {subtitle}
+          </p>
         </div>
       </header>
 
@@ -85,19 +101,38 @@ function ChatView({ chatId }: { chatId: string }) {
           const showAuthor = chat.kind === "clan" && !mine && prev?.from !== m.from;
           const author = mine ? null : artist(m.from);
           return (
-            <div key={m.id} className={cn("animate-fade flex items-end gap-2", mine ? "justify-end" : "justify-start")}>
+            <div
+              key={m.id}
+              className={cn(
+                "animate-fade flex items-end gap-2",
+                mine ? "justify-end" : "justify-start",
+              )}
+            >
               {!mine && chat.kind === "clan" && (
-                <span className="w-7 shrink-0">{showAuthor && author && <KAvatar artist={author} size={28} />}</span>
+                <span className="w-7 shrink-0">
+                  {showAuthor && author && <KAvatar artist={author} size={28} />}
+                </span>
               )}
               <div
                 className={cn(
                   "max-w-[78%] rounded-3xl px-4 py-2.5 text-sm",
-                  mine ? "rounded-br-lg bg-primary text-primary-foreground" : "rounded-bl-lg border border-border bg-card",
+                  mine
+                    ? "rounded-br-lg bg-primary text-primary-foreground"
+                    : "rounded-bl-lg border border-border bg-card",
                 )}
               >
-                {showAuthor && author && <p className="mb-0.5 text-[11px] font-bold text-primary">{author.name}</p>}
+                {showAuthor && author && (
+                  <p className="mb-0.5 text-[11px] font-bold text-primary">{author.name}</p>
+                )}
                 <p className="leading-snug">{m.text}</p>
-                <p className={cn("mt-1 text-right text-[10px]", mine ? "text-primary-foreground/60" : "text-muted-foreground")}>{m.time}</p>
+                <p
+                  className={cn(
+                    "mt-1 text-right text-[10px]",
+                    mine ? "text-primary-foreground/60" : "text-muted-foreground",
+                  )}
+                >
+                  {m.time}
+                </p>
               </div>
             </div>
           );
@@ -106,7 +141,11 @@ function ChatView({ chatId }: { chatId: string }) {
           <div className="flex justify-start">
             <div className="flex gap-1 rounded-3xl rounded-bl-lg border border-border bg-card px-4 py-3">
               {[0, 150, 300].map((d) => (
-                <span key={d} className="size-1.5 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${d}ms` }} />
+                <span
+                  key={d}
+                  className="size-1.5 animate-bounce rounded-full bg-muted-foreground"
+                  style={{ animationDelay: `${d}ms` }}
+                />
               ))}
             </div>
           </div>
@@ -123,8 +162,20 @@ function ChatView({ chatId }: { chatId: string }) {
           setText("");
         }}
       >
-        <input className={cn(inputClass, "rounded-full")} placeholder="Escribe un mensaje…" value={text} onChange={(e) => setText(e.target.value)} aria-label="Mensaje" />
-        <KButton type="submit" size="icon" className="size-11 shrink-0" disabled={!text.trim()} aria-label="Enviar">
+        <input
+          className={cn(inputClass, "rounded-full")}
+          placeholder="Escribe un mensaje…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          aria-label="Mensaje"
+        />
+        <KButton
+          type="submit"
+          size="icon"
+          className="size-11 shrink-0"
+          disabled={!text.trim()}
+          aria-label="Enviar"
+        >
           <SendHorizontal className="size-4" />
         </KButton>
       </form>

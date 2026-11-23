@@ -1,5 +1,19 @@
 import { useNavigate } from "@tanstack/react-router";
-import { AudioLines, Check, ImagePlus, Link2, Rocket, Upload, X } from "lucide-react";
+import {
+  AudioLines,
+  BadgeCheck,
+  Check,
+  Clapperboard,
+  Crown,
+  ImagePlus,
+  Link2,
+  Lock,
+  Play,
+  Rocket,
+  Upload,
+  Video,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -7,7 +21,12 @@ import cover6 from "@/assets/cover-6.jpg";
 import { formatTime, ME_ID, PLATFORMS, waveformFor, type ExternalPlatform } from "@/lib/krona/data";
 import {
   BOOST_COST,
+  canUpload,
+  canUploadVideo,
   clampSnippetStart,
+  FREE_DAILY_UPLOADS,
+  showsAds,
+  uploadsLeft,
   GENRES,
   SNIPPET_SECONDS,
   validateUpload,
@@ -18,7 +37,9 @@ import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 
+import { UploadAdBlock } from "./premium";
 import { Coin, FieldLabel, genreTone, inputClass, KButton, toneSoft } from "./ui";
+import type { Song } from "@/lib/krona/data";
 
 const MODES: { value: UploadMode; hint: string }[] = [
   { value: "Lanzamiento", hint: "Entra al feed y rankings" },
@@ -27,9 +48,30 @@ const MODES: { value: UploadMode; hint: string }[] = [
 ];
 
 export function StudioExpress() {
-  const { studioOpen, setStudioOpen, overlay, krones, addSong, spend, toast } = useKrona();
+  const {
+    studioOpen,
+    setStudioOpen,
+    overlay,
+    krones,
+    addSong,
+    spend,
+    toast,
+    verified,
+    setVerifiedOpen,
+    uploadQuota,
+    registerUpload,
+    unlockExtraUpload,
+    showAd,
+  } = useKrona();
   const navigate = useNavigate();
-  const [audio, setAudio] = useState<{ name: string; duration: number } | null>(null);
+  const [media, setMedia] = useState<"audio" | "video">("audio");
+  const [audio, setAudio] = useState<{
+    name: string;
+    duration: number;
+    url?: string | undefined;
+  } | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const pending = useRef<Song | null>(null);
   const [cover, setCover] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [genre, setGenre] = useState<Genre | null>(null);
@@ -54,7 +96,42 @@ export function StudioExpress() {
     setErrors([]);
   }, [studioOpen]);
 
+  // Losing Verified while video is selected falls back to audio.
+  useEffect(() => {
+    if (!canUploadVideo(verified) && media === "video") {
+      setMedia("audio");
+      setAudio(null);
+    }
+  }, [verified, media]);
+
+  // Simulated upload: progress runs on a timer and the screen closes itself at 100%.
+  const uploading = progress !== null;
+  useEffect(() => {
+    if (!uploading) return;
+    const id = setInterval(() => {
+      setProgress((p) => (p === null ? null : Math.min(100, p + 4)));
+    }, 120);
+    return () => clearInterval(id);
+  }, [uploading]);
+
+  useEffect(() => {
+    if (progress !== 100 || !pending.current) return;
+    const s = pending.current;
+    pending.current = null;
+    addSong(s);
+    registerUpload();
+    toast(`¡"${s.title}" publicado en ${s.genre}!`);
+    setProgress(null);
+    setStudioOpen(false);
+    reset();
+    void navigate({ to: "/perfil" });
+  }, [progress]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const left = uploadsLeft(uploadQuota, verified);
+  const limitReached = !canUpload(uploadQuota, verified);
+
   function reset() {
+    setMedia("audio");
     setAudio(null);
     setCover(null);
     setTitle("");
@@ -71,25 +148,46 @@ export function StudioExpress() {
   function onAudio(file: File | undefined) {
     if (!file) return;
     const url = URL.createObjectURL(file);
-    const el = new Audio();
+    const isVideo = media === "video";
+    const el = isVideo ? document.createElement("video") : new Audio();
     el.preload = "metadata";
     el.onloadedmetadata = () => {
       const d = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 180;
-      setAudio({ name: file.name, duration: d });
+      setAudio({ name: file.name, duration: d, url: isVideo ? url : undefined });
       setSnippetStart(clampSnippetStart(d * 0.25, d));
-      URL.revokeObjectURL(url);
+      if (!isVideo) URL.revokeObjectURL(url);
     };
-    el.onerror = () => setAudio({ name: file.name, duration: 180 });
+    el.onerror = () => setAudio({ name: file.name, duration: 180, url: isVideo ? url : undefined });
     el.src = url;
     if (!title) setTitle(file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "));
   }
 
   function publish() {
-    const errs = validateUpload({ hasAudio: !!audio, title, genre, mode, boost }, krones);
+    const errs = validateUpload(
+      { hasAudio: !!audio, media, title, genre, mode, boost },
+      krones,
+      verified,
+    );
     setErrors(errs);
     if (errs.length || !genre) return;
+    if (limitReached) {
+      showAd({
+        reason: "Subida extra",
+        finishLabel: "Desbloquear y publicar",
+        onDone: () => {
+          unlockExtraUpload();
+          startUpload();
+        },
+      });
+      return;
+    }
+    startUpload();
+  }
+
+  function startUpload() {
+    if (!genre) return;
     if (boost && !spend(BOOST_COST, "Impulso de tema")) return;
-    addSong({
+    pending.current = {
       id: `u${Date.now()}`,
       title: title.trim(),
       artistId: ME_ID,
@@ -108,40 +206,123 @@ export function StudioExpress() {
       mix: mix || undefined,
       link: link ? { platform, url: link } : undefined,
       boosted: boost,
+      videoUrl: media === "video" ? audio?.url : undefined,
       createdLabel: "ahora",
-    });
-    toast(`¡"${title.trim()}" publicado en ${genre}!`);
-    setStudioOpen(false);
-    reset();
-    void navigate({ to: "/perfil" });
+    };
+    setProgress(0);
   }
 
   if (!studioOpen || !overlay) return null;
 
   return createPortal(
-    <div className="animate-sheet absolute inset-0 z-50 flex flex-col bg-background" role="dialog" aria-label="Estudio Express">
+    <div
+      className="animate-sheet absolute inset-0 z-50 flex flex-col bg-background"
+      role="dialog"
+      aria-label="Estudio Express"
+    >
       <div className="flex shrink-0 items-center justify-between px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3">
-        <KButton variant="soft" size="iconSm" onClick={() => setStudioOpen(false)} aria-label="Cerrar">
+        <KButton
+          variant="soft"
+          size="iconSm"
+          onClick={() => setStudioOpen(false)}
+          aria-label="Cerrar"
+        >
           <X className="size-4" />
         </KButton>
         <h2 className="font-display text-base font-bold">
           Estudio <span className="text-primary">Express</span>
         </h2>
         <span className="flex items-center gap-1 text-xs font-bold text-muted-foreground">
-          <Coin /> {krones}
+          <Coin /> {krones >= 10_000 ? `${Math.floor(krones / 1000)}K` : krones}
         </span>
+      </div>
+
+      <div className="shrink-0 px-4 pb-3">
+        {verified ? (
+          <p className="flex items-center gap-1.5 text-xs font-bold text-primary">
+            <BadgeCheck className="size-4" /> Verificado · subidas ilimitadas y sin anuncios
+          </p>
+        ) : limitReached ? (
+          <div className="rounded-2xl border border-gold/40 bg-gold/10 p-3">
+            <p className="text-sm font-bold text-gold">
+              Usaste tus {FREE_DAILY_UPLOADS} subidas gratis de hoy
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Mira un anuncio al publicar para desbloquear una subida extra, o hazte Verificado para
+              subir sin límite.
+            </p>
+            <button
+              type="button"
+              onClick={() => setVerifiedOpen(true)}
+              className="mt-2 text-xs font-black text-primary"
+            >
+              Obtener Verificado →
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between rounded-full border border-border bg-card px-3 py-1.5 text-xs">
+            <span className="font-semibold text-muted-foreground">Subidas gratis hoy</span>
+            <span className="font-display font-bold text-primary">
+              {left} de {FREE_DAILY_UPLOADS}
+              {uploadQuota.extra ? ` +${uploadQuota.extra}` : ""}
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="no-scrollbar flex-1 space-y-6 overflow-y-auto px-4 pb-6">
         {/* Audio */}
         <section>
-          <FieldLabel required>Archivo de audio</FieldLabel>
+          <FieldLabel>Tipo de subida</FieldLabel>
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            {(
+              [
+                { value: "audio", label: "Audio", icon: AudioLines },
+                { value: "video", label: "Video", icon: Video },
+              ] as const
+            ).map((m) => {
+              const locked = m.value === "video" && !canUploadVideo(verified);
+              return (
+                <button
+                  key={m.value}
+                  type="button"
+                  onClick={() => {
+                    if (locked) {
+                      setVerifiedOpen(true);
+                      return;
+                    }
+                    if (m.value !== media) {
+                      setMedia(m.value);
+                      setAudio(null);
+                    }
+                  }}
+                  className={cn(
+                    "pressable flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-bold",
+                    media === m.value
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-card text-muted-foreground",
+                  )}
+                >
+                  <m.icon className="size-4" /> {m.label}
+                  {locked && (
+                    <span className="flex items-center gap-0.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[9px] font-black text-primary">
+                      <Lock className="size-2.5" /> VERIFICADO
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <FieldLabel required>
+            {media === "video" ? "Archivo de video" : "Archivo de audio"}
+          </FieldLabel>
           <input
+            key={media}
             ref={audioInput}
             type="file"
-            accept="audio/*"
+            accept={media === "video" ? "video/*" : "audio/*"}
             className="hidden"
-            aria-label="Archivo de audio"
+            aria-label={media === "video" ? "Archivo de video" : "Archivo de audio"}
             onChange={(e) => onAudio(e.target.files?.[0])}
           />
           <button
@@ -152,13 +333,36 @@ export function StudioExpress() {
               audio ? "border-primary/60 bg-primary/5" : "border-border-strong bg-card",
             )}
           >
-            <span className={cn("flex size-11 items-center justify-center rounded-xl", audio ? "bg-primary text-primary-foreground" : "bg-elevated text-primary")}>
-              {audio ? <AudioLines className="size-5" /> : <Upload className="size-5" />}
+            <span
+              className={cn(
+                "flex size-11 items-center justify-center rounded-xl",
+                audio ? "bg-primary text-primary-foreground" : "bg-elevated text-primary",
+              )}
+            >
+              {audio ? (
+                media === "video" ? (
+                  <Clapperboard className="size-5" />
+                ) : (
+                  <AudioLines className="size-5" />
+                )
+              ) : (
+                <Upload className="size-5" />
+              )}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-bold">{audio ? audio.name : "Selecciona tu tema"}</span>
+              <span className="block truncate text-sm font-bold">
+                {audio
+                  ? audio.name
+                  : media === "video"
+                    ? "Selecciona tu video"
+                    : "Selecciona tu tema"}
+              </span>
               <span className="block text-xs text-muted-foreground">
-                {audio ? `Duración ${formatTime(audio.duration)} · Toca para cambiar` : "MP3, WAV o M4A · máx. 50 MB"}
+                {audio
+                  ? `Duración ${formatTime(audio.duration)} · Toca para cambiar`
+                  : media === "video"
+                    ? "MP4 o MOV · máx. 200 MB"
+                    : "MP3, WAV o M4A · máx. 50 MB"}
               </span>
             </span>
           </button>
@@ -185,7 +389,11 @@ export function StudioExpress() {
               className="pressable flex size-[88px] items-center justify-center overflow-hidden rounded-2xl border border-dashed border-border-strong bg-card text-muted-foreground"
               aria-label="Elegir portada"
             >
-              {cover ? <img src={cover} alt="Portada" className="size-full object-cover" /> : <ImagePlus className="size-6" />}
+              {cover ? (
+                <img src={cover} alt="Portada" className="size-full object-cover" />
+              ) : (
+                <ImagePlus className="size-6" />
+              )}
             </button>
           </div>
           <div className="min-w-0 flex-1">
@@ -197,7 +405,9 @@ export function StudioExpress() {
               maxLength={60}
               onChange={(e) => setTitle(e.target.value)}
             />
-            <p className="mt-1.5 text-[11px] text-muted-foreground">Sin portada usamos un arte KRONA por defecto.</p>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Sin portada usamos un arte KRONA por defecto.
+            </p>
           </div>
         </section>
 
@@ -225,7 +435,10 @@ export function StudioExpress() {
             </div>
             <div
               className="pointer-events-none absolute inset-y-2 rounded-xl border-2 border-primary glow"
-              style={{ left: `calc(0.75rem + ${winStart} * (100% - 1.5rem))`, width: `calc(${winWidth} * (100% - 1.5rem))` }}
+              style={{
+                left: `calc(0.75rem + ${winStart} * (100% - 1.5rem))`,
+                width: `calc(${winWidth} * (100% - 1.5rem))`,
+              }}
             />
             <input
               type="range"
@@ -238,7 +451,9 @@ export function StudioExpress() {
               className="mt-3 w-full accent-primary"
             />
           </div>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">Arrastra para elegir la parte que suena en el feed y los duelos.</p>
+          <p className="mt-1.5 text-[11px] text-muted-foreground">
+            Arrastra para elegir la parte que suena en el feed y los duelos.
+          </p>
         </section>
 
         {/* Genre */}
@@ -252,14 +467,18 @@ export function StudioExpress() {
                 onClick={() => setGenre(g)}
                 className={cn(
                   "pressable flex h-11 items-center justify-center rounded-xl border px-0.5 text-[11px] font-bold",
-                  genre === g ? cn("border-transparent", toneSoft[genreTone[g]], "ring-2 ring-current") : "border-border bg-card text-muted-foreground",
+                  genre === g
+                    ? cn("border-transparent", toneSoft[genreTone[g]], "ring-2 ring-current")
+                    : "border-border bg-card text-muted-foreground",
                 )}
               >
                 {g}
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">Tu tema aparecerá en el feed y ranking de este género.</p>
+          <p className="mt-1.5 text-[11px] text-muted-foreground">
+            Tu tema aparecerá en el feed y ranking de este género.
+          </p>
         </section>
 
         {/* Mode */}
@@ -280,7 +499,14 @@ export function StudioExpress() {
                   <span className="block text-sm font-bold">{m.value}</span>
                   <span className="block text-xs text-muted-foreground">{m.hint}</span>
                 </span>
-                <span className={cn("flex size-5 items-center justify-center rounded-full border-2", mode === m.value ? "border-primary bg-primary text-primary-foreground" : "border-border-strong")}>
+                <span
+                  className={cn(
+                    "flex size-5 items-center justify-center rounded-full border-2",
+                    mode === m.value
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border-strong",
+                  )}
+                >
                   {mode === m.value && <Check className="size-3" strokeWidth={4} />}
                 </span>
               </button>
@@ -299,7 +525,9 @@ export function StudioExpress() {
                 onClick={() => setPlatform(p)}
                 className={cn(
                   "pressable h-8 flex-1 rounded-full border text-[11px] font-bold",
-                  platform === p ? "border-primary text-primary" : "border-border text-muted-foreground",
+                  platform === p
+                    ? "border-primary text-primary"
+                    : "border-border text-muted-foreground",
                 )}
               >
                 {p}
@@ -323,11 +551,21 @@ export function StudioExpress() {
         <section className="grid grid-cols-2 gap-3">
           <label>
             <FieldLabel>Beatmaker</FieldLabel>
-            <input className={inputClass} placeholder="Ej. Toxic Beats" value={beatmaker} onChange={(e) => setBeatmaker(e.target.value)} />
+            <input
+              className={inputClass}
+              placeholder="Ej. Toxic Beats"
+              value={beatmaker}
+              onChange={(e) => setBeatmaker(e.target.value)}
+            />
           </label>
           <label>
             <FieldLabel>Mezcla</FieldLabel>
-            <input className={inputClass} placeholder="Ej. Vela Mix" value={mix} onChange={(e) => setMix(e.target.value)} />
+            <input
+              className={inputClass}
+              placeholder="Ej. Vela Mix"
+              value={mix}
+              onChange={(e) => setMix(e.target.value)}
+            />
           </label>
         </section>
 
@@ -344,10 +582,16 @@ export function StudioExpress() {
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-bold">Impulsar tema</span>
             <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Coin className="size-3.5 text-[7px]" /> {BOOST_COST} Krones · hasta 5x más visibilidad
+              <Coin className="size-3.5 text-[7px]" /> {BOOST_COST} Krones · hasta 5x más
+              visibilidad
             </span>
           </span>
-          <Switch checked={boost} onCheckedChange={setBoost} disabled={krones < BOOST_COST && !boost} aria-label="Impulsar tema" />
+          <Switch
+            checked={boost}
+            onCheckedChange={setBoost}
+            disabled={krones < BOOST_COST && !boost}
+            aria-label="Impulsar tema"
+          />
         </section>
 
         {errors.length > 0 && (
@@ -360,9 +604,9 @@ export function StudioExpress() {
       </div>
 
       <div className="shrink-0 border-t border-border px-4 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
-        <KButton size="lg" className="w-full" onClick={publish}>
-          <Upload className="size-4" />
-          Publicar tema
+        <KButton size="lg" className="w-full" onClick={publish} disabled={uploading}>
+          {limitReached ? <Play className="size-4 fill-current" /> : <Upload className="size-4" />}
+          {limitReached ? "Ver anuncio y publicar" : "Publicar tema"}
           {boost && (
             <span className="flex items-center gap-1 rounded-full bg-primary-foreground/15 px-2 py-0.5 text-xs">
               −{BOOST_COST} K
@@ -370,6 +614,37 @@ export function StudioExpress() {
           )}
         </KButton>
       </div>
+
+      {uploading && (
+        <div
+          className="animate-fade absolute inset-0 z-10 flex flex-col justify-center gap-5 bg-background/95 px-6"
+          role="status"
+          aria-label="Subiendo tema"
+        >
+          <div className="text-center">
+            <span className="glow mx-auto flex size-16 items-center justify-center rounded-2xl bg-lime-gradient text-primary-foreground">
+              <Upload className="size-7 animate-bounce" />
+            </span>
+            <p className="mt-4 font-display text-lg font-bold">Subiendo “{title.trim()}”</p>
+            <p className="text-xs text-muted-foreground">
+              {media === "video" ? "Procesando video" : "Procesando audio"} · {progress}%
+            </p>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
+            <div
+              className="h-full rounded-full bg-primary transition-[width] duration-150 ease-linear"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          {showsAds(verified) ? (
+            <UploadAdBlock />
+          ) : (
+            <p className="flex items-center justify-center gap-1.5 text-xs font-bold text-primary">
+              <Crown className="size-4" /> Subida Verificada sin anuncios
+            </p>
+          )}
+        </div>
+      )}
     </div>,
     overlay,
   );

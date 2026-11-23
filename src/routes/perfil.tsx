@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+  Camera,
   ExternalLink,
   Flame,
   Handshake,
@@ -12,7 +13,7 @@ import {
   Swords,
   Trophy,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import banner from "@/assets/profile-banner.jpg";
 import {
@@ -28,6 +29,7 @@ import {
   toneSoft,
   Verified,
 } from "@/components/krona/ui";
+import { RewardAdCard, VerifiedPromo } from "@/components/krona/premium";
 import { EqBars } from "@/components/krona/Waveform";
 import { Switch } from "@/components/ui/switch";
 import { ACHIEVEMENTS, formatCount, ME_ID } from "@/lib/krona/data";
@@ -38,7 +40,10 @@ export const Route = createFileRoute("/perfil")({
   head: () => ({
     meta: [
       { title: "Mi perfil · KRONA" },
-      { name: "description", content: "Tu perfil de artista en KRONA: temas, logros, clan y saldo de Krones." },
+      {
+        name: "description",
+        content: "Tu perfil de artista en KRONA: temas, logros, clan y saldo de Krones.",
+      },
       { property: "og:title", content: "Mi perfil · KRONA" },
       { property: "og:description", content: "Perfil de artista urbano emergente en KRONA." },
       { property: "og:type", content: "profile" },
@@ -48,7 +53,14 @@ export const Route = createFileRoute("/perfil")({
   component: Perfil,
 });
 
-const achievementIcons = { trophy: Trophy, swords: Swords, rocket: Rocket, shield: Shield, flame: Flame, headphones: Headphones };
+const achievementIcons = {
+  trophy: Trophy,
+  swords: Swords,
+  rocket: Rocket,
+  shield: Shield,
+  flame: Flame,
+  headphones: Headphones,
+};
 
 const PROMO_PACKS = [
   { cost: 50, label: "Chispa", reach: "≈ 2K oyentes · 24 h" },
@@ -57,7 +69,20 @@ const PROMO_PACKS = [
 ];
 
 function Perfil() {
-  const { artist, krones, songs, clans, myClanId, profile, boostSong, setCommunityTab } = useKrona();
+  const {
+    artist,
+    krones,
+    songs,
+    clans,
+    myClanId,
+    profile,
+    updateProfile,
+    boostSong,
+    setCommunityTab,
+    verified,
+    setWalletOpen,
+    toast,
+  } = useKrona();
   const player = usePlayer();
   const navigate = useNavigate();
   const me = artist(ME_ID);
@@ -68,13 +93,40 @@ function Perfil() {
   const [promoteId, setPromoteId] = useState<string | null>(null);
   const [pack, setPack] = useState(100);
   const promoteSong = mySongs.find((s) => s.id === promoteId);
+  const bannerInput = useRef<HTMLInputElement>(null);
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const pickImage = (key: "avatar" | "banner", file: File | undefined) => {
+    if (!file) return;
+    updateProfile({ ...profile, [key]: URL.createObjectURL(file) });
+    toast(key === "avatar" ? "Foto de perfil actualizada" : "Banner actualizado");
+  };
 
   return (
     <div className="no-scrollbar h-full overflow-y-auto pb-6">
       {/* Banner */}
       <div className="relative h-36">
-        <img src={banner} alt="" className="size-full object-cover" />
+        <img
+          src={profile.banner ?? banner}
+          alt="Banner del perfil"
+          className="size-full object-cover"
+        />
         <div className="bg-banner-fade absolute inset-0" />
+        <input
+          ref={bannerInput}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          aria-label="Elegir banner"
+          onChange={(e) => pickImage("banner", e.target.files?.[0])}
+        />
+        <KButton
+          variant="glass"
+          size="sm"
+          className="absolute top-3 left-3"
+          onClick={() => bannerInput.current?.click()}
+        >
+          <Camera className="size-4" /> Banner
+        </KButton>
         <KButton
           variant="glass"
           size="icon"
@@ -88,19 +140,43 @@ function Perfil() {
 
       <div className="relative -mt-12 px-4">
         <div className="flex items-end justify-between">
-          <KAvatar artist={me} size={92} ring />
-          <div className="mb-1 flex items-center gap-2 rounded-2xl border border-primary/40 bg-card px-3 py-2">
+          <div className="relative">
+            <KAvatar artist={me} size={92} ring />
+            <input
+              ref={avatarInput}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              aria-label="Elegir foto de perfil"
+              onChange={(e) => pickImage("avatar", e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              onClick={() => avatarInput.current?.click()}
+              aria-label="Cambiar foto de perfil"
+              className="pressable absolute right-0 bottom-0 flex size-8 items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground"
+            >
+              <Camera className="size-4" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWalletOpen(true)}
+            className="pressable mb-1 flex items-center gap-2 rounded-2xl border border-primary/40 bg-card px-3 py-2 text-left"
+          >
             <Coin className="size-7 text-xs" />
             <div>
-              <p className="font-display text-lg leading-none font-black tabular-nums">{krones}</p>
+              <p className="font-display text-lg leading-none font-black tabular-nums">
+                {krones.toLocaleString("es")}
+              </p>
               <p className="text-[10px] font-semibold text-muted-foreground">Krones</p>
             </div>
-          </div>
+          </button>
         </div>
 
         <div className="mt-3">
           <h1 className="flex items-center gap-1.5 font-display text-2xl font-bold tracking-tight">
-            {profile.name} <Verified />
+            {profile.name} {verified && <Verified />}
           </h1>
           <p className="text-sm text-muted-foreground">
             {profile.handle} · {profile.city}
@@ -113,7 +189,9 @@ function Perfil() {
           ) : (
             <p className="mt-2 text-xs text-muted-foreground">Sin clan</p>
           )}
-          {profile.bio && <p className="mt-3 text-sm leading-relaxed text-foreground/85">{profile.bio}</p>}
+          {profile.bio && (
+            <p className="mt-3 text-sm leading-relaxed text-foreground/85">{profile.bio}</p>
+          )}
         </div>
 
         <div className="mt-4 flex gap-2">
@@ -137,6 +215,11 @@ function Perfil() {
           </a>
         </div>
 
+        <div className="mt-4 space-y-2">
+          <VerifiedPromo />
+          <RewardAdCard />
+        </div>
+
         <div className="mt-4 grid grid-cols-3 gap-2">
           {[
             { v: formatCount(me.votes), l: "votos" },
@@ -155,8 +238,16 @@ function Perfil() {
           {ACHIEVEMENTS.map((a) => {
             const Icon = achievementIcons[a.icon as keyof typeof achievementIcons];
             return (
-              <div key={a.id} className="flex w-20 shrink-0 flex-col items-center gap-1.5 text-center">
-                <span className={cn("flex size-14 items-center justify-center rounded-2xl border border-border", toneSoft[a.tone])}>
+              <div
+                key={a.id}
+                className="flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
+              >
+                <span
+                  className={cn(
+                    "flex size-14 items-center justify-center rounded-2xl border border-border",
+                    toneSoft[a.tone],
+                  )}
+                >
                   <Icon className="size-6" />
                 </span>
                 <span className="text-[10px] leading-tight font-semibold">{a.label}</span>
@@ -173,17 +264,29 @@ function Perfil() {
           {mySongs.map((s) => {
             const active = player.songId === s.id;
             return (
-              <li key={s.id} className={cn("flex items-center gap-3 rounded-2xl border bg-card p-2.5", active ? "border-primary/60" : "border-border")}>
+              <li
+                key={s.id}
+                className={cn(
+                  "flex items-center gap-3 rounded-2xl border bg-card p-2.5",
+                  active ? "border-primary/60" : "border-border",
+                )}
+              >
                 <button
                   type="button"
                   onClick={() => player.play(s.id, "snippet")}
                   className="pressable relative size-14 shrink-0 overflow-hidden rounded-xl"
-                  aria-label={active && player.playing ? `Pausar ${s.title}` : `Reproducir ${s.title}`}
+                  aria-label={
+                    active && player.playing ? `Pausar ${s.title}` : `Reproducir ${s.title}`
+                  }
                 >
                   <img src={s.cover} alt="" className="size-full object-cover" />
                   <span className="absolute inset-0 flex items-center justify-center bg-scrim/40">
                     <span className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                      {active && player.playing ? <Pause className="size-3.5 fill-current" /> : <Play className="ml-0.5 size-3.5 fill-current" />}
+                      {active && player.playing ? (
+                        <Pause className="size-3.5 fill-current" />
+                      ) : (
+                        <Play className="ml-0.5 size-3.5 fill-current" />
+                      )}
                     </span>
                   </span>
                 </button>
@@ -204,7 +307,12 @@ function Perfil() {
                     <Rocket className="size-3" /> Impulsado
                   </span>
                 ) : (
-                  <KButton size="sm" variant="outline" className="shrink-0 px-2.5" onClick={() => setPromoteId(s.id)}>
+                  <KButton
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0 px-2.5"
+                    onClick={() => setPromoteId(s.id)}
+                  >
                     <Coin className="size-3.5 text-[7px]" /> Promocionar
                   </KButton>
                 )}
@@ -272,7 +380,10 @@ function Perfil() {
 }
 
 function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { profile, updateProfile, toast } = useKrona();
+  const { profile, updateProfile, toast, verified, setVerified, setVerifiedOpen, artist } =
+    useKrona();
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const bannerInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<Profile>(profile);
   const [lastOpen, setLastOpen] = useState(open);
   if (open !== lastOpen) {
@@ -280,12 +391,22 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
     if (open) setDraft(profile);
   }
 
-  const setLink = (k: keyof Profile["links"], v: string) => setDraft((d) => ({ ...d, links: { ...d.links, [k]: v } }));
-  const setPref = (k: keyof Profile["prefs"], v: boolean) => setDraft((d) => ({ ...d, prefs: { ...d.prefs, [k]: v } }));
+  const setLink = (k: keyof Profile["links"], v: string) =>
+    setDraft((d) => ({ ...d, links: { ...d.links, [k]: v } }));
+  const setPref = (k: keyof Profile["prefs"], v: boolean) =>
+    setDraft((d) => ({ ...d, prefs: { ...d.prefs, [k]: v } }));
 
   const prefs: { key: keyof Profile["prefs"]; label: string; hint: string }[] = [
-    { key: "duelNotifications", label: "Avisos de duelos", hint: "Cuando tus temas entren a un duelo" },
-    { key: "showInRankings", label: "Aparecer en rankings", hint: "Mostrar tu perfil en Top Artistas" },
+    {
+      key: "duelNotifications",
+      label: "Avisos de duelos",
+      hint: "Cuando tus temas entren a un duelo",
+    },
+    {
+      key: "showInRankings",
+      label: "Aparecer en rankings",
+      hint: "Mostrar tu perfil en Top Artistas",
+    },
     { key: "autoplay", label: "Autoreproducir snippets", hint: "Al deslizar por el feed" },
     { key: "demoAudio", label: "Sonido de demostración", hint: "Ritmo generado al reproducir" },
   ];
@@ -313,24 +434,113 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
     >
       <div className="space-y-6 pt-1">
         <section className="space-y-3">
+          <h3 className="font-display text-xs font-bold text-primary">Foto y banner</h3>
+          <div className="relative overflow-hidden rounded-2xl border border-border">
+            <img
+              src={draft.banner ?? banner}
+              alt="Vista previa del banner"
+              className="h-24 w-full object-cover"
+            />
+            <input
+              ref={bannerInput}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              aria-label="Banner desde el dispositivo"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) setDraft((d) => ({ ...d, banner: URL.createObjectURL(f) }));
+              }}
+            />
+            <KButton
+              variant="glass"
+              size="sm"
+              className="absolute top-2 right-2"
+              onClick={() => bannerInput.current?.click()}
+            >
+              <Camera className="size-4" /> Cambiar banner
+            </KButton>
+          </div>
+          <div className="flex items-center gap-3">
+            <KAvatar
+              artist={{
+                ...artist(ME_ID),
+                name: draft.name || "?",
+                avatar: draft.avatar ?? artist(ME_ID).avatar,
+              }}
+              size={56}
+            />
+            <input
+              ref={avatarInput}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              aria-label="Foto de perfil desde el dispositivo"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) setDraft((d) => ({ ...d, avatar: URL.createObjectURL(f) }));
+              }}
+            />
+            <KButton variant="outline" size="sm" onClick={() => avatarInput.current?.click()}>
+              <Camera className="size-4" /> Cambiar foto de perfil
+            </KButton>
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h3 className="font-display text-xs font-bold text-primary">Plan</h3>
+          <VerifiedPromo onOpen={() => setVerifiedOpen(true)} />
+          <label className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong p-3">
+            <span>
+              <span className="block text-sm font-semibold">Simular Verificado</span>
+              <span className="block text-xs text-muted-foreground">
+                Prueba en la vista previa cómo cambian las funciones
+              </span>
+            </span>
+            <Switch
+              checked={verified}
+              onCheckedChange={setVerified}
+              aria-label="Simular Verificado"
+            />
+          </label>
+        </section>
+
+        <section className="space-y-3">
           <h3 className="font-display text-xs font-bold text-primary">Datos</h3>
           <label className="block">
             <FieldLabel required>Nombre artístico</FieldLabel>
-            <input className={inputClass} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+            <input
+              className={inputClass}
+              value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
               <FieldLabel>Usuario</FieldLabel>
-              <input className={inputClass} value={draft.handle} onChange={(e) => setDraft({ ...draft, handle: e.target.value })} />
+              <input
+                className={inputClass}
+                value={draft.handle}
+                onChange={(e) => setDraft({ ...draft, handle: e.target.value })}
+              />
             </label>
             <label className="block">
               <FieldLabel>Ciudad</FieldLabel>
-              <input className={inputClass} value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} />
+              <input
+                className={inputClass}
+                value={draft.city}
+                onChange={(e) => setDraft({ ...draft, city: e.target.value })}
+              />
             </label>
           </div>
           <label className="block">
             <FieldLabel>Bio</FieldLabel>
-            <textarea className={cn(inputClass, "h-20 resize-none py-3")} maxLength={140} value={draft.bio} onChange={(e) => setDraft({ ...draft, bio: e.target.value })} />
+            <textarea
+              className={cn(inputClass, "h-20 resize-none py-3")}
+              maxLength={140}
+              value={draft.bio}
+              onChange={(e) => setDraft({ ...draft, bio: e.target.value })}
+            />
           </label>
         </section>
 
@@ -346,7 +556,13 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
           ).map(([k, label]) => (
             <label key={k} className="block">
               <FieldLabel>{label}</FieldLabel>
-              <input className={inputClass} type="url" placeholder={`https://${label.toLowerCase()}.com/…`} value={draft.links[k]} onChange={(e) => setLink(k, e.target.value)} />
+              <input
+                className={inputClass}
+                type="url"
+                placeholder={`https://${label.toLowerCase()}.com/…`}
+                value={draft.links[k]}
+                onChange={(e) => setLink(k, e.target.value)}
+              />
             </label>
           ))}
         </section>
@@ -354,7 +570,10 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
         <section className="space-y-1">
           <h3 className="mb-2 font-display text-xs font-bold text-primary">Preferencias</h3>
           {prefs.map((p) => (
-            <label key={p.key} className="flex items-center justify-between gap-3 rounded-xl py-2.5">
+            <label
+              key={p.key}
+              className="flex items-center justify-between gap-3 rounded-xl py-2.5"
+            >
               <span>
                 <span className="block text-sm font-semibold">{p.label}</span>
                 <span className="block text-xs text-muted-foreground">{p.hint}</span>

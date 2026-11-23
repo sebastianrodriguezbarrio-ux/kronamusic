@@ -14,11 +14,41 @@ interface Pattern {
 const P = (s: string) => s.split("").map((c) => (c === "x" ? 1 : c === "o" ? 0.5 : 0));
 
 const PATTERNS: Record<Genre, Pattern> = {
-  Trap: { kick: P("x......x..x....."), snare: P("........x......."), hat: P("xoxoxoxoxxxoxoxx"), pad: false, glide: false },
-  "Reggaetón": { kick: P("x...x...x...x..."), snare: P("...x..x....x..x."), hat: P("x.x.x.x.x.x.x.x."), pad: true, glide: false },
-  "R&B": { kick: P("x.........x....."), snare: P("....x.......x..."), hat: P("o.o.o.o.o.o.o.o."), pad: true, glide: false },
-  Rap: { kick: P("x......x..x....."), snare: P("....x.......x..."), hat: P("x.x.x.x.x.x.x.xo"), pad: false, glide: false },
-  Drill: { kick: P("x.........x....."), snare: P("......x.....x..."), hat: P("x..x..x.x..x..x."), pad: false, glide: true },
+  Trap: {
+    kick: P("x......x..x....."),
+    snare: P("........x......."),
+    hat: P("xoxoxoxoxxxoxoxx"),
+    pad: false,
+    glide: false,
+  },
+  Reggaetón: {
+    kick: P("x...x...x...x..."),
+    snare: P("...x..x....x..x."),
+    hat: P("x.x.x.x.x.x.x.x."),
+    pad: true,
+    glide: false,
+  },
+  "R&B": {
+    kick: P("x.........x....."),
+    snare: P("....x.......x..."),
+    hat: P("o.o.o.o.o.o.o.o."),
+    pad: true,
+    glide: false,
+  },
+  Rap: {
+    kick: P("x......x..x....."),
+    snare: P("....x.......x..."),
+    hat: P("x.x.x.x.x.x.x.xo"),
+    pad: false,
+    glide: false,
+  },
+  Drill: {
+    kick: P("x.........x....."),
+    snare: P("......x.....x..."),
+    hat: P("x..x..x.x..x..x."),
+    pad: false,
+    glide: true,
+  },
 };
 
 export class BeatEngine {

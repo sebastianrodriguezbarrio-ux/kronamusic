@@ -39,7 +39,9 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
                   onClick={() => setTags((p) => (on ? p.filter((x) => x !== t) : [...p, t]))}
                   className={cn(
                     "pressable h-8 shrink-0 rounded-full border px-3 text-xs font-bold",
-                    on ? "border-primary bg-primary text-primary-foreground" : "border-border-strong text-foreground",
+                    on
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border-strong text-foreground",
                   )}
                 >
                   {t}
@@ -61,7 +63,13 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
               onChange={(e) => setText(e.target.value)}
               aria-label="Comentario"
             />
-            <KButton type="submit" size="icon" className="size-11 shrink-0" aria-label="Enviar comentario" disabled={!text.trim() && tags.length === 0}>
+            <KButton
+              type="submit"
+              size="icon"
+              className="size-11 shrink-0"
+              aria-label="Enviar comentario"
+              disabled={!text.trim() && tags.length === 0}
+            >
               <SendHorizontal className="size-4" />
             </KButton>
           </form>
@@ -69,7 +77,9 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
       }
     >
       {list.length === 0 ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Sé el primero en dejar feedback 🎧</p>
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          Sé el primero en dejar feedback 🎧
+        </p>
       ) : (
         <ul className="space-y-4 pt-2">
           {list.map((c) => {
@@ -86,7 +96,10 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
                   {c.tags.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {c.tags.map((t) => (
-                        <span key={t} className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary">
+                        <span
+                          key={t}
+                          className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary"
+                        >
                           {t}
                         </span>
                       ))}

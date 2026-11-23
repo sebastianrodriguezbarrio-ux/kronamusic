@@ -28,23 +28,136 @@ export function canJoinClan(memberCount: number): boolean {
 export type UploadMode = "Lanzamiento" | "Demo (Feedback)" | "Reto / Batalla";
 
 export interface UploadDraft {
+  /** True once the audio (or video, for Verified) file is chosen. */
   hasAudio: boolean;
+  media?: "audio" | "video";
   title: string;
   genre: Genre | null;
   mode: UploadMode;
   boost: boolean;
 }
 
-export function validateUpload(draft: UploadDraft, balance: number): string[] {
+export function validateUpload(draft: UploadDraft, balance: number, verified = false): string[] {
   const errors: string[] = [];
-  if (!draft.hasAudio) errors.push("Selecciona un archivo de audio");
+  const isVideo = draft.media === "video";
+  if (isVideo && !verified) errors.push("Subir video es exclusivo de Verificado");
+  if (!draft.hasAudio)
+    errors.push(isVideo ? "Selecciona un archivo de video" : "Selecciona un archivo de audio");
   if (draft.title.trim().length === 0) errors.push("Ponle un título a tu tema");
   if (!draft.genre) errors.push("Elige el género musical");
-  if (draft.boost && balance < BOOST_COST) errors.push("No tienes Krones suficientes para impulsar");
+  if (draft.boost && balance < BOOST_COST)
+    errors.push("No tienes Krones suficientes para impulsar");
   return errors;
 }
 
 export function clampSnippetStart(start: number, duration: number): number {
   const max = Math.max(0, duration - SNIPPET_SECONDS);
   return Math.min(Math.max(0, start), max);
+}
+
+/* ---------------- Verificado (plan de pago) ---------------- */
+
+export const VERIFIED_MONTHLY_KRONES = 100_000;
+export const VERIFIED_PRICE_LABEL = "US$1";
+
+/** Month key like "2026-11" used to grant the monthly Verified Krones once. */
+export function monthKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function dayKey(date: Date): string {
+  return `${monthKey(date)}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** Krones granted when Verified becomes active: 100,000 once per calendar month. */
+export function verifiedGrant(lastGrantMonth: string | null, now: Date): number {
+  return lastGrantMonth === monthKey(now) ? 0 : VERIFIED_MONTHLY_KRONES;
+}
+
+/* ---------------- Subidas ---------------- */
+
+export const FREE_DAILY_UPLOADS = 3;
+
+export interface UploadQuota {
+  day: string;
+  used: number;
+  /** Extra uploads unlocked today by watching an ad. */
+  extra: number;
+}
+
+export function rollQuota(q: UploadQuota, today: string): UploadQuota {
+  return q.day === today ? q : { day: today, used: 0, extra: 0 };
+}
+
+/** Verified uploads without limit; free users get 3 per day plus any unlocked by ads. */
+export function canUpload(q: UploadQuota, verified: boolean): boolean {
+  return verified || q.used < FREE_DAILY_UPLOADS + q.extra;
+}
+
+export function uploadsLeft(q: UploadQuota, verified: boolean): number {
+  if (verified) return Infinity;
+  return Math.max(0, FREE_DAILY_UPLOADS + q.extra - q.used);
+}
+
+/** Video uploads are exclusive to Verified. */
+export function canUploadVideo(verified: boolean): boolean {
+  return verified;
+}
+
+/* ---------------- Anuncios ---------------- */
+
+export const AD_REWARD_KRONES = 500;
+export const AD_REWARD_DAILY_LIMIT = 5;
+export const AD_REWARD_COOLDOWN_MS = 60_000;
+export const TAB_SWITCHES_PER_AD = 15;
+/** Gaps (in items) between in-scroll ads; cycles so ads land every 8 to 10 items. */
+export const AD_GAPS = [8, 10, 9] as const;
+
+export function showsAds(verified: boolean): boolean {
+  return !verified;
+}
+
+export interface RewardAdState {
+  day: string;
+  count: number;
+  lastAt: number | null;
+}
+
+export function rollRewardAds(s: RewardAdState, today: string): RewardAdState {
+  return s.day === today ? s : { day: today, count: 0, lastAt: null };
+}
+
+export type RewardAdCheck =
+  { ok: true } | { ok: false; reason: "limit" } | { ok: false; reason: "cooldown"; waitMs: number };
+
+export function checkRewardAd(s: RewardAdState, now: number): RewardAdCheck {
+  if (s.count >= AD_REWARD_DAILY_LIMIT) return { ok: false, reason: "limit" };
+  if (s.lastAt !== null && now - s.lastAt < AD_REWARD_COOLDOWN_MS) {
+    return { ok: false, reason: "cooldown", waitMs: AD_REWARD_COOLDOWN_MS - (now - s.lastAt) };
+  }
+  return { ok: true };
+}
+
+/** Every 15th tab change shows an ad to free users. */
+export function isTabAdDue(tabSwitches: number, verified: boolean): boolean {
+  return showsAds(verified) && tabSwitches > 0 && tabSwitches % TAB_SWITCHES_PER_AD === 0;
+}
+
+export type WithAds<T> = { kind: "item"; item: T; index: number } | { kind: "ad"; slot: number };
+
+/** Inserts an ad after every 8–10 items for free users; Verified sees none. */
+export function interleaveAds<T>(items: readonly T[], verified: boolean): WithAds<T>[] {
+  const out: WithAds<T>[] = [];
+  let gapIdx = 0;
+  let nextAdAfter: number = AD_GAPS[0];
+  let slot = 0;
+  items.forEach((item, index) => {
+    out.push({ kind: "item", item, index });
+    if (showsAds(verified) && index + 1 === nextAdAfter) {
+      out.push({ kind: "ad", slot: slot++ });
+      gapIdx = (gapIdx + 1) % AD_GAPS.length;
+      nextAdAfter += AD_GAPS[gapIdx] ?? 9;
+    }
+  });
+  return out;
 }

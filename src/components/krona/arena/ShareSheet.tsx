@@ -8,14 +8,18 @@ export function ShareSheet({ songId, onClose }: { songId: string | null; onClose
   const { song, toast } = useKrona();
   const s = songId ? song(songId) : undefined;
   const options = [
-    { label: "Copiar enlace", icon: Copy, run: async () => {
-      try {
-        await navigator.clipboard.writeText(`https://krona.app/t/${songId}`);
-      } catch {
-        /* clipboard may be blocked */
-      }
-      toast("Enlace copiado");
-    } },
+    {
+      label: "Copiar enlace",
+      icon: Copy,
+      run: async () => {
+        try {
+          await navigator.clipboard.writeText(`https://krona.app/t/${songId}`);
+        } catch {
+          /* clipboard may be blocked */
+        }
+        toast("Enlace copiado");
+      },
+    },
     { label: "WhatsApp", icon: Smartphone, run: () => toast("Compartido en WhatsApp") },
     { label: "Historias", icon: Instagram, run: () => toast("Listo para tus historias") },
     { label: "Enviar a chat", icon: MessageCircle, run: () => toast("Enviado a tu clan") },

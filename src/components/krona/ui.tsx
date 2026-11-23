@@ -41,7 +41,7 @@ export const toneRing: Record<Tone, string> = {
 
 export const genreTone: Record<Genre, Tone> = {
   Trap: "lime",
-  "Reggaetón": "hot",
+  Reggaetón: "hot",
   "R&B": "violet",
   Rap: "gold",
   Drill: "sky",
@@ -113,7 +113,12 @@ export function KAvatar({
       style={{ width: size, height: size, fontSize: size * 0.34 }}
     >
       {artist.avatar ? (
-        <img src={artist.avatar} alt={artist.name} className="size-full object-cover" loading="lazy" />
+        <img
+          src={artist.avatar}
+          alt={artist.name}
+          className="size-full object-cover"
+          loading="lazy"
+        />
       ) : (
         initials
       )}
@@ -122,7 +127,12 @@ export function KAvatar({
 }
 
 export function Verified() {
-  return <BadgeCheck className="size-4 shrink-0 fill-primary text-primary-foreground" aria-label="Verificado" />;
+  return (
+    <BadgeCheck
+      className="size-4 shrink-0 fill-primary text-primary-foreground"
+      aria-label="Verificado"
+    />
+  );
 }
 
 /* ---------- Chips ---------- */
@@ -186,7 +196,10 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   className?: string;
 }) {
-  const idx = Math.max(0, options.findIndex((o) => o.value === value));
+  const idx = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
   return (
     <div
       role="tablist"
@@ -247,7 +260,12 @@ export function Trend({ value }: { value: number }) {
     );
   const up = value > 0;
   return (
-    <span className={cn("inline-flex items-center gap-0.5 text-xs font-bold", up ? "text-primary" : "text-hot")}>
+    <span
+      className={cn(
+        "inline-flex items-center gap-0.5 text-xs font-bold",
+        up ? "text-primary" : "text-hot",
+      )}
+    >
       {up ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}
       {up ? `+${value}` : value}
     </span>
@@ -256,7 +274,15 @@ export function Trend({ value }: { value: number }) {
 
 /* ---------- Clan badge ---------- */
 
-const badgeIcons = { crown: Crown, flame: Flame, skull: Skull, zap: Zap, gem: Gem, moon: Moon, swords: Swords };
+const badgeIcons = {
+  crown: Crown,
+  flame: Flame,
+  skull: Skull,
+  zap: Zap,
+  gem: Gem,
+  moon: Moon,
+  swords: Swords,
+};
 export const CLAN_BADGES = Object.keys(badgeIcons) as Clan["badge"][];
 
 export function ClanBadge({
@@ -273,7 +299,11 @@ export function ClanBadge({
   const Icon = badgeIcons[badge];
   return (
     <span
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-2xl", toneSoft[tone], className)}
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center rounded-2xl",
+        toneSoft[tone],
+        className,
+      )}
       style={{ width: size, height: size }}
     >
       <Icon style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={2.2} />

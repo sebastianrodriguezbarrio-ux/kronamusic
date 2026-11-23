@@ -16,7 +16,10 @@ export function Duels() {
   const { duelVotes, voteDuel } = useKrona();
   const [filter, setFilter] = useState<Filter>("Todos");
   const [index, setIndex] = useState(0);
-  const list = useMemo(() => DUELS.filter((d) => filter === "Todos" || d.genre === filter), [filter]);
+  const list = useMemo(
+    () => DUELS.filter((d) => filter === "Todos" || d.genre === filter),
+    [filter],
+  );
   const duel = list[index % Math.max(1, list.length)];
   const votedCount = Object.keys(duelVotes).length;
 
@@ -53,19 +56,36 @@ export function Duels() {
       </div>
 
       <div key={duel.id} className="animate-screen relative mt-4 space-y-3">
-        <Contender songId={duel.a} side="a" voted={voted} pct={votesA / total} onVote={() => voteDuel(duel.id, "a")} />
+        <Contender
+          songId={duel.a}
+          side="a"
+          voted={voted}
+          pct={votesA / total}
+          onVote={() => voteDuel(duel.id, "a")}
+        />
         <div className="pointer-events-none absolute top-1/2 left-1/2 z-10 flex size-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-background bg-primary font-display text-sm font-black text-primary-foreground glow">
           VS
         </div>
-        <Contender songId={duel.b} side="b" voted={voted} pct={votesB / total} onVote={() => voteDuel(duel.id, "b")} />
+        <Contender
+          songId={duel.b}
+          side="b"
+          voted={voted}
+          pct={votesB / total}
+          onVote={() => voteDuel(duel.id, "b")}
+        />
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3">
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
           <Swords className="size-4 text-primary" />
-          {votedCount} {votedCount === 1 ? "voto" : "votos"} hoy · <span className="font-bold text-primary">+{votedCount * DUEL_VOTE_REWARD} Krones</span>
+          {votedCount} {votedCount === 1 ? "voto" : "votos"} hoy ·{" "}
+          <span className="font-bold text-primary">+{votedCount * DUEL_VOTE_REWARD} Krones</span>
         </span>
-        <KButton size="sm" variant={voted ? "primary" : "soft"} onClick={() => setIndex((i) => i + 1)}>
+        <KButton
+          size="sm"
+          variant={voted ? "primary" : "soft"}
+          onClick={() => setIndex((i) => i + 1)}
+        >
           {voted ? "Siguiente" : "Saltar"} <ArrowRight className="size-3.5" />
         </KButton>
       </div>
@@ -104,7 +124,10 @@ function Contender({
     >
       {voted && (
         <div
-          className={cn("absolute inset-y-0 left-0 transition-[width] duration-700 ease-out", isPick ? "bg-primary/12" : "bg-foreground/5")}
+          className={cn(
+            "absolute inset-y-0 left-0 transition-[width] duration-700 ease-out",
+            isPick ? "bg-primary/12" : "bg-foreground/5",
+          )}
           style={{ width: `${pct * 100}%` }}
         />
       )}
@@ -118,21 +141,38 @@ function Contender({
           <img src={s.cover} alt="" className="size-full object-cover" />
           <span className="absolute inset-0 flex items-center justify-center bg-scrim/40">
             <span className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
-              {active && player.playing ? <Pause className="size-4 fill-current" /> : <Play className="ml-0.5 size-4 fill-current" />}
+              {active && player.playing ? (
+                <Pause className="size-4 fill-current" />
+              ) : (
+                <Play className="ml-0.5 size-4 fill-current" />
+              )}
             </span>
           </span>
         </button>
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Snippet {side.toUpperCase()}</p>
+          <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+            Snippet {side.toUpperCase()}
+          </p>
           <p className="truncate font-display text-base font-bold">{s.title}</p>
           <p className="truncate text-xs text-muted-foreground">{a.name}</p>
-          <Waveform seed={s.id} bars={32} className="mt-1.5 h-6" active={active} progress={active ? player.position / SNIPPET_SECONDS : 0} />
+          <Waveform
+            seed={s.id}
+            bars={32}
+            className="mt-1.5 h-6"
+            active={active}
+            progress={active ? player.position / SNIPPET_SECONDS : 0}
+          />
         </div>
       </div>
       <div className="relative mt-3">
         {voted ? (
           <div className="flex h-10 items-center justify-between px-1">
-            <span className={cn("font-display text-2xl font-black tabular-nums", isPick ? "text-primary" : "text-foreground/70")}>
+            <span
+              className={cn(
+                "font-display text-2xl font-black tabular-nums",
+                isPick ? "text-primary" : "text-foreground/70",
+              )}
+            >
               {Math.round(pct * 100)}%
             </span>
             <span className="flex items-center gap-1.5 text-xs font-bold">
@@ -142,7 +182,8 @@ function Contender({
           </div>
         ) : (
           <KButton size="lg" className="h-10 w-full" onClick={onVote}>
-            Votar por este · <Coin className="bg-primary-foreground text-primary" /> +{DUEL_VOTE_REWARD}
+            Votar por este · <Coin className="bg-primary-foreground text-primary" /> +
+            {DUEL_VOTE_REWARD}
           </KButton>
         )}
       </div>

@@ -12,7 +12,10 @@ export const Route = createFileRoute("/mensajes/")({
   head: () => ({
     meta: [
       { title: "Mensajes · KRONA" },
-      { name: "description", content: "Chats directos con artistas y productores, y el chat grupal de tu clan." },
+      {
+        name: "description",
+        content: "Chats directos con artistas y productores, y el chat grupal de tu clan.",
+      },
       { property: "og:title", content: "Mensajes · KRONA" },
       { property: "og:description", content: "Conecta con otros artistas urbanos en KRONA." },
       { property: "og:type", content: "website" },
@@ -25,14 +28,22 @@ export const Route = createFileRoute("/mensajes/")({
 function Mensajes() {
   const { chats } = useKrona();
   const [q, setQ] = useState("");
-  const sorted = [...chats].sort((a, b) => Number(b.kind === "clan") - Number(a.kind === "clan") || b.unread - a.unread);
+  const sorted = [...chats].sort(
+    (a, b) => Number(b.kind === "clan") - Number(a.kind === "clan") || b.unread - a.unread,
+  );
 
   return (
     <div className="no-scrollbar h-full overflow-y-auto px-4 pb-6">
       <ScreenTitle>Mensajes</ScreenTitle>
       <div className="relative mt-4">
         <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <input className={cn(inputClass, "rounded-full pl-10")} placeholder="Buscar chats" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar chats" />
+        <input
+          className={cn(inputClass, "rounded-full pl-10")}
+          placeholder="Buscar chats"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="Buscar chats"
+        />
       </div>
       <ul className="mt-4 space-y-1">
         {sorted.map((c) => (
@@ -48,7 +59,12 @@ function ChatRow({ chat, query }: { chat: Chat; query: string }) {
   const meta = useChatMeta(chat);
   if (query && !meta.title.toLowerCase().includes(query.toLowerCase())) return null;
   const last = chat.messages.at(-1);
-  const lastAuthor = last && last.from !== "me" && chat.kind === "clan" ? `${artist(last.from).name.split(" ")[0]}: ` : last?.from === "me" ? "Tú: " : "";
+  const lastAuthor =
+    last && last.from !== "me" && chat.kind === "clan"
+      ? `${artist(last.from).name.split(" ")[0]}: `
+      : last?.from === "me"
+        ? "Tú: "
+        : "";
 
   return (
     <li>
@@ -63,18 +79,36 @@ function ChatRow({ chat, query }: { chat: Chat; query: string }) {
           ) : meta.person ? (
             <KAvatar artist={meta.person} size={52} />
           ) : null}
-          {chat.online && <span className="absolute right-0.5 bottom-0.5 size-3 rounded-full border-2 border-background bg-primary" />}
+          {chat.online && (
+            <span className="absolute right-0.5 bottom-0.5 size-3 rounded-full border-2 border-background bg-primary" />
+          )}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-bold">
               <span className="truncate">{meta.title}</span>
-              {chat.kind === "clan" && <span className="shrink-0 rounded-full bg-primary/15 px-1.5 text-[10px] font-black text-primary">CLAN</span>}
+              {chat.kind === "clan" && (
+                <span className="shrink-0 rounded-full bg-primary/15 px-1.5 text-[10px] font-black text-primary">
+                  CLAN
+                </span>
+              )}
             </p>
-            <span className={cn("shrink-0 text-[11px]", chat.unread ? "font-bold text-primary" : "text-muted-foreground")}>{last?.time}</span>
+            <span
+              className={cn(
+                "shrink-0 text-[11px]",
+                chat.unread ? "font-bold text-primary" : "text-muted-foreground",
+              )}
+            >
+              {last?.time}
+            </span>
           </div>
           <div className="mt-0.5 flex items-center justify-between gap-2">
-            <p className={cn("truncate text-xs", chat.unread ? "font-semibold text-foreground" : "text-muted-foreground")}>
+            <p
+              className={cn(
+                "truncate text-xs",
+                chat.unread ? "font-semibold text-foreground" : "text-muted-foreground",
+              )}
+            >
               {last ? `${lastAuthor}${last.text}` : "Empieza la conversación"}
             </p>
             {chat.unread > 0 && (

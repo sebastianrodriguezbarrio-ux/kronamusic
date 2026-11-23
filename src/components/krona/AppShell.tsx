@@ -1,11 +1,13 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Flame, MessageCircle, Pause, Play, Plus, Trophy, Users, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
-import { formatTime, ME_ID } from "@/lib/krona/data";
+import { formatCount, formatTime, ME_ID } from "@/lib/krona/data";
+import { isTabAdDue } from "@/lib/krona/rules";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
+import { AdPlayer, VerifiedSheet, WalletSheet } from "./premium";
 import { StudioExpress } from "./StudioExpress";
 import { Coin, KAvatar } from "./ui";
 
@@ -13,6 +15,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { setOverlay } = useKrona();
   const inConversation = /^\/mensajes\/.+/.test(pathname);
+  useTabSwitchAds(pathname);
 
   return (
     <div className="stage flex min-h-dvh items-center justify-center md:p-6">
@@ -27,14 +30,35 @@ export function AppShell({ children }: { children: ReactNode }) {
         {!inConversation && <BottomNav pathname={pathname} />}
         <Toasts />
         <StudioExpress />
-        <div ref={setOverlay} className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto" />
+        <VerifiedSheet />
+        <WalletSheet />
+        <AdPlayer />
+        <div
+          ref={setOverlay}
+          className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto"
+        />
       </div>
     </div>
   );
 }
 
+/** Free users see a simulated ad every 15 tab changes. */
+function useTabSwitchAds(pathname: string) {
+  const { verified, showAd } = useKrona();
+  const tab = pathname.split("/")[1] ?? "";
+  const last = useRef(tab);
+  const switches = useRef(0);
+  useEffect(() => {
+    if (tab === last.current) return;
+    last.current = tab;
+    switches.current += 1;
+    if (isTabAdDue(switches.current, verified))
+      showAd({ reason: "Pausa publicitaria", finishLabel: "Continuar", seconds: 4 });
+  }, [tab, verified, showAd]);
+}
+
 function Header() {
-  const { krones, setStudioOpen } = useKrona();
+  const { krones, setStudioOpen, setWalletOpen } = useKrona();
   return (
     <header className="z-20 flex shrink-0 items-center justify-between px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2">
       <Link to="/" className="flex items-center gap-1.5" aria-label="KRONA inicio">
@@ -43,17 +67,18 @@ function Header() {
         </span>
       </Link>
       <div className="flex items-center gap-2">
-        <Link
-          to="/perfil"
+        <button
+          type="button"
+          onClick={() => setWalletOpen(true)}
           className="pressable flex h-9 items-center gap-1.5 rounded-full border border-border-strong bg-card pr-3 pl-1.5"
           aria-label={`${krones} Krones`}
         >
           <Coin className="size-6 text-[11px]" />
           <span key={krones} className="animate-pop font-display text-sm font-bold tabular-nums">
-            {krones}
+            {krones >= 10_000 ? formatCount(krones) : krones}
           </span>
           <span className="text-xs font-semibold text-muted-foreground">Krones</span>
-        </Link>
+        </button>
         <button
           type="button"
           onClick={() => setStudioOpen(true)}
@@ -104,7 +129,11 @@ function BottomNav({ pathname }: { pathname: string }) {
                   {Icon ? (
                     <Icon className="size-[22px]" strokeWidth={active ? 2.5 : 2} />
                   ) : (
-                    <KAvatar artist={me} size={22} className={cn(active && "ring-2 ring-primary")} />
+                    <KAvatar
+                      artist={me}
+                      size={22}
+                      className={cn(active && "ring-2 ring-primary")}
+                    />
                   )}
                   {t.to === "/mensajes" && unread > 0 && (
                     <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-black text-primary-foreground">
@@ -144,14 +173,20 @@ function MiniPlayer() {
           aria-label="Progreso"
           aria-valuenow={Math.round(pct * 100)}
         >
-          <div className="h-full bg-primary transition-[width] duration-200 ease-linear" style={{ width: `${pct * 100}%` }} />
+          <div
+            className="h-full bg-primary transition-[width] duration-200 ease-linear"
+            style={{ width: `${pct * 100}%` }}
+          />
         </div>
         <div className="flex items-center gap-2.5 p-2">
           <img src={s.cover} alt="" className="size-10 shrink-0 rounded-lg object-cover" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold leading-tight">{s.title}</p>
             <p className="truncate text-xs text-muted-foreground">
-              {a.name} · <span className="tabular-nums">{formatTime(offset + position)} / {formatTime(offset + duration)}</span>
+              {a.name} ·{" "}
+              <span className="tabular-nums">
+                {formatTime(offset + position)} / {formatTime(offset + duration)}
+              </span>
             </p>
           </div>
           <div className="flex shrink-0 rounded-full bg-background p-0.5 text-[10px] font-bold">
@@ -175,9 +210,18 @@ function MiniPlayer() {
             aria-label={playing ? "Pausar" : "Reproducir"}
             className="pressable flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
           >
-            {playing ? <Pause className="size-4 fill-current" /> : <Play className="ml-0.5 size-4 fill-current" />}
+            {playing ? (
+              <Pause className="size-4 fill-current" />
+            ) : (
+              <Play className="ml-0.5 size-4 fill-current" />
+            )}
           </button>
-          <button type="button" onClick={close} aria-label="Cerrar reproductor" className="shrink-0 text-muted-foreground">
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Cerrar reproductor"
+            className="shrink-0 text-muted-foreground"
+          >
             <X className="size-4" />
           </button>
         </div>

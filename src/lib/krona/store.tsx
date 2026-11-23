@@ -27,11 +27,19 @@ import {
   type Song,
 } from "./data";
 import {
+  AD_REWARD_KRONES,
   canJoinClan,
+  dayKey,
+  monthKey,
   rewardDuelVote,
+  rollQuota,
+  rollRewardAds,
   SNIPPET_SECONDS,
   spendKrones,
   STARTING_KRONES,
+  verifiedGrant,
+  type RewardAdState,
+  type UploadQuota,
 } from "./rules";
 
 export interface Profile {
@@ -39,8 +47,16 @@ export interface Profile {
   handle: string;
   bio: string;
   city: string;
+  /** Custom avatar/banner chosen from the device (object URLs). */
+  avatar?: string | undefined;
+  banner?: string | undefined;
   links: { bandlab: string; spotify: string; instagram: string; youtube: string };
-  prefs: { duelNotifications: boolean; showInRankings: boolean; autoplay: boolean; demoAudio: boolean };
+  prefs: {
+    duelNotifications: boolean;
+    showInRankings: boolean;
+    autoplay: boolean;
+    demoAudio: boolean;
+  };
 }
 
 export interface Toast {
@@ -49,7 +65,31 @@ export interface Toast {
   kind: "success" | "krones" | "error" | "info";
 }
 
+export interface AdRequest {
+  /** Why the ad is shown, e.g. "Recompensa", "Subida extra". */
+  reason: string;
+  /** Text on the finish button, e.g. "Reclamar +500 Krones". */
+  finishLabel: string;
+  seconds?: number;
+  onDone?: () => void;
+}
+
 interface KronaState {
+  verified: boolean;
+  setVerified: (v: boolean) => void;
+  verifiedOpen: boolean;
+  setVerifiedOpen: (open: boolean) => void;
+  walletOpen: boolean;
+  setWalletOpen: (open: boolean) => void;
+  uploadQuota: UploadQuota;
+  registerUpload: () => void;
+  unlockExtraUpload: () => void;
+  rewardAds: RewardAdState;
+  claimRewardAd: () => void;
+  ad: AdRequest | null;
+  showAd: (req: AdRequest) => void;
+  finishAd: () => void;
+  cancelAd: () => void;
   krones: number;
   earn: (amount: number, reason: string) => void;
   spend: (amount: number, reason: string) => boolean;
@@ -116,6 +156,24 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [communityTab, setCommunityTab] = useState<"clanes" | "colaboraciones">("clanes");
   const [overlay, setOverlay] = useState<HTMLElement | null>(null);
+  const [verified, setVerifiedState] = useState(false);
+  const [lastGrantMonth, setLastGrantMonth] = useState<string | null>(null);
+  const [verifiedOpen, setVerifiedOpen] = useState(false);
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [uploadQuotaRaw, setUploadQuota] = useState<UploadQuota>(() => ({
+    day: dayKey(new Date()),
+    used: 0,
+    extra: 0,
+  }));
+  const [rewardAdsRaw, setRewardAds] = useState<RewardAdState>(() => ({
+    day: dayKey(new Date()),
+    count: 0,
+    lastAt: null,
+  }));
+  const [ad, setAd] = useState<AdRequest | null>(null);
+  const today = dayKey(new Date());
+  const uploadQuota = rollQuota(uploadQuotaRaw, today);
+  const rewardAds = rollRewardAds(rewardAdsRaw, today);
   const [profile, setProfile] = useState<Profile>({
     name: "Kairo Vex",
     handle: "@kairovex",
@@ -159,14 +217,75 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     [toast],
   );
 
+  const setVerified = useCallback(
+    (v: boolean) => {
+      setVerifiedState(v);
+      if (!v) {
+        toast("Verificado desactivado", "info");
+        return;
+      }
+      const now = new Date();
+      const grant = verifiedGrant(lastGrantMonth, now);
+      setLastGrantMonth(monthKey(now));
+      if (grant > 0) {
+        setKrones((k) => k + grant);
+        toast(`¡Verificado! +${grant.toLocaleString("es")} Krones del mes`, "krones");
+      } else toast("Verificado activado", "success");
+    },
+    [lastGrantMonth, toast],
+  );
+
+  const registerUpload = useCallback(() => {
+    setUploadQuota((q) => {
+      const r = rollQuota(q, dayKey(new Date()));
+      return { ...r, used: r.used + 1 };
+    });
+  }, []);
+
+  const unlockExtraUpload = useCallback(() => {
+    setUploadQuota((q) => {
+      const r = rollQuota(q, dayKey(new Date()));
+      return { ...r, extra: r.extra + 1 };
+    });
+    toast("Subida extra desbloqueada", "success");
+  }, [toast]);
+
+  const claimRewardAd = useCallback(() => {
+    setRewardAds((s) => {
+      const r = rollRewardAds(s, dayKey(new Date()));
+      return { ...r, count: r.count + 1, lastAt: Date.now() };
+    });
+    setKrones((k) => k + AD_REWARD_KRONES);
+    toast(`+${AD_REWARD_KRONES} Krones · Anuncio visto`, "krones");
+  }, [toast]);
+
+  const showAd = useCallback((req: AdRequest) => setAd(req), []);
+  const adRef = useRef(ad);
+  adRef.current = ad;
+  const finishAd = useCallback(() => {
+    const current = adRef.current;
+    setAd(null);
+    current?.onDone?.();
+  }, []);
+  const cancelAd = useCallback(() => setAd(null), []);
+
   const artistMap = useMemo(() => new Map(ARTISTS.map((a) => [a.id, a])), []);
   const artist = useCallback(
     (id: string): Artist => {
       const a = artistMap.get(id);
-      if (a && id === ME_ID) return { ...a, name: profile.name, handle: profile.handle, city: profile.city, clanId: myClanId ?? undefined };
+      if (a && id === ME_ID)
+        return {
+          ...a,
+          name: profile.name,
+          handle: profile.handle,
+          city: profile.city,
+          clanId: myClanId ?? undefined,
+          avatar: profile.avatar ?? a.avatar,
+          verified,
+        };
       return a ?? ARTISTS[0]!;
     },
-    [artistMap, profile, myClanId],
+    [artistMap, profile, myClanId, verified],
   );
 
   const song = useCallback((id: string) => songs.find((s) => s.id === id), [songs]);
@@ -180,7 +299,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         else next.add(songId);
         return next;
       });
-      setSongs((ss) => ss.map((s) => (s.id === songId ? { ...s, likes: s.likes + (was ? -1 : 1) } : s)));
+      setSongs((ss) =>
+        ss.map((s) => (s.id === songId ? { ...s, likes: s.likes + (was ? -1 : 1) } : s)),
+      );
     },
     [liked],
   );
@@ -238,7 +359,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const leaveClan = useCallback(() => {
-    setClans((cs) => cs.map((c) => (c.id === myClanId ? { ...c, memberIds: c.memberIds.filter((m) => m !== ME_ID) } : c)));
+    setClans((cs) =>
+      cs.map((c) =>
+        c.id === myClanId ? { ...c, memberIds: c.memberIds.filter((m) => m !== ME_ID) } : c,
+      ),
+    );
     setMyClanId(null);
     toast("Saliste del clan", "info");
   }, [myClanId, toast]);
@@ -247,8 +372,18 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     (data: Pick<Clan, "name" | "badge" | "tone" | "focus" | "motto">) => {
       const id = `clan-${Date.now()}`;
       setClans((cs) => [
-        ...cs.map((c) => (c.id === myClanId ? { ...c, memberIds: c.memberIds.filter((m) => m !== ME_ID) } : c)),
-        { ...data, id, points: 0, rank: cs.length + 1, memberIds: [ME_ID], extraMembers: 0, weeklyWins: 0 },
+        ...cs.map((c) =>
+          c.id === myClanId ? { ...c, memberIds: c.memberIds.filter((m) => m !== ME_ID) } : c,
+        ),
+        {
+          ...data,
+          id,
+          points: 0,
+          rank: cs.length + 1,
+          memberIds: [ME_ID],
+          extraMembers: 0,
+          weeklyWins: 0,
+        },
       ]);
       setMyClanId(id);
       toast(`Clan "${data.name}" creado`);
@@ -258,7 +393,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const addCollab = useCallback(
     (post: Omit<CollabPost, "id" | "authorId" | "time" | "replies">) => {
-      setCollabs((c) => [{ ...post, id: `p${Date.now()}`, authorId: ME_ID, time: "ahora", replies: 0 }, ...c]);
+      setCollabs((c) => [
+        { ...post, id: `p${Date.now()}`, authorId: ME_ID, time: "ahora", replies: 0 },
+        ...c,
+      ]);
       toast("Publicación creada");
     },
     [toast],
@@ -285,7 +423,18 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       setChats((cs) =>
         cs.map((c) =>
           c.id === chatId
-            ? { ...c, messages: [...c.messages, { id: `m${Date.now()}r`, from: responder ?? "bemba", text: reply, time: nowLabel() }] }
+            ? {
+                ...c,
+                messages: [
+                  ...c.messages,
+                  {
+                    id: `m${Date.now()}r`,
+                    from: responder ?? "bemba",
+                    text: reply,
+                    time: nowLabel(),
+                  },
+                ],
+              }
             : c,
         ),
       );
@@ -302,7 +451,13 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       if (existing) return existing.id;
       const id = `dm-${artistId}`;
       setChats((cs) => [
-        { id, kind: "direct", artistId, unread: 0, messages: opener ? [{ id: "m0", from: artistId, text: opener, time: nowLabel() }] : [] },
+        {
+          id,
+          kind: "direct",
+          artistId,
+          unread: 0,
+          messages: opener ? [{ id: "m0", from: artistId, text: opener, time: nowLabel() }] : [],
+        },
         ...cs,
       ]);
       return id;
@@ -320,11 +475,60 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value: KronaState = {
-    krones, earn, spend, artists: ARTISTS, artist, songs, song, liked, toggleLike, addSong, boostSong,
-    comments, addComment, duelVotes, voteDuel, clans, myClanId, joinClan, leaveClan, createClan,
-    collabs, addCollab, chats, typing, sendMessage, markRead, openDirectChat, following, toggleFollow,
-    profile, updateProfile: setProfile, studioOpen, setStudioOpen, toasts, toast, communityTab,
-    setCommunityTab, overlay, setOverlay,
+    krones,
+    earn,
+    spend,
+    artists: ARTISTS,
+    artist,
+    songs,
+    song,
+    liked,
+    toggleLike,
+    addSong,
+    boostSong,
+    comments,
+    addComment,
+    duelVotes,
+    voteDuel,
+    clans,
+    myClanId,
+    joinClan,
+    leaveClan,
+    createClan,
+    collabs,
+    addCollab,
+    chats,
+    typing,
+    sendMessage,
+    markRead,
+    openDirectChat,
+    following,
+    toggleFollow,
+    profile,
+    updateProfile: setProfile,
+    studioOpen,
+    setStudioOpen,
+    toasts,
+    toast,
+    communityTab,
+    setCommunityTab,
+    overlay,
+    setOverlay,
+    verified,
+    setVerified,
+    verifiedOpen,
+    setVerifiedOpen,
+    walletOpen,
+    setWalletOpen,
+    uploadQuota,
+    registerUpload,
+    unlockExtraUpload,
+    rewardAds,
+    claimRewardAd,
+    ad,
+    showAd,
+    finishAd,
+    cancelAd,
   };
 
   return (
@@ -388,7 +592,8 @@ function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!engine.current) engine.current = new BeatEngine();
-    if (playing && current && profile.prefs.demoAudio) engine.current.start(current.genre, current.bpm, current.id);
+    if (playing && current && profile.prefs.demoAudio)
+      engine.current.start(current.genre, current.bpm, current.id);
     else engine.current.stop();
   }, [playing, current?.id, profile.prefs.demoAudio]); // eslint-disable-line react-hooks/exhaustive-deps
 

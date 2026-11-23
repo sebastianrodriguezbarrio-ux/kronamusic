@@ -40,13 +40,43 @@ export function FeedCard({
       },
       animKey: burst,
     },
-    { key: "comments", label: formatCount(song.comments), aria: "Comentarios", icon: <MessageCircle className="size-6" />, onClick: onComments },
-    { key: "share", label: formatCount(song.shares), aria: "Compartir", icon: <Send className="size-6" />, onClick: onShare },
+    {
+      key: "comments",
+      label: formatCount(song.comments),
+      aria: "Comentarios",
+      icon: <MessageCircle className="size-6" />,
+      onClick: onComments,
+    },
+    {
+      key: "share",
+      label: formatCount(song.shares),
+      aria: "Compartir",
+      icon: <Send className="size-6" />,
+      onClick: onShare,
+    },
   ];
 
   return (
     <article className="relative h-full overflow-hidden rounded-[28px] border border-border bg-card">
-      <img src={song.cover} alt={`Portada de ${song.title}`} className="absolute inset-0 size-full object-cover" loading="lazy" />
+      {song.videoUrl ? (
+        <video
+          src={song.videoUrl}
+          poster={song.cover}
+          className="absolute inset-0 size-full object-cover"
+          autoPlay
+          muted
+          loop
+          playsInline
+          aria-label={`Video de ${song.title}`}
+        />
+      ) : (
+        <img
+          src={song.cover}
+          alt={`Portada de ${song.title}`}
+          className="absolute inset-0 size-full object-cover"
+          loading="lazy"
+        />
+      )}
       <div className="bg-top-fade absolute inset-x-0 top-0 h-28" />
       <div className="bg-cover-fade absolute inset-0" />
 
@@ -55,6 +85,11 @@ export function FeedCard({
         {song.mode !== "Lanzamiento" && (
           <span className="glass rounded-full border border-border-strong px-2.5 py-1 text-[11px] font-bold">
             {song.mode === "Demo (Feedback)" ? "Demo · Feedback" : "Reto / Batalla"}
+          </span>
+        )}
+        {song.videoUrl && (
+          <span className="glass rounded-full border border-border-strong px-2.5 py-1 text-[11px] font-bold">
+            Video
           </span>
         )}
         {song.boosted && (
@@ -78,15 +113,23 @@ export function FeedCard({
                   onClick={() => toggleFollow(a.id)}
                   className={cn(
                     "pressable flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-bold",
-                    following.has(a.id) ? "bg-foreground/15 text-foreground" : "bg-primary text-primary-foreground",
+                    following.has(a.id)
+                      ? "bg-foreground/15 text-foreground"
+                      : "bg-primary text-primary-foreground",
                   )}
                 >
-                  {following.has(a.id) ? <Check className="size-3" /> : <Plus className="size-3" strokeWidth={3} />}
+                  {following.has(a.id) ? (
+                    <Check className="size-3" />
+                  ) : (
+                    <Plus className="size-3" strokeWidth={3} />
+                  )}
                   {following.has(a.id) ? "Siguiendo" : "Seguir"}
                 </button>
               )}
             </div>
-            <h2 className="font-display text-[26px] leading-[1.05] font-bold tracking-tight">{song.title}</h2>
+            <h2 className="font-display text-[26px] leading-[1.05] font-bold tracking-tight">
+              {song.title}
+            </h2>
             <div className="flex flex-wrap items-center gap-2 text-xs text-foreground/70">
               <GenreChip genre={song.genre} />
               <span>{song.bpm} BPM</span>
@@ -105,11 +148,16 @@ export function FeedCard({
                   aria-label={act.aria}
                   className="pressable glass flex size-12 items-center justify-center rounded-full border border-border-strong"
                 >
-                  <span key={act.animKey} className={cn(act.animKey ? "animate-pop" : undefined, "flex")}>
+                  <span
+                    key={act.animKey}
+                    className={cn(act.animKey ? "animate-pop" : undefined, "flex")}
+                  >
                     {act.icon}
                   </span>
                 </button>
-                <span className="w-full text-center text-[11px] font-bold tabular-nums">{act.label}</span>
+                <span className="w-full text-center text-[11px] font-bold tabular-nums">
+                  {act.label}
+                </span>
               </div>
             ))}
           </div>
@@ -123,7 +171,11 @@ export function FeedCard({
             aria-label={snippetActive && player.playing ? "Pausar snippet" : "Reproducir snippet"}
             className="pressable flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
           >
-            {snippetActive && player.playing ? <Pause className="size-4 fill-current" /> : <Play className="ml-0.5 size-4 fill-current" />}
+            {snippetActive && player.playing ? (
+              <Pause className="size-4 fill-current" />
+            ) : (
+              <Play className="ml-0.5 size-4 fill-current" />
+            )}
           </button>
           <div className="min-w-0 flex-1">
             <Waveform
@@ -138,7 +190,11 @@ export function FeedCard({
             />
           </div>
           <span className="flex w-10 shrink-0 flex-col items-end text-[10px] font-bold text-foreground/70 tabular-nums">
-            {snippetActive && player.playing ? <EqBars /> : <span className="text-primary">30s</span>}
+            {snippetActive && player.playing ? (
+              <EqBars />
+            ) : (
+              <span className="text-primary">30s</span>
+            )}
             {formatTime(snippetActive ? player.position : SNIPPET_SECONDS)}
           </span>
         </div>
@@ -149,9 +205,15 @@ export function FeedCard({
           className="glass w-full"
           onClick={() => player.play(song.id, "full")}
         >
-          {fullActive && player.playing ? <Pause className="size-4 fill-current" /> : <Play className="size-4 fill-current" />}
+          {fullActive && player.playing ? (
+            <Pause className="size-4 fill-current" />
+          ) : (
+            <Play className="size-4 fill-current" />
+          )}
           {fullActive && player.playing ? "Pausar tema completo" : "Reproducir tema completo"}
-          <span className="text-xs font-semibold text-muted-foreground">{formatTime(song.duration)}</span>
+          <span className="text-xs font-semibold text-muted-foreground">
+            {formatTime(song.duration)}
+          </span>
         </KButton>
       </div>
     </article>

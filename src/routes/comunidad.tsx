@@ -25,9 +25,15 @@ export const Route = createFileRoute("/comunidad")({
   head: () => ({
     meta: [
       { title: "Comunidad · KRONA" },
-      { name: "description", content: "Clanes competitivos de hasta 8 artistas y colaboraciones: feats, beats y mezcla." },
+      {
+        name: "description",
+        content: "Clanes competitivos de hasta 8 artistas y colaboraciones: feats, beats y mezcla.",
+      },
       { property: "og:title", content: "Comunidad · KRONA" },
-      { property: "og:description", content: "Únete a un clan o encuentra tu próximo feat en KRONA." },
+      {
+        property: "og:description",
+        content: "Únete a un clan o encuentra tu próximo feat en KRONA.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -70,7 +76,9 @@ function Clanes() {
       {mine && (
         <div className="relative overflow-hidden rounded-3xl border border-primary/50 bg-card p-4">
           <div className="absolute -top-16 -right-16 size-40 rounded-full bg-primary/15 blur-3xl" />
-          <p className="relative text-[10px] font-black uppercase tracking-widest text-primary">Tu clan</p>
+          <p className="relative text-[10px] font-black uppercase tracking-widest text-primary">
+            Tu clan
+          </p>
           <div className="relative mt-2 flex items-center gap-3">
             <ClanBadge badge={mine.badge} tone={mine.tone} size={52} />
             <div className="min-w-0 flex-1">
@@ -78,7 +86,9 @@ function Clanes() {
               <p className="truncate text-xs text-muted-foreground">“{mine.motto}”</p>
             </div>
             <div className="text-right">
-              <p className="font-display text-lg font-black text-primary">#{sorted.findIndex((c) => c.id === mine.id) + 1}</p>
+              <p className="font-display text-lg font-black text-primary">
+                #{sorted.findIndex((c) => c.id === mine.id) + 1}
+              </p>
               <p className="text-[10px] text-muted-foreground">ranking</p>
             </div>
           </div>
@@ -110,7 +120,11 @@ function Clanes() {
                 Salir
               </KButton>
               {mine.id === "lima" && (
-                <Link to="/mensajes/$chatId" params={{ chatId: "clan-lima" }} className="pressable inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-bold text-primary-foreground">
+                <Link
+                  to="/mensajes/$chatId"
+                  params={{ chatId: "clan-lima" }}
+                  className="pressable inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-bold text-primary-foreground"
+                >
                   <MessageCircle className="size-3.5" /> Chat del clan
                 </Link>
               )}
@@ -134,21 +148,38 @@ function Clanes() {
           const full = count >= CLAN_MAX_MEMBERS;
           const isMine = c.id === myClanId;
           return (
-            <li key={c.id} className={cn("rounded-2xl border bg-card p-3", isMine ? "border-primary/50" : "border-border")}>
+            <li
+              key={c.id}
+              className={cn(
+                "rounded-2xl border bg-card p-3",
+                isMine ? "border-primary/50" : "border-border",
+              )}
+            >
               <div className="flex items-center gap-3">
-                <span className="w-5 text-center font-display text-sm font-black text-muted-foreground">{i + 1}</span>
+                <span className="w-5 text-center font-display text-sm font-black text-muted-foreground">
+                  {i + 1}
+                </span>
                 <ClanBadge badge={c.badge} tone={c.tone} size={44} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold">{c.name}</p>
                   <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                     <GenreChip genre={c.focus} />
-                    <span className="font-semibold text-foreground tabular-nums">{formatCount(c.points)} pts</span>
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {formatCount(c.points)} pts
+                    </span>
                   </div>
                 </div>
                 {isMine ? (
-                  <span className="rounded-full bg-primary/15 px-3 py-1.5 text-xs font-bold text-primary">Tu clan</span>
+                  <span className="rounded-full bg-primary/15 px-3 py-1.5 text-xs font-bold text-primary">
+                    Tu clan
+                  </span>
                 ) : (
-                  <KButton size="sm" variant={full ? "soft" : "primary"} disabled={full} onClick={() => (myClanId ? setConfirm(c) : joinClan(c.id))}>
+                  <KButton
+                    size="sm"
+                    variant={full ? "soft" : "primary"}
+                    disabled={full}
+                    onClick={() => (myClanId ? setConfirm(c) : joinClan(c.id))}
+                  >
                     {full ? "Lleno" : "Unirse"}
                   </KButton>
                 )}
@@ -157,7 +188,13 @@ function Clanes() {
                 <Users className="size-3.5 text-muted-foreground" />
                 <div className="flex h-1.5 flex-1 gap-0.5">
                   {Array.from({ length: CLAN_MAX_MEMBERS }).map((_, k) => (
-                    <span key={k} className={cn("flex-1 rounded-full", k < count ? "bg-primary" : "bg-foreground/10")} />
+                    <span
+                      key={k}
+                      className={cn(
+                        "flex-1 rounded-full",
+                        k < count ? "bg-primary" : "bg-foreground/10",
+                      )}
+                    />
                   ))}
                 </div>
                 <span className="text-[11px] font-bold tabular-nums text-muted-foreground">
@@ -174,7 +211,8 @@ function Clanes() {
           <div className="space-y-4 pt-1">
             <p className="text-sm text-muted-foreground">
               Dejarás <span className="font-bold text-foreground">{mine?.name}</span> y te unirás a{" "}
-              <span className="font-bold text-foreground">{confirm.name}</span>. Tus puntos personales se mantienen.
+              <span className="font-bold text-foreground">{confirm.name}</span>. Tus puntos
+              personales se mantienen.
             </p>
             <div className="flex gap-2">
               <KButton variant="soft" size="lg" className="flex-1" onClick={() => setConfirm(null)}>
@@ -220,7 +258,13 @@ function CreateClanSheet({ open, onClose }: { open: boolean; onClose: () => void
           className="w-full"
           disabled={!name.trim()}
           onClick={() => {
-            createClan({ name: name.trim(), motto: motto.trim() || "Nuevos en la arena", badge, tone, focus });
+            createClan({
+              name: name.trim(),
+              motto: motto.trim() || "Nuevos en la arena",
+              badge,
+              tone,
+              focus,
+            });
             setName("");
             setMotto("");
             onClose();
@@ -235,22 +279,42 @@ function CreateClanSheet({ open, onClose }: { open: boolean; onClose: () => void
           <ClanBadge badge={badge} tone={tone} size={52} />
           <div className="min-w-0">
             <p className="truncate font-display font-bold">{name || "Nombre del clan"}</p>
-            <p className="text-xs text-muted-foreground">Máx. {CLAN_MAX_MEMBERS} miembros · {focus}</p>
+            <p className="text-xs text-muted-foreground">
+              Máx. {CLAN_MAX_MEMBERS} miembros · {focus}
+            </p>
           </div>
         </div>
         <label className="block">
           <FieldLabel required>Nombre</FieldLabel>
-          <input className={inputClass} maxLength={24} placeholder="Ej. Asfalto Verde" value={name} onChange={(e) => setName(e.target.value)} />
+          <input
+            className={inputClass}
+            maxLength={24}
+            placeholder="Ej. Asfalto Verde"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </label>
         <label className="block">
           <FieldLabel>Lema</FieldLabel>
-          <input className={inputClass} maxLength={40} placeholder="Ej. Del barrio al mundo" value={motto} onChange={(e) => setMotto(e.target.value)} />
+          <input
+            className={inputClass}
+            maxLength={40}
+            placeholder="Ej. Del barrio al mundo"
+            value={motto}
+            onChange={(e) => setMotto(e.target.value)}
+          />
         </label>
         <div>
           <FieldLabel>Insignia</FieldLabel>
           <div className="flex flex-wrap gap-2">
             {CLAN_BADGES.map((b) => (
-              <button key={b} type="button" onClick={() => setBadge(b)} className={cn("pressable rounded-2xl", badge === b && "ring-2 ring-primary")} aria-label={b}>
+              <button
+                key={b}
+                type="button"
+                onClick={() => setBadge(b)}
+                className={cn("pressable rounded-2xl", badge === b && "ring-2 ring-primary")}
+                aria-label={b}
+              >
                 <ClanBadge badge={b} tone={tone} size={40} />
               </button>
             ))}
@@ -265,7 +329,11 @@ function CreateClanSheet({ open, onClose }: { open: boolean; onClose: () => void
                 type="button"
                 onClick={() => setTone(t)}
                 aria-label={t}
-                className={cn("pressable size-9 rounded-full", toneSoft[t], tone === t && "ring-2 ring-foreground")}
+                className={cn(
+                  "pressable size-9 rounded-full",
+                  toneSoft[t],
+                  tone === t && "ring-2 ring-foreground",
+                )}
               >
                 <span className="block size-full rounded-full bg-current opacity-60" />
               </button>
@@ -281,7 +349,13 @@ function CreateClanSheet({ open, onClose }: { open: boolean; onClose: () => void
   );
 }
 
-const COLLAB_FILTERS = ["Todos", "Busco feat", "Busco beat", "Busco mezcla", "Ofrezco beats"] as const;
+const COLLAB_FILTERS = [
+  "Todos",
+  "Busco feat",
+  "Busco beat",
+  "Busco mezcla",
+  "Ofrezco beats",
+] as const;
 type CollabFilter = (typeof COLLAB_FILTERS)[number];
 const COLLAB_TYPES: CollabType[] = ["Busco feat", "Busco beat", "Busco mezcla", "Ofrezco beats"];
 
@@ -326,11 +400,22 @@ function Colaboraciones() {
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase", p.type === "Ofrezco beats" ? "bg-gold/15 text-gold" : "bg-primary text-primary-foreground")}>
+                <span
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase",
+                    p.type === "Ofrezco beats"
+                      ? "bg-gold/15 text-gold"
+                      : "bg-primary text-primary-foreground",
+                  )}
+                >
                   {p.type}
                 </span>
                 <GenreChip genre={p.genre} />
-                {p.budget && <span className="text-[11px] font-semibold text-muted-foreground">{p.budget}</span>}
+                {p.budget && (
+                  <span className="text-[11px] font-semibold text-muted-foreground">
+                    {p.budget}
+                  </span>
+                )}
               </div>
               <p className="mt-2.5 text-sm leading-relaxed text-foreground/90">{p.text}</p>
               <div className="mt-3 flex items-center justify-between">
@@ -383,7 +468,12 @@ function Colaboraciones() {
                   key={t}
                   type="button"
                   onClick={() => setType(t)}
-                  className={cn("pressable h-11 rounded-xl border text-sm font-bold", type === t ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground")}
+                  className={cn(
+                    "pressable h-11 rounded-xl border text-sm font-bold",
+                    type === t
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border text-muted-foreground",
+                  )}
                 >
                   {t}
                 </button>

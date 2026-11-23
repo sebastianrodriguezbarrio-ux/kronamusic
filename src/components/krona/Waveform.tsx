@@ -21,7 +21,11 @@ export function Waveform({
   const data = useMemo(() => waveformFor(seed, bars), [seed, bars]);
   return (
     <div
-      className={cn("flex h-10 w-full items-center gap-[2px]", onSeek && "cursor-pointer", className)}
+      className={cn(
+        "flex h-10 w-full items-center gap-[2px]",
+        onSeek && "cursor-pointer",
+        className,
+      )}
       onClick={(e) => {
         if (!onSeek) return;
         const r = e.currentTarget.getBoundingClientRect();
@@ -49,7 +53,11 @@ export function EqBars({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex h-3 items-end gap-[2px]", className)} aria-hidden>
       {[0, 150, 300].map((d) => (
-        <span key={d} className="animate-eq h-full w-[3px] origin-bottom rounded-full bg-primary" style={{ animationDelay: `${d}ms` }} />
+        <span
+          key={d}
+          className="animate-eq h-full w-[3px] origin-bottom rounded-full bg-primary"
+          style={{ animationDelay: `${d}ms` }}
+        />
       ))}
     </span>
   );

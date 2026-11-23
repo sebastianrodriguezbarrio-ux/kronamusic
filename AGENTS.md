@@ -34,3 +34,4 @@ use the editor.
 - The whole app renders inside `AppShell` (phone frame, header, mini player, bottom nav) mounted in `__root.tsx`; sheets and modals portal into the frame's overlay element so they never escape the phone on desktop.
 - App state (Krones, songs, clans, chats, profile, player) lives in the client-side `KronaProvider` with seeded mock data; there is no backend yet.
 - Business rules (rewards, costs, limits, upload validation) live as pure functions in `src/lib/krona/rules.ts` with tests beside them, so the UI never hardcodes those numbers.
+- Verified (paid plan), ads and upload quotas are simulated client-side in `KronaProvider` with no real checkout yet; their shared UI (Verified sheet, wallet, ad player, ad cards) lives in `src/components/krona/premium.tsx` and is mounted once in `AppShell`, so any screen can open them through store flags.
