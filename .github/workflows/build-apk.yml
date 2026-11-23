@@ -26,8 +26,9 @@ jobs:
 
       - name: Install dependencies and ensure Capacitor
         run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm cache clean --force
+          npm install --no-audit --no-fund --legacy-peer-deps
+          npm install --no-save --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android
           npm run build
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
@@ -41,3 +42,4 @@ jobs:
         with:
           name: krona-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          
