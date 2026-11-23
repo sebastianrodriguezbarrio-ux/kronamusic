@@ -3,7 +3,7 @@
   "appName": "KRONA",
   "webDir": ".output/public",
   "server": {
-    "url": "https://TU-ENLACE-AQUI.com",
+    "url": "https://kronamusic.lovable.app",
     "cleartext": false
   }
 }
