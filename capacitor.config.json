@@ -3,6 +3,8 @@
   "appName": "KRONA",
   "webDir": ".output/public",
   "server": {
+    "url": "https://kronamusic.lovable.app",
+    "cleartext": true,
     "androidScheme": "https"
   }
 }
