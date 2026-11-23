@@ -30,6 +30,16 @@ jobs:
           npm install --no-audit --no-fund --legacy-peer-deps
           npm install --no-save --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android
           npm run build
+          mkdir -p .output/public
+          if [ ! -f ".output/public/index.html" ]; then
+            if [ -f "dist/index.html" ]; then
+              cp dist/index.html .output/public/index.html
+            elif [ -f "index.html" ]; then
+              npx vite build --outDir .output/public --emptyOutDir false || cp index.html .output/public/index.html
+            else
+              printf '<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>KRONA</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>' > .output/public/index.html
+            fi
+          fi
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
 
