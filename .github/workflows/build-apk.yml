@@ -31,39 +31,17 @@ jobs:
           npm install --no-save --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android
           npm run build
           mkdir -p .output/public
-          echo "=== Archivos en .output/public ==="
-          find .output/public -maxdepth 4 -type f || true
-          if [ ! -f ".output/public/index.html" ]; then
-            if [ -f "dist/index.html" ]; then
-              cp dist/index.html .output/public/index.html
-            else
-              node << 'EOF'
-const fs = require("fs");
-const path = require("path");
-const rootDir = ".output/public";
+          if [ ! -f ".output/public/index.html" ] && [ -f "dist/index.html" ]; then cp dist/index.html .output/public/index.html; fi
+          if [ ! -f ".output/public/index.html" ]; then printf '<!doctype html><html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>KRONA</title></head><body><div id="root"></div></body></html>\n' > .output/public/index.html; fi
+          if [ ! -d "android" ]; then npx cap add android; fi
+          npx cap sync android
 
-function walk(dir) {
-  let res = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      res = res.concat(walk(full));
-    } else {
-      res.push("/" + path.relative(rootDir, full).replace(/\\/g, "/"));
-    }
-  }
-  return res;
-}
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleDebug
 
-const files = walk(rootDir);
-const cssFiles = files.filter((f) => f.endsWith(".css"));
-const jsCandidates = files.filter((f) => f.endsWith(".js") && !f.includes("server"));
-const entryJs =
-  jsCandidates.find((f) => /client|entry|main|app|index/i.test(f)) ||
-  jsCandidates[0] ||
-  "";
-
-const links = cssFiles.map((href) => `    <link rel="stylesheet" href="${href}" />`).join("\n");
-const scriptTag = entryJs ? `    <script type="module" src="${entryJs}"></script>` : "";
-
-const
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: krona-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
