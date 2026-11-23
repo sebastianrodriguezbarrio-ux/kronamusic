@@ -9,7 +9,27 @@ import {
   type ReactNode,
 } from "react";
 
+import cover6 from "@/assets/cover-6.jpg";
+
 import { BeatEngine } from "./beat-engine";
+import {
+  addMedia,
+  deleteMedia,
+  docToSong,
+  friendlyAuthError,
+  loadProfile,
+  publishSongDoc,
+  saveProfile,
+  signInEmail,
+  signOutCloud,
+  signUpEmail,
+  songToDoc,
+  subscribeMyMedia,
+  subscribeSongs,
+  watchAuth,
+  type CloudUser,
+  type MediaItem,
+} from "./cloud";
 import {
   ARTISTS,
   AUTO_REPLIES,
@@ -30,6 +50,7 @@ import {
   AD_REWARD_KRONES,
   canJoinClan,
   dayKey,
+  isPersistableUrl,
   monthKey,
   rewardDuelVote,
   rollQuota,
@@ -74,7 +95,20 @@ export interface AdRequest {
   onDone?: () => void;
 }
 
+/** Firebase is skipped in unit tests so they never hit the network. */
+const CLOUD_ENABLED = import.meta.env.MODE !== "test";
+
 interface KronaState {
+  user: CloudUser | null;
+  authReady: boolean;
+  authOpen: boolean;
+  setAuthOpen: (open: boolean) => void;
+  signIn: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string, name: string) => Promise<string | null>;
+  signOut: () => Promise<void>;
+  myMedia: MediaItem[];
+  saveMediaLink: (item: Omit<MediaItem, "id" | "createdAt" | "ownerUid">) => Promise<boolean>;
+  removeMediaLink: (id: string) => Promise<void>;
   verified: boolean;
   setVerified: (v: boolean) => void;
   verifiedOpen: boolean;
@@ -171,6 +205,12 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     lastAt: null,
   }));
   const [ad, setAd] = useState<AdRequest | null>(null);
+  const [user, setUser] = useState<CloudUser | null>(null);
+  const [authReady, setAuthReady] = useState(!CLOUD_ENABLED);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [myMedia, setMyMedia] = useState<MediaItem[]>([]);
+  const userRef = useRef(user);
+  userRef.current = user;
   const today = dayKey(new Date());
   const uploadQuota = rollQuota(uploadQuotaRaw, today);
   const rewardAds = rollRewardAds(rewardAdsRaw, today);
@@ -188,11 +228,199 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     prefs: { duelNotifications: true, showInRankings: true, autoplay: false, demoAudio: true },
   });
 
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+
   const toast = useCallback((text: string, kind: Toast["kind"] = "success") => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-2), { id, text, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2400);
   }, []);
+
+  /* ---------- Firebase: auth, profile, songs, media ---------- */
+
+  useEffect(() => {
+    if (!CLOUD_ENABLED) return;
+    let unsub: (() => void) | undefined;
+    let alive = true;
+    watchAuth((u) => {
+      setUser(u);
+      setAuthReady(true);
+    })
+      .then((fn) => (alive ? (unsub = fn) : fn()))
+      .catch(() => setAuthReady(true));
+    return () => {
+      alive = false;
+      unsub?.();
+    };
+  }, []);
+
+  // Load the signed-in user's saved profile (links to photos included).
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    loadProfile(user.uid)
+      .then((cp) => {
+        if (!alive || !cp) return;
+        setProfile((p) => ({
+          ...p,
+          name: cp.name || p.name,
+          handle: cp.handle || p.handle,
+          bio: cp.bio ?? p.bio,
+          city: cp.city || p.city,
+          avatar: cp.avatarUrl ?? p.avatar,
+          banner: cp.bannerUrl ?? p.banner,
+          links: { ...p.links, ...(cp.links as Partial<Profile["links"]> | undefined) },
+        }));
+      })
+      .catch(() => toast("No se pudo cargar tu perfil de la nube", "error"));
+    return () => {
+      alive = false;
+    };
+  }, [user, toast]);
+
+  // Live feed of songs saved in Firestore, merged on top of the demo catalog.
+  useEffect(() => {
+    if (!CLOUD_ENABLED) return;
+    let unsub: (() => void) | undefined;
+    let alive = true;
+    const myUid = user?.uid ?? null;
+    subscribeSongs(
+      (docs) => {
+        const remote = docs.map((d) => docToSong(d.id, d.data, myUid, cover6, ME_ID));
+        setSongs((ss) => {
+          const localById = new Map(ss.map((s) => [s.id, s]));
+          // Keep the local copy of songs published in this session (it may hold device previews).
+          const fresh = remote.map((r) => {
+            const l = localById.get(r.id);
+            return l && !l.cloud ? { ...l, cloud: true } : r;
+          });
+          const ids = new Set(fresh.map((r) => r.id));
+          return [...fresh, ...ss.filter((s) => !ids.has(s.id) && !s.cloud)];
+        });
+      },
+      () => {},
+    )
+      .then((fn) => (alive ? (unsub = fn) : fn()))
+      .catch(() => {});
+    return () => {
+      alive = false;
+      unsub?.();
+    };
+  }, [user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!user) {
+      setMyMedia([]);
+      return;
+    }
+    let unsub: (() => void) | undefined;
+    let alive = true;
+    subscribeMyMedia(user.uid, setMyMedia, () =>
+      toast("No se pudo leer tu biblioteca multimedia", "error"),
+    )
+      .then((fn) => (alive ? (unsub = fn) : fn()))
+      .catch(() => {});
+    return () => {
+      alive = false;
+      unsub?.();
+    };
+  }, [user, toast]);
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      try {
+        await signInEmail(email, password);
+        toast("Sesión iniciada");
+        return null;
+      } catch (e) {
+        return friendlyAuthError(e);
+      }
+    },
+    [toast],
+  );
+
+  const signUp = useCallback(
+    async (email: string, password: string, name: string) => {
+      try {
+        const uid = await signUpEmail(email, password);
+        const p = { ...profileRef.current, name: name.trim() || profileRef.current.name };
+        setProfile(p);
+        await saveProfile(uid, {
+          name: p.name,
+          handle: p.handle,
+          bio: p.bio,
+          city: p.city,
+          avatarUrl: p.avatar ?? null,
+          bannerUrl: p.banner ?? null,
+          links: p.links,
+        }).catch(() => {});
+        toast("Cuenta creada");
+        return null;
+      } catch (e) {
+        return friendlyAuthError(e);
+      }
+    },
+    [toast],
+  );
+
+  const signOut = useCallback(async () => {
+    await signOutCloud().catch(() => {});
+    toast("Sesión cerrada", "info");
+  }, [toast]);
+
+  const saveMediaLink = useCallback(
+    async (item: Omit<MediaItem, "id" | "createdAt" | "ownerUid">) => {
+      const u = userRef.current;
+      if (!u) {
+        setAuthOpen(true);
+        return false;
+      }
+      if (!isPersistableUrl(item.url)) {
+        toast("Usa un enlace que empiece por https://", "error");
+        return false;
+      }
+      try {
+        await addMedia({ ...item, url: item.url.trim(), ownerUid: u.uid });
+        toast("Enlace guardado en la nube");
+        return true;
+      } catch {
+        toast("No se pudo guardar el enlace", "error");
+        return false;
+      }
+    },
+    [toast],
+  );
+
+  const removeMediaLink = useCallback(
+    async (id: string) => {
+      try {
+        await deleteMedia(id);
+        toast("Enlace eliminado", "info");
+      } catch {
+        toast("No se pudo eliminar", "error");
+      }
+    },
+    [toast],
+  );
+
+  const updateProfile = useCallback(
+    (p: Profile) => {
+      setProfile(p);
+      const u = userRef.current;
+      if (!u) return;
+      saveProfile(u.uid, {
+        name: p.name,
+        handle: p.handle,
+        bio: p.bio,
+        city: p.city,
+        avatarUrl: p.avatar ?? null,
+        bannerUrl: p.banner ?? null,
+        links: p.links,
+      }).catch(() => toast("No se pudo guardar el perfil en la nube", "error"));
+    },
+    [toast],
+  );
 
   const earn = useCallback(
     (amount: number, reason: string) => {
@@ -283,9 +511,25 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           avatar: profile.avatar ?? a.avatar,
           verified,
         };
-      return a ?? ARTISTS[0]!;
+      if (a) return a;
+      if (id.startsWith("fb:")) {
+        const by = songs.find((s) => s.artistId === id)?.byline;
+        return {
+          id,
+          name: by?.name ?? "Artista KRONA",
+          handle: by?.handle ?? "@krona",
+          avatar: by?.avatar,
+          tone: "lime",
+          genre: "Trap",
+          role: "Artista",
+          city: "",
+          votes: 0,
+          trend: 0,
+        };
+      }
+      return ARTISTS[0]!;
     },
-    [artistMap, profile, myClanId, verified],
+    [artistMap, profile, myClanId, verified, songs],
   );
 
   const song = useCallback((id: string) => songs.find((s) => s.id === id), [songs]);
@@ -306,7 +550,21 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     [liked],
   );
 
-  const addSong = useCallback((s: Song) => setSongs((ss) => [s, ...ss]), []);
+  const addSong = useCallback(
+    (s: Song) => {
+      setSongs((ss) => [s, ...ss]);
+      const u = userRef.current;
+      if (!u || !CLOUD_ENABLED) return;
+      const p = profileRef.current;
+      publishSongDoc(
+        s.id,
+        songToDoc(s, { uid: u.uid, name: p.name, handle: p.handle, avatar: p.avatar }),
+      )
+        .then(() => toast("Guardado en la nube", "info"))
+        .catch(() => toast("No se pudo guardar el tema en la nube", "error"));
+    },
+    [toast],
+  );
 
   const boostSong = useCallback(
     (songId: string, cost: number) => {
@@ -505,7 +763,17 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     following,
     toggleFollow,
     profile,
-    updateProfile: setProfile,
+    updateProfile,
+    user,
+    authReady,
+    authOpen,
+    setAuthOpen,
+    signIn,
+    signUp,
+    signOut,
+    myMedia,
+    saveMediaLink,
+    removeMediaLink,
     studioOpen,
     setStudioOpen,
     toasts,
@@ -564,18 +832,29 @@ interface PlayerState {
 const PlayerContext = createContext<PlayerState | null>(null);
 
 function PlayerProvider({ children }: { children: ReactNode }) {
-  const { song, profile } = useKrona();
+  const { song, profile, toast } = useKrona();
   const [songId, setSongId] = useState<string | null>(null);
   const [mode, setModeState] = useState<PlayMode>("snippet");
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
+  const [realDuration, setRealDuration] = useState<number | null>(null);
   const engine = useRef<BeatEngine | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
 
   const current = songId ? song(songId) : undefined;
-  const duration = current ? (mode === "snippet" ? SNIPPET_SECONDS : current.duration) : 0;
+  /** Songs with a real link (audio, or the sound of a video) stream it; others use the demo beat. */
+  const src = current?.audioUrl ?? current?.videoUrl;
+  const fullLength = src && realDuration ? realDuration : (current?.duration ?? 0);
+  const offset = current && mode === "snippet" ? current.snippetStart : 0;
+  const duration = current
+    ? mode === "snippet"
+      ? Math.max(1, Math.min(SNIPPET_SECONDS, fullLength - offset))
+      : fullLength
+    : 0;
 
+  // Demo timer (only when there is no real media).
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || src) return;
     const id = setInterval(() => {
       setPosition((p) => {
         const next = p + 0.25;
@@ -587,17 +866,90 @@ function PlayerProvider({ children }: { children: ReactNode }) {
       });
     }, 250);
     return () => clearInterval(id);
-  }, [playing, duration]);
+  }, [playing, duration, src]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!engine.current) engine.current = new BeatEngine();
-    if (playing && current && profile.prefs.demoAudio)
+    if (playing && current && !src && profile.prefs.demoAudio)
       engine.current.start(current.genre, current.bpm, current.id);
     else engine.current.stop();
-  }, [playing, current?.id, profile.prefs.demoAudio]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [playing, current?.id, src, profile.prefs.demoAudio]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => () => engine.current?.stop(), []);
+  // Real media element: load the link whenever the song or the 30s/full mode changes.
+  const offsetRef = useRef(offset);
+  offsetRef.current = offset;
+  const durationRef = useRef(duration);
+  durationRef.current = duration;
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!src) {
+      audio.current?.pause();
+      return;
+    }
+    if (!audio.current) audio.current = new Audio();
+    const el = audio.current;
+    if (el.src !== src) {
+      setRealDuration(null);
+      el.src = src;
+    }
+    const startAt = () => {
+      try {
+        el.currentTime = offsetRef.current;
+      } catch {
+        /* metadata not ready yet */
+      }
+    };
+    const onMeta = () => {
+      if (Number.isFinite(el.duration) && el.duration > 0) setRealDuration(el.duration);
+      startAt();
+    };
+    const onTime = () => {
+      const pos = el.currentTime - offsetRef.current;
+      if (pos >= durationRef.current) {
+        el.pause();
+        setPlaying(false);
+        setPosition(0);
+        startAt();
+        return;
+      }
+      setPosition(Math.max(0, pos));
+    };
+    const onEnded = () => {
+      setPlaying(false);
+      setPosition(0);
+    };
+    const onError = () => {
+      setPlaying(false);
+      toast("No se pudo reproducir este enlace", "error");
+    };
+    el.addEventListener("loadedmetadata", onMeta);
+    el.addEventListener("timeupdate", onTime);
+    el.addEventListener("ended", onEnded);
+    el.addEventListener("error", onError);
+    if (el.readyState >= 1) startAt();
+    return () => {
+      el.removeEventListener("loadedmetadata", onMeta);
+      el.removeEventListener("timeupdate", onTime);
+      el.removeEventListener("ended", onEnded);
+      el.removeEventListener("error", onError);
+    };
+  }, [src, songId, mode, toast]);
+
+  useEffect(() => {
+    const el = audio.current;
+    if (!el || !src) return;
+    if (playing) el.play().catch(() => setPlaying(false));
+    else el.pause();
+  }, [playing, src, songId, mode]);
+
+  useEffect(
+    () => () => {
+      engine.current?.stop();
+      audio.current?.pause();
+    },
+    [],
+  );
 
   const play = useCallback(
     (id: string, m: PlayMode = "snippet") => {
@@ -613,6 +965,12 @@ function PlayerProvider({ children }: { children: ReactNode }) {
     [songId, mode],
   );
 
+  const seek = (f: number) => {
+    const pos = Math.max(0, Math.min(1, f)) * duration;
+    setPosition(pos);
+    if (src && audio.current) audio.current.currentTime = offset + pos;
+  };
+
   const value: PlayerState = {
     songId,
     mode,
@@ -627,7 +985,7 @@ function PlayerProvider({ children }: { children: ReactNode }) {
       setPosition(0);
       setPlaying(true);
     },
-    seek: (f) => setPosition(Math.max(0, Math.min(1, f)) * duration),
+    seek,
     close: () => {
       setPlaying(false);
       setSongId(null);

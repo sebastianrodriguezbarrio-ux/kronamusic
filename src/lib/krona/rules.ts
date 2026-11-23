@@ -161,3 +161,54 @@ export function interleaveAds<T>(items: readonly T[], verified: boolean): WithAd
   });
   return out;
 }
+
+/* ---------------- Enlaces multimedia (Firestore) ---------------- */
+
+export type MediaKind = "image" | "audio" | "video";
+
+/** Only public http(s) links are saved to the cloud; device files (blob:/data:) stay local. */
+export function isPersistableUrl(url: string | null | undefined): url is string {
+  if (!url) return false;
+  try {
+    const u = new URL(url.trim());
+    return (u.protocol === "https:" || u.protocol === "http:") && u.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps a URL only when it can be saved to Firestore. */
+export function persistableOrNull(url: string | null | undefined): string | null {
+  return isPersistableUrl(url) ? url.trim() : null;
+}
+
+const KIND_BY_EXT: Record<string, MediaKind> = {
+  jpg: "image",
+  jpeg: "image",
+  png: "image",
+  webp: "image",
+  gif: "image",
+  avif: "image",
+  svg: "image",
+  mp3: "audio",
+  wav: "audio",
+  m4a: "audio",
+  aac: "audio",
+  ogg: "audio",
+  oga: "audio",
+  flac: "audio",
+  opus: "audio",
+  mp4: "video",
+  webm: "video",
+  mov: "video",
+  m4v: "video",
+  ogv: "video",
+};
+
+/** Guesses photo/audio/video from the link's file extension; null when unknown. */
+export function mediaKindFromUrl(url: string): MediaKind | null {
+  if (!isPersistableUrl(url)) return null;
+  const path = new URL(url.trim()).pathname.toLowerCase();
+  const ext = path.includes(".") ? path.slice(path.lastIndexOf(".") + 1) : "";
+  return KIND_BY_EXT[ext] ?? null;
+}

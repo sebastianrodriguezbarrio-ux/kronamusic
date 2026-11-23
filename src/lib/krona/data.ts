@@ -49,6 +49,12 @@ export interface Song {
   boosted?: boolean | undefined;
   /** Video uploads are exclusive to Verified users. */
   videoUrl?: string | undefined;
+  /** Public audio link; when present the player streams it instead of the demo beat. */
+  audioUrl?: string | undefined;
+  /** True for songs read from Firestore. */
+  cloud?: boolean | undefined;
+  /** Author shown for cloud songs from other users. */
+  byline?: { name: string; handle: string; avatar?: string | undefined } | undefined;
   createdLabel: string;
 }
 
