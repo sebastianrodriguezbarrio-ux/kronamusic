@@ -31,13 +31,50 @@ jobs:
           npm install --no-save --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android
           npm run build
           mkdir -p .output/public
+          echo "=== Archivos en .output/public ==="
+          find .output/public -maxdepth 4 -type f || true
           if [ ! -f ".output/public/index.html" ]; then
             if [ -f "dist/index.html" ]; then
               cp dist/index.html .output/public/index.html
-            elif [ -f "index.html" ]; then
-              npx vite build --outDir .output/public --emptyOutDir false || cp index.html .output/public/index.html
             else
-              printf '<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>KRONA</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>' > .output/public/index.html
+              node -e '
+                const fs = require("fs");
+                const path = require("path");
+                const rootDir = ".output/public";
+                function walk(dir) {
+                  let res = [];
+                  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                    const full = path.join(dir, entry.name);
+                    if (entry.isDirectory()) res = res.concat(walk(full));
+                    else res.push("/" + path.relative(rootDir, full).replace(/\\/g, "/"));
+                  }
+                  return res;
+                }
+                const files = walk(rootDir);
+                const cssFiles = files.filter(f => f.endsWith(".css"));
+                const jsCandidates = files.filter(f => f.endsWith(".js") && !f.includes("server"));
+                const entryJs =
+                  jsCandidates.find(f => /client|entry|main|app|index/i.test(f)) ||
+                  jsCandidates[0] ||
+                  "";
+                const links = cssFiles.map(href => `    <link rel="stylesheet" href="${href}" />`).join("\n");
+                const scriptTag = entryJs ? `    <script type="module" src="${entryJs}"></script>` : "";
+                const html = `<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KRONA</title>
+${links}
+  </head>
+  <body>
+    <div id="root"></div>
+${scriptTag}
+  </body>
+</html>\n`;
+                fs.writeFileSync(path.join(rootDir, "index.html"), html, "utf8");
+                console.log("Generated index.html with entry:", entryJs, "css:", cssFiles);
+              '
             fi
           fi
           if [ ! -d "android" ]; then npx cap add android; fi
