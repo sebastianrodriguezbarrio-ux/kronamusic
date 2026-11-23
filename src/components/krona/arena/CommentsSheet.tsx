@@ -1,0 +1,103 @@
+import { SendHorizontal } from "lucide-react";
+import { useState } from "react";
+
+import { QUICK_TAGS } from "@/lib/krona/data";
+import { useKrona } from "@/lib/krona/store";
+import { cn } from "@/lib/utils";
+
+import { KAvatar, KButton, Sheet, inputClass } from "../ui";
+
+export function CommentsSheet({ songId, onClose }: { songId: string | null; onClose: () => void }) {
+  const { comments, addComment, artist, song } = useKrona();
+  const [text, setText] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const s = songId ? song(songId) : undefined;
+  const list = comments.filter((c) => c.songId === songId);
+
+  function submit() {
+    if (!songId || (!text.trim() && tags.length === 0)) return;
+    addComment(songId, text.trim(), tags);
+    setText("");
+    setTags([]);
+  }
+
+  return (
+    <Sheet
+      open={!!songId}
+      onClose={onClose}
+      title={s ? `Feedback · ${s.title}` : "Feedback"}
+      tall
+      footer={
+        <div className="space-y-2.5">
+          <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5">
+            {QUICK_TAGS.map((t) => {
+              const on = tags.includes(t);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTags((p) => (on ? p.filter((x) => x !== t) : [...p, t]))}
+                  className={cn(
+                    "pressable h-8 shrink-0 rounded-full border px-3 text-xs font-bold",
+                    on ? "border-primary bg-primary text-primary-foreground" : "border-border-strong text-foreground",
+                  )}
+                >
+                  {t}
+                </button>
+              );
+            })}
+          </div>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            <input
+              className={inputClass}
+              placeholder="Deja tu feedback…"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              aria-label="Comentario"
+            />
+            <KButton type="submit" size="icon" className="size-11 shrink-0" aria-label="Enviar comentario" disabled={!text.trim() && tags.length === 0}>
+              <SendHorizontal className="size-4" />
+            </KButton>
+          </form>
+        </div>
+      }
+    >
+      {list.length === 0 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">Sé el primero en dejar feedback 🎧</p>
+      ) : (
+        <ul className="space-y-4 pt-2">
+          {list.map((c) => {
+            const a = artist(c.authorId);
+            return (
+              <li key={c.id} className="animate-fade flex gap-3">
+                <KAvatar artist={a} size={36} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs">
+                    <span className="font-bold">{a.name}</span>
+                    <span className="ml-2 text-muted-foreground">{c.time}</span>
+                  </p>
+                  {c.text && <p className="mt-0.5 text-sm">{c.text}</p>}
+                  {c.tags.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {c.tags.map((t) => (
+                        <span key={t} className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary">
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Sheet>
+  );
+}

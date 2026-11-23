@@ -1,0 +1,440 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import { BeatEngine } from "./beat-engine";
+import {
+  ARTISTS,
+  AUTO_REPLIES,
+  CHATS,
+  CLANS,
+  COLLABS,
+  COMMENTS,
+  ME_ID,
+  SONGS,
+  type Artist,
+  type Chat,
+  type Clan,
+  type CollabPost,
+  type Comment,
+  type Song,
+} from "./data";
+import {
+  canJoinClan,
+  rewardDuelVote,
+  SNIPPET_SECONDS,
+  spendKrones,
+  STARTING_KRONES,
+} from "./rules";
+
+export interface Profile {
+  name: string;
+  handle: string;
+  bio: string;
+  city: string;
+  links: { bandlab: string; spotify: string; instagram: string; youtube: string };
+  prefs: { duelNotifications: boolean; showInRankings: boolean; autoplay: boolean; demoAudio: boolean };
+}
+
+export interface Toast {
+  id: number;
+  text: string;
+  kind: "success" | "krones" | "error" | "info";
+}
+
+interface KronaState {
+  krones: number;
+  earn: (amount: number, reason: string) => void;
+  spend: (amount: number, reason: string) => boolean;
+  artists: Artist[];
+  artist: (id: string) => Artist;
+  songs: Song[];
+  song: (id: string) => Song | undefined;
+  liked: Set<string>;
+  toggleLike: (songId: string) => void;
+  addSong: (song: Song) => void;
+  boostSong: (songId: string, cost: number) => boolean;
+  comments: Comment[];
+  addComment: (songId: string, text: string, tags: string[]) => void;
+  duelVotes: Record<string, "a" | "b">;
+  voteDuel: (duelId: string, side: "a" | "b") => void;
+  clans: Clan[];
+  myClanId: string | null;
+  joinClan: (clanId: string) => void;
+  leaveClan: () => void;
+  createClan: (clan: Pick<Clan, "name" | "badge" | "tone" | "focus" | "motto">) => void;
+  collabs: CollabPost[];
+  addCollab: (post: Omit<CollabPost, "id" | "authorId" | "time" | "replies">) => void;
+  chats: Chat[];
+  typing: Record<string, boolean>;
+  sendMessage: (chatId: string, text: string) => void;
+  markRead: (chatId: string) => void;
+  openDirectChat: (artistId: string, opener?: string) => string;
+  following: Set<string>;
+  toggleFollow: (artistId: string) => void;
+  profile: Profile;
+  updateProfile: (p: Profile) => void;
+  studioOpen: boolean;
+  setStudioOpen: (open: boolean) => void;
+  toasts: Toast[];
+  toast: (text: string, kind?: Toast["kind"]) => void;
+  communityTab: "clanes" | "colaboraciones";
+  setCommunityTab: (t: "clanes" | "colaboraciones") => void;
+  overlay: HTMLElement | null;
+  setOverlay: (el: HTMLElement | null) => void;
+}
+
+const KronaContext = createContext<KronaState | null>(null);
+
+function nowLabel() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+export function KronaProvider({ children }: { children: ReactNode }) {
+  const [krones, setKrones] = useState(STARTING_KRONES);
+  const kronesRef = useRef(krones);
+  kronesRef.current = krones;
+  const [songs, setSongs] = useState<Song[]>(SONGS);
+  const [liked, setLiked] = useState<Set<string>>(() => new Set(["s3", "s7"]));
+  const [comments, setComments] = useState<Comment[]>(COMMENTS);
+  const [duelVotes, setDuelVotes] = useState<Record<string, "a" | "b">>({});
+  const [clans, setClans] = useState<Clan[]>(CLANS);
+  const [myClanId, setMyClanId] = useState<string | null>("lima");
+  const [collabs, setCollabs] = useState<CollabPost[]>(COLLABS);
+  const [chats, setChats] = useState<Chat[]>(CHATS);
+  const [typing, setTyping] = useState<Record<string, boolean>>({});
+  const [following, setFollowing] = useState<Set<string>>(() => new Set(["luna", "bemba"]));
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [communityTab, setCommunityTab] = useState<"clanes" | "colaboraciones">("clanes");
+  const [overlay, setOverlay] = useState<HTMLElement | null>(null);
+  const [profile, setProfile] = useState<Profile>({
+    name: "Kairo Vex",
+    handle: "@kairovex",
+    bio: "Trap desde la azotea. Medellín ⚡ Lima Ácida.",
+    city: "Medellín",
+    links: {
+      bandlab: "https://www.bandlab.com/kairovex",
+      spotify: "https://open.spotify.com",
+      instagram: "https://instagram.com/kairovex",
+      youtube: "",
+    },
+    prefs: { duelNotifications: true, showInRankings: true, autoplay: false, demoAudio: true },
+  });
+
+  const toast = useCallback((text: string, kind: Toast["kind"] = "success") => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t.slice(-2), { id, text, kind }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2400);
+  }, []);
+
+  const earn = useCallback(
+    (amount: number, reason: string) => {
+      setKrones((k) => k + amount);
+      toast(`+${amount} Krones · ${reason}`, "krones");
+    },
+    [toast],
+  );
+
+  const spend = useCallback(
+    (amount: number, reason: string) => {
+      const res = spendKrones(kronesRef.current, amount);
+      if (!res.ok) {
+        toast("No tienes Krones suficientes", "error");
+        return false;
+      }
+      kronesRef.current = res.balance;
+      setKrones(res.balance);
+      toast(`−${amount} Krones · ${reason}`, "krones");
+      return true;
+    },
+    [toast],
+  );
+
+  const artistMap = useMemo(() => new Map(ARTISTS.map((a) => [a.id, a])), []);
+  const artist = useCallback(
+    (id: string): Artist => {
+      const a = artistMap.get(id);
+      if (a && id === ME_ID) return { ...a, name: profile.name, handle: profile.handle, city: profile.city, clanId: myClanId ?? undefined };
+      return a ?? ARTISTS[0]!;
+    },
+    [artistMap, profile, myClanId],
+  );
+
+  const song = useCallback((id: string) => songs.find((s) => s.id === id), [songs]);
+
+  const toggleLike = useCallback(
+    (songId: string) => {
+      const was = liked.has(songId);
+      setLiked((prev) => {
+        const next = new Set(prev);
+        if (was) next.delete(songId);
+        else next.add(songId);
+        return next;
+      });
+      setSongs((ss) => ss.map((s) => (s.id === songId ? { ...s, likes: s.likes + (was ? -1 : 1) } : s)));
+    },
+    [liked],
+  );
+
+  const addSong = useCallback((s: Song) => setSongs((ss) => [s, ...ss]), []);
+
+  const boostSong = useCallback(
+    (songId: string, cost: number) => {
+      if (!spend(cost, "Tema impulsado")) return false;
+      setSongs((ss) => ss.map((s) => (s.id === songId ? { ...s, boosted: true } : s)));
+      return true;
+    },
+    [spend],
+  );
+
+  const addComment = useCallback((songId: string, text: string, tags: string[]) => {
+    setComments((c) => [
+      { id: `c${Date.now()}`, songId, authorId: ME_ID, text, tags, time: "ahora" },
+      ...c,
+    ]);
+    setSongs((ss) => ss.map((s) => (s.id === songId ? { ...s, comments: s.comments + 1 } : s)));
+  }, []);
+
+  const voteDuel = useCallback(
+    (duelId: string, side: "a" | "b") => {
+      if (duelVotes[duelId]) return;
+      setDuelVotes((v) => ({ ...v, [duelId]: side }));
+      setKrones((k) => rewardDuelVote(k));
+      toast("+5 Krones · Voto en duelo", "krones");
+    },
+    [duelVotes, toast],
+  );
+
+  const memberCount = (c: Clan) => c.memberIds.length + c.extraMembers;
+
+  const joinClan = useCallback(
+    (clanId: string) => {
+      const target = clans.find((c) => c.id === clanId);
+      if (!target) return;
+      if (!canJoinClan(memberCount(target))) {
+        toast("Este clan ya tiene 8 miembros", "error");
+        return;
+      }
+      setClans((cs) =>
+        cs.map((c) => {
+          if (c.id === myClanId) return { ...c, memberIds: c.memberIds.filter((m) => m !== ME_ID) };
+          if (c.id === clanId) return { ...c, memberIds: [ME_ID, ...c.memberIds] };
+          return c;
+        }),
+      );
+      setMyClanId(clanId);
+      toast(`Te uniste a ${target.name}`);
+    },
+    [clans, myClanId, toast],
+  );
+
+  const leaveClan = useCallback(() => {
+    setClans((cs) => cs.map((c) => (c.id === myClanId ? { ...c, memberIds: c.memberIds.filter((m) => m !== ME_ID) } : c)));
+    setMyClanId(null);
+    toast("Saliste del clan", "info");
+  }, [myClanId, toast]);
+
+  const createClan = useCallback(
+    (data: Pick<Clan, "name" | "badge" | "tone" | "focus" | "motto">) => {
+      const id = `clan-${Date.now()}`;
+      setClans((cs) => [
+        ...cs.map((c) => (c.id === myClanId ? { ...c, memberIds: c.memberIds.filter((m) => m !== ME_ID) } : c)),
+        { ...data, id, points: 0, rank: cs.length + 1, memberIds: [ME_ID], extraMembers: 0, weeklyWins: 0 },
+      ]);
+      setMyClanId(id);
+      toast(`Clan "${data.name}" creado`);
+    },
+    [myClanId, toast],
+  );
+
+  const addCollab = useCallback(
+    (post: Omit<CollabPost, "id" | "authorId" | "time" | "replies">) => {
+      setCollabs((c) => [{ ...post, id: `p${Date.now()}`, authorId: ME_ID, time: "ahora", replies: 0 }, ...c]);
+      toast("Publicación creada");
+    },
+    [toast],
+  );
+
+  const sendMessage = useCallback((chatId: string, text: string) => {
+    const msg = { id: `m${Date.now()}`, from: "me", text, time: nowLabel() };
+    let responder: string | undefined;
+    setChats((cs) =>
+      cs.map((c) => {
+        if (c.id !== chatId) return c;
+        if (c.kind === "direct") responder = c.artistId;
+        else {
+          const others = c.messages.map((m) => m.from).filter((f) => f !== "me");
+          responder = others[Math.floor(Math.random() * others.length)];
+        }
+        return { ...c, messages: [...c.messages, msg] };
+      }),
+    );
+    setTimeout(() => setTyping((t) => ({ ...t, [chatId]: true })), 600);
+    setTimeout(() => {
+      setTyping((t) => ({ ...t, [chatId]: false }));
+      const reply = AUTO_REPLIES[Math.floor(Math.random() * AUTO_REPLIES.length)] ?? "🔥";
+      setChats((cs) =>
+        cs.map((c) =>
+          c.id === chatId
+            ? { ...c, messages: [...c.messages, { id: `m${Date.now()}r`, from: responder ?? "bemba", text: reply, time: nowLabel() }] }
+            : c,
+        ),
+      );
+    }, 2200);
+  }, []);
+
+  const markRead = useCallback((chatId: string) => {
+    setChats((cs) => cs.map((c) => (c.id === chatId && c.unread ? { ...c, unread: 0 } : c)));
+  }, []);
+
+  const openDirectChat = useCallback(
+    (artistId: string, opener?: string) => {
+      const existing = chats.find((c) => c.kind === "direct" && c.artistId === artistId);
+      if (existing) return existing.id;
+      const id = `dm-${artistId}`;
+      setChats((cs) => [
+        { id, kind: "direct", artistId, unread: 0, messages: opener ? [{ id: "m0", from: artistId, text: opener, time: nowLabel() }] : [] },
+        ...cs,
+      ]);
+      return id;
+    },
+    [chats],
+  );
+
+  const toggleFollow = useCallback((artistId: string) => {
+    setFollowing((prev) => {
+      const next = new Set(prev);
+      if (next.has(artistId)) next.delete(artistId);
+      else next.add(artistId);
+      return next;
+    });
+  }, []);
+
+  const value: KronaState = {
+    krones, earn, spend, artists: ARTISTS, artist, songs, song, liked, toggleLike, addSong, boostSong,
+    comments, addComment, duelVotes, voteDuel, clans, myClanId, joinClan, leaveClan, createClan,
+    collabs, addCollab, chats, typing, sendMessage, markRead, openDirectChat, following, toggleFollow,
+    profile, updateProfile: setProfile, studioOpen, setStudioOpen, toasts, toast, communityTab,
+    setCommunityTab, overlay, setOverlay,
+  };
+
+  return (
+    <KronaContext.Provider value={value}>
+      <PlayerProvider>{children}</PlayerProvider>
+    </KronaContext.Provider>
+  );
+}
+
+export function useKrona() {
+  const ctx = useContext(KronaContext);
+  if (!ctx) throw new Error("useKrona must be used inside KronaProvider");
+  return ctx;
+}
+
+/* ---------------- Player ---------------- */
+
+export type PlayMode = "snippet" | "full";
+
+interface PlayerState {
+  songId: string | null;
+  mode: PlayMode;
+  playing: boolean;
+  position: number;
+  duration: number;
+  play: (songId: string, mode?: PlayMode) => void;
+  toggle: () => void;
+  setMode: (mode: PlayMode) => void;
+  seek: (fraction: number) => void;
+  close: () => void;
+}
+
+const PlayerContext = createContext<PlayerState | null>(null);
+
+function PlayerProvider({ children }: { children: ReactNode }) {
+  const { song, profile } = useKrona();
+  const [songId, setSongId] = useState<string | null>(null);
+  const [mode, setModeState] = useState<PlayMode>("snippet");
+  const [playing, setPlaying] = useState(false);
+  const [position, setPosition] = useState(0);
+  const engine = useRef<BeatEngine | null>(null);
+
+  const current = songId ? song(songId) : undefined;
+  const duration = current ? (mode === "snippet" ? SNIPPET_SECONDS : current.duration) : 0;
+
+  useEffect(() => {
+    if (!playing) return;
+    const id = setInterval(() => {
+      setPosition((p) => {
+        const next = p + 0.25;
+        if (next >= duration) {
+          setPlaying(false);
+          return 0;
+        }
+        return next;
+      });
+    }, 250);
+    return () => clearInterval(id);
+  }, [playing, duration]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!engine.current) engine.current = new BeatEngine();
+    if (playing && current && profile.prefs.demoAudio) engine.current.start(current.genre, current.bpm, current.id);
+    else engine.current.stop();
+  }, [playing, current?.id, profile.prefs.demoAudio]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => engine.current?.stop(), []);
+
+  const play = useCallback(
+    (id: string, m: PlayMode = "snippet") => {
+      if (id === songId && m === mode) {
+        setPlaying((p) => !p);
+        return;
+      }
+      setSongId(id);
+      setModeState(m);
+      setPosition(0);
+      setPlaying(true);
+    },
+    [songId, mode],
+  );
+
+  const value: PlayerState = {
+    songId,
+    mode,
+    playing,
+    position,
+    duration,
+    play,
+    toggle: () => setPlaying((p) => !p),
+    setMode: (m) => {
+      if (m === mode) return;
+      setModeState(m);
+      setPosition(0);
+      setPlaying(true);
+    },
+    seek: (f) => setPosition(Math.max(0, Math.min(1, f)) * duration),
+    close: () => {
+      setPlaying(false);
+      setSongId(null);
+      setPosition(0);
+    },
+  };
+
+  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+}
+
+export function usePlayer() {
+  const ctx = useContext(PlayerContext);
+  if (!ctx) throw new Error("usePlayer must be used inside KronaProvider");
+  return ctx;
+}

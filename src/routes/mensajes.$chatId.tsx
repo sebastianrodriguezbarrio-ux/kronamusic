@@ -1,0 +1,133 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ChevronLeft, SendHorizontal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { useChatMeta } from "@/components/krona/chat-meta";
+import { ClanBadge, inputClass, KAvatar, KButton } from "@/components/krona/ui";
+import { CLAN_MAX_MEMBERS } from "@/lib/krona/rules";
+import { useKrona } from "@/lib/krona/store";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/mensajes/$chatId")({
+  head: () => ({
+    meta: [
+      { title: "Conversación · KRONA" },
+      { name: "description", content: "Conversación privada en KRONA." },
+      { property: "og:title", content: "Conversación · KRONA" },
+      { property: "og:description", content: "Chat entre artistas en KRONA." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: Conversation,
+});
+
+function Conversation() {
+  const { chatId } = Route.useParams();
+  const { chats } = useKrona();
+  const chat = chats.find((c) => c.id === chatId);
+  if (!chat) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+        <p className="text-sm text-muted-foreground">Este chat no existe o fue eliminado.</p>
+        <Link to="/mensajes" className="font-bold text-primary">
+          Volver a mensajes
+        </Link>
+      </div>
+    );
+  }
+  return <ChatView chatId={chat.id} />;
+}
+
+function ChatView({ chatId }: { chatId: string }) {
+  const { chats, artist, sendMessage, markRead, typing, clans } = useKrona();
+  const chat = chats.find((c) => c.id === chatId)!;
+  const meta = useChatMeta(chat);
+  const [text, setText] = useState("");
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    markRead(chatId);
+  }, [chatId, chat.messages.length, markRead]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [chat.messages.length, typing[chatId]]);
+
+  const clan = clans.find((c) => c.id === chat.clanId);
+  const subtitle = chat.kind === "clan"
+    ? `${(clan?.memberIds.length ?? 0) + (clan?.extraMembers ?? 0)}/${CLAN_MAX_MEMBERS} miembros`
+    : typing[chatId]
+      ? "escribiendo…"
+      : chat.online
+        ? "En línea"
+        : meta.person?.role ?? "";
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="glass z-10 flex shrink-0 items-center gap-3 border-b border-border px-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3">
+        <Link to="/mensajes" aria-label="Volver" className="pressable flex size-9 items-center justify-center rounded-full hover:bg-accent">
+          <ChevronLeft className="size-6" />
+        </Link>
+        {meta.clan ? <ClanBadge badge={meta.clan.badge} tone={meta.clan.tone} size={40} /> : meta.person && <KAvatar artist={meta.person} size={40} />}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold">{meta.title}</p>
+          <p className={cn("truncate text-xs", typing[chatId] || chat.online ? "text-primary" : "text-muted-foreground")}>{subtitle}</p>
+        </div>
+      </header>
+
+      <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto px-3 py-4">
+        <p className="pb-2 text-center text-[11px] font-semibold text-muted-foreground">Hoy</p>
+        {chat.messages.map((m, i) => {
+          const mine = m.from === "me";
+          const prev = chat.messages[i - 1];
+          const showAuthor = chat.kind === "clan" && !mine && prev?.from !== m.from;
+          const author = mine ? null : artist(m.from);
+          return (
+            <div key={m.id} className={cn("animate-fade flex items-end gap-2", mine ? "justify-end" : "justify-start")}>
+              {!mine && chat.kind === "clan" && (
+                <span className="w-7 shrink-0">{showAuthor && author && <KAvatar artist={author} size={28} />}</span>
+              )}
+              <div
+                className={cn(
+                  "max-w-[78%] rounded-3xl px-4 py-2.5 text-sm",
+                  mine ? "rounded-br-lg bg-primary text-primary-foreground" : "rounded-bl-lg border border-border bg-card",
+                )}
+              >
+                {showAuthor && author && <p className="mb-0.5 text-[11px] font-bold text-primary">{author.name}</p>}
+                <p className="leading-snug">{m.text}</p>
+                <p className={cn("mt-1 text-right text-[10px]", mine ? "text-primary-foreground/60" : "text-muted-foreground")}>{m.time}</p>
+              </div>
+            </div>
+          );
+        })}
+        {typing[chatId] && (
+          <div className="flex justify-start">
+            <div className="flex gap-1 rounded-3xl rounded-bl-lg border border-border bg-card px-4 py-3">
+              {[0, 150, 300].map((d) => (
+                <span key={d} className="size-1.5 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${d}ms` }} />
+              ))}
+            </div>
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+
+      <form
+        className="flex shrink-0 gap-2 border-t border-border px-3 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!text.trim()) return;
+          sendMessage(chatId, text.trim());
+          setText("");
+        }}
+      >
+        <input className={cn(inputClass, "rounded-full")} placeholder="Escribe un mensaje…" value={text} onChange={(e) => setText(e.target.value)} aria-label="Mensaje" />
+        <KButton type="submit" size="icon" className="size-11 shrink-0" disabled={!text.trim()} aria-label="Enviar">
+          <SendHorizontal className="size-4" />
+        </KButton>
+      </form>
+    </div>
+  );
+}

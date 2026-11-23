@@ -1,23 +1,61 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import { CommentsSheet } from "@/components/krona/arena/CommentsSheet";
+import { Duels } from "@/components/krona/arena/Duels";
+import { FeedCard } from "@/components/krona/arena/FeedCard";
+import { ShareSheet } from "@/components/krona/arena/ShareSheet";
+import { Segmented } from "@/components/krona/ui";
+import { useKrona } from "@/lib/krona/store";
+
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "Arena · KRONA" },
+      { name: "description", content: "Descubre temas urbanos emergentes, vota en duelos 1v1 y gana Krones en KRONA." },
+      { property: "og:title", content: "Arena · KRONA" },
+      { property: "og:description", content: "Feed de trap, reggaetón, R&B, rap y drill emergente con duelos 1v1." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Arena,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function Arena() {
+  const [tab, setTab] = useState<"para-ti" | "duelos">("para-ti");
+  const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  const [shareFor, setShareFor] = useState<string | null>(null);
+  const { songs } = useKrona();
+  const feed = [...songs].sort((a, b) => Number(!!b.boosted) - Number(!!a.boosted));
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 px-4 pt-1 pb-3">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "para-ti", label: "Para Ti" },
+            { value: "duelos", label: "Duelos 1v1" },
+          ]}
+        />
+      </div>
+      <div key={tab} className="animate-screen min-h-0 flex-1">
+        {tab === "para-ti" ? (
+          <div className="no-scrollbar h-full snap-y snap-mandatory overflow-y-auto px-3">
+            {feed.map((s) => (
+              <div key={s.id} className="h-full snap-start pb-3">
+                <FeedCard song={s} onComments={() => setCommentsFor(s.id)} onShare={() => setShareFor(s.id)} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Duels />
+        )}
+      </div>
+      <CommentsSheet songId={commentsFor} onClose={() => setCommentsFor(null)} />
+      <ShareSheet songId={shareFor} onClose={() => setShareFor(null)} />
     </div>
   );
 }

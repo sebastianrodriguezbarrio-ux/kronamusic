@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- The whole app renders inside `AppShell` (phone frame, header, mini player, bottom nav) mounted in `__root.tsx`; sheets and modals portal into the frame's overlay element so they never escape the phone on desktop.
+- App state (Krones, songs, clans, chats, profile, player) lives in the client-side `KronaProvider` with seeded mock data; there is no backend yet.
+- Business rules (rewards, costs, limits, upload validation) live as pure functions in `src/lib/krona/rules.ts` with tests beside them, so the UI never hardcodes those numbers.

@@ -1,0 +1,159 @@
+import { Heart, MessageCircle, Pause, Play, Plus, Rocket, Send, Check } from "lucide-react";
+import { useState } from "react";
+
+import { formatCount, formatTime, ME_ID, type Song } from "@/lib/krona/data";
+import { SNIPPET_SECONDS } from "@/lib/krona/rules";
+import { useKrona, usePlayer } from "@/lib/krona/store";
+import { cn } from "@/lib/utils";
+
+import { GenreChip, KAvatar, KButton, Verified } from "../ui";
+import { EqBars, Waveform } from "../Waveform";
+
+export function FeedCard({
+  song,
+  onComments,
+  onShare,
+}: {
+  song: Song;
+  onComments: () => void;
+  onShare: () => void;
+}) {
+  const { artist, liked, toggleLike, following, toggleFollow } = useKrona();
+  const player = usePlayer();
+  const a = artist(song.artistId);
+  const isLiked = liked.has(song.id);
+  const isCurrent = player.songId === song.id;
+  const snippetActive = isCurrent && player.mode === "snippet";
+  const fullActive = isCurrent && player.mode === "full";
+  const progress = snippetActive ? player.position / SNIPPET_SECONDS : 0;
+  const [burst, setBurst] = useState(0);
+
+  const actions = [
+    {
+      key: "like",
+      label: formatCount(song.likes),
+      aria: isLiked ? "Quitar voto" : "Votar",
+      icon: <Heart className={cn("size-6", isLiked && "fill-primary text-primary")} />,
+      onClick: () => {
+        toggleLike(song.id);
+        setBurst((b) => b + 1);
+      },
+      animKey: burst,
+    },
+    { key: "comments", label: formatCount(song.comments), aria: "Comentarios", icon: <MessageCircle className="size-6" />, onClick: onComments },
+    { key: "share", label: formatCount(song.shares), aria: "Compartir", icon: <Send className="size-6" />, onClick: onShare },
+  ];
+
+  return (
+    <article className="relative h-full overflow-hidden rounded-[28px] border border-border bg-card">
+      <img src={song.cover} alt={`Portada de ${song.title}`} className="absolute inset-0 size-full object-cover" loading="lazy" />
+      <div className="bg-top-fade absolute inset-x-0 top-0 h-28" />
+      <div className="bg-cover-fade absolute inset-0" />
+
+      {/* Top badges */}
+      <div className="absolute top-3 left-3 flex gap-1.5">
+        {song.mode !== "Lanzamiento" && (
+          <span className="glass rounded-full border border-border-strong px-2.5 py-1 text-[11px] font-bold">
+            {song.mode === "Demo (Feedback)" ? "Demo · Feedback" : "Reto / Batalla"}
+          </span>
+        )}
+        {song.boosted && (
+          <span className="flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[11px] font-black text-primary-foreground">
+            <Rocket className="size-3" /> Impulsado
+          </span>
+        )}
+      </div>
+
+      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-3 p-4">
+        <div className="flex items-end gap-3">
+          {/* Info */}
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex items-center gap-2">
+              <KAvatar artist={a} size={34} />
+              <span className="truncate text-sm font-bold">{a.name}</span>
+              {a.verified && <Verified />}
+              {song.artistId !== ME_ID && (
+                <button
+                  type="button"
+                  onClick={() => toggleFollow(a.id)}
+                  className={cn(
+                    "pressable flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-bold",
+                    following.has(a.id) ? "bg-foreground/15 text-foreground" : "bg-primary text-primary-foreground",
+                  )}
+                >
+                  {following.has(a.id) ? <Check className="size-3" /> : <Plus className="size-3" strokeWidth={3} />}
+                  {following.has(a.id) ? "Siguiendo" : "Seguir"}
+                </button>
+              )}
+            </div>
+            <h2 className="font-display text-[26px] leading-[1.05] font-bold tracking-tight">{song.title}</h2>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-foreground/70">
+              <GenreChip genre={song.genre} />
+              <span>{song.bpm} BPM</span>
+              <span>·</span>
+              <span>{formatCount(song.plays)} reproducciones</span>
+            </div>
+          </div>
+
+          {/* Action column */}
+          <div className="mr-1 flex w-14 shrink-0 flex-col items-center gap-3.5">
+            {actions.map((act) => (
+              <div key={act.key} className="flex w-full flex-col items-center gap-1">
+                <button
+                  type="button"
+                  onClick={act.onClick}
+                  aria-label={act.aria}
+                  className="pressable glass flex size-12 items-center justify-center rounded-full border border-border-strong"
+                >
+                  <span key={act.animKey} className={cn(act.animKey ? "animate-pop" : undefined, "flex")}>
+                    {act.icon}
+                  </span>
+                </button>
+                <span className="w-full text-center text-[11px] font-bold tabular-nums">{act.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Snippet waveform */}
+        <div className="glass flex items-center gap-3 rounded-2xl border border-border-strong p-2.5 pr-3.5">
+          <button
+            type="button"
+            onClick={() => player.play(song.id, "snippet")}
+            aria-label={snippetActive && player.playing ? "Pausar snippet" : "Reproducir snippet"}
+            className="pressable flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
+          >
+            {snippetActive && player.playing ? <Pause className="size-4 fill-current" /> : <Play className="ml-0.5 size-4 fill-current" />}
+          </button>
+          <div className="min-w-0 flex-1">
+            <Waveform
+              seed={song.id}
+              progress={progress}
+              active={snippetActive}
+              className="h-8"
+              onSeek={(f) => {
+                if (!snippetActive) player.play(song.id, "snippet");
+                else player.seek(f);
+              }}
+            />
+          </div>
+          <span className="flex w-10 shrink-0 flex-col items-end text-[10px] font-bold text-foreground/70 tabular-nums">
+            {snippetActive && player.playing ? <EqBars /> : <span className="text-primary">30s</span>}
+            {formatTime(snippetActive ? player.position : SNIPPET_SECONDS)}
+          </span>
+        </div>
+
+        <KButton
+          variant={fullActive ? "glass" : "outline"}
+          size="lg"
+          className="glass w-full"
+          onClick={() => player.play(song.id, "full")}
+        >
+          {fullActive && player.playing ? <Pause className="size-4 fill-current" /> : <Play className="size-4 fill-current" />}
+          {fullActive && player.playing ? "Pausar tema completo" : "Reproducir tema completo"}
+          <span className="text-xs font-semibold text-muted-foreground">{formatTime(song.duration)}</span>
+        </KButton>
+      </div>
+    </article>
+  );
+}

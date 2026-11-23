@@ -1,0 +1,369 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+  ExternalLink,
+  Flame,
+  Handshake,
+  Headphones,
+  Pause,
+  Play,
+  Rocket,
+  Settings,
+  Shield,
+  Swords,
+  Trophy,
+} from "lucide-react";
+import { useState } from "react";
+
+import banner from "@/assets/profile-banner.jpg";
+import {
+  ClanBadge,
+  Coin,
+  FieldLabel,
+  GenreChip,
+  inputClass,
+  KAvatar,
+  KButton,
+  kbutton,
+  Sheet,
+  toneSoft,
+  Verified,
+} from "@/components/krona/ui";
+import { EqBars } from "@/components/krona/Waveform";
+import { Switch } from "@/components/ui/switch";
+import { ACHIEVEMENTS, formatCount, ME_ID } from "@/lib/krona/data";
+import { useKrona, usePlayer, type Profile } from "@/lib/krona/store";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/perfil")({
+  head: () => ({
+    meta: [
+      { title: "Mi perfil · KRONA" },
+      { name: "description", content: "Tu perfil de artista en KRONA: temas, logros, clan y saldo de Krones." },
+      { property: "og:title", content: "Mi perfil · KRONA" },
+      { property: "og:description", content: "Perfil de artista urbano emergente en KRONA." },
+      { property: "og:type", content: "profile" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Perfil,
+});
+
+const achievementIcons = { trophy: Trophy, swords: Swords, rocket: Rocket, shield: Shield, flame: Flame, headphones: Headphones };
+
+const PROMO_PACKS = [
+  { cost: 50, label: "Chispa", reach: "≈ 2K oyentes · 24 h" },
+  { cost: 100, label: "Impulso", reach: "≈ 5K oyentes · 3 días" },
+  { cost: 250, label: "Corona", reach: "≈ 15K oyentes · 7 días + portada en Arena" },
+];
+
+function Perfil() {
+  const { artist, krones, songs, clans, myClanId, profile, boostSong, setCommunityTab } = useKrona();
+  const player = usePlayer();
+  const navigate = useNavigate();
+  const me = artist(ME_ID);
+  const clan = clans.find((c) => c.id === myClanId);
+  const mySongs = songs.filter((s) => s.artistId === ME_ID);
+  const totalPlays = mySongs.reduce((n, s) => n + s.plays, 0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [promoteId, setPromoteId] = useState<string | null>(null);
+  const [pack, setPack] = useState(100);
+  const promoteSong = mySongs.find((s) => s.id === promoteId);
+
+  return (
+    <div className="no-scrollbar h-full overflow-y-auto pb-6">
+      {/* Banner */}
+      <div className="relative h-36">
+        <img src={banner} alt="" className="size-full object-cover" />
+        <div className="bg-banner-fade absolute inset-0" />
+        <KButton
+          variant="glass"
+          size="icon"
+          className="absolute top-3 right-3"
+          aria-label="Ajustes del perfil"
+          onClick={() => setSettingsOpen(true)}
+        >
+          <Settings className="size-5" />
+        </KButton>
+      </div>
+
+      <div className="relative -mt-12 px-4">
+        <div className="flex items-end justify-between">
+          <KAvatar artist={me} size={92} ring />
+          <div className="mb-1 flex items-center gap-2 rounded-2xl border border-primary/40 bg-card px-3 py-2">
+            <Coin className="size-7 text-xs" />
+            <div>
+              <p className="font-display text-lg leading-none font-black tabular-nums">{krones}</p>
+              <p className="text-[10px] font-semibold text-muted-foreground">Krones</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3">
+          <h1 className="flex items-center gap-1.5 font-display text-2xl font-bold tracking-tight">
+            {profile.name} <Verified />
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {profile.handle} · {profile.city}
+          </p>
+          {clan ? (
+            <div className="mt-2 inline-flex items-center gap-2 rounded-full border border-border bg-card py-1 pr-3 pl-1">
+              <ClanBadge badge={clan.badge} tone={clan.tone} size={24} className="rounded-full" />
+              <span className="text-xs font-bold">{clan.name}</span>
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-muted-foreground">Sin clan</p>
+          )}
+          {profile.bio && <p className="mt-3 text-sm leading-relaxed text-foreground/85">{profile.bio}</p>}
+        </div>
+
+        <div className="mt-4 flex gap-2">
+          <KButton
+            size="lg"
+            className="flex-1"
+            onClick={() => {
+              setCommunityTab("colaboraciones");
+              void navigate({ to: "/comunidad" });
+            }}
+          >
+            <Handshake className="size-4" /> Colaborar
+          </KButton>
+          <a
+            href={profile.links.bandlab || "https://www.bandlab.com"}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(kbutton({ variant: "outline", size: "lg" }), "flex-1")}
+          >
+            BandLab <ExternalLink className="size-4" />
+          </a>
+        </div>
+
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {[
+            { v: formatCount(me.votes), l: "votos" },
+            { v: formatCount(totalPlays), l: "reproducciones" },
+            { v: "12", l: "duelos ganados" },
+          ].map((s) => (
+            <div key={s.l} className="rounded-2xl border border-border bg-card py-3 text-center">
+              <p className="font-display text-base font-bold">{s.v}</p>
+              <p className="text-[10px] text-muted-foreground">{s.l}</p>
+            </div>
+          ))}
+        </div>
+
+        <h2 className="mt-6 font-display text-sm font-bold">Logros</h2>
+        <div className="no-scrollbar -mx-4 mt-3 flex gap-3 overflow-x-auto px-4">
+          {ACHIEVEMENTS.map((a) => {
+            const Icon = achievementIcons[a.icon as keyof typeof achievementIcons];
+            return (
+              <div key={a.id} className="flex w-20 shrink-0 flex-col items-center gap-1.5 text-center">
+                <span className={cn("flex size-14 items-center justify-center rounded-2xl border border-border", toneSoft[a.tone])}>
+                  <Icon className="size-6" />
+                </span>
+                <span className="text-[10px] leading-tight font-semibold">{a.label}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-6 flex items-center justify-between">
+          <h2 className="font-display text-sm font-bold">Mis temas</h2>
+          <span className="text-xs text-muted-foreground">{mySongs.length} subidos</span>
+        </div>
+        <ul className="mt-3 space-y-2">
+          {mySongs.map((s) => {
+            const active = player.songId === s.id;
+            return (
+              <li key={s.id} className={cn("flex items-center gap-3 rounded-2xl border bg-card p-2.5", active ? "border-primary/60" : "border-border")}>
+                <button
+                  type="button"
+                  onClick={() => player.play(s.id, "snippet")}
+                  className="pressable relative size-14 shrink-0 overflow-hidden rounded-xl"
+                  aria-label={active && player.playing ? `Pausar ${s.title}` : `Reproducir ${s.title}`}
+                >
+                  <img src={s.cover} alt="" className="size-full object-cover" />
+                  <span className="absolute inset-0 flex items-center justify-center bg-scrim/40">
+                    <span className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                      {active && player.playing ? <Pause className="size-3.5 fill-current" /> : <Play className="ml-0.5 size-3.5 fill-current" />}
+                    </span>
+                  </span>
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 truncate text-sm font-bold">
+                    {active && player.playing && <EqBars />}
+                    <span className="truncate">{s.title}</span>
+                  </p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <GenreChip genre={s.genre} />
+                    <span className="truncate text-[11px] text-muted-foreground">
+                      {formatCount(s.plays)} · {s.createdLabel}
+                    </span>
+                  </div>
+                </div>
+                {s.boosted ? (
+                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-2.5 py-1.5 text-[11px] font-bold text-primary">
+                    <Rocket className="size-3" /> Impulsado
+                  </span>
+                ) : (
+                  <KButton size="sm" variant="outline" className="shrink-0 px-2.5" onClick={() => setPromoteId(s.id)}>
+                    <Coin className="size-3.5 text-[7px]" /> Promocionar
+                  </KButton>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <Sheet
+        open={!!promoteSong}
+        onClose={() => setPromoteId(null)}
+        title="Promocionar con Krones"
+        footer={
+          <KButton
+            size="lg"
+            className="w-full"
+            disabled={krones < pack}
+            onClick={() => {
+              if (promoteSong && boostSong(promoteSong.id, pack)) setPromoteId(null);
+            }}
+          >
+            <Rocket className="size-4" /> Impulsar por {pack} Krones
+          </KButton>
+        }
+      >
+        {promoteSong && (
+          <div className="space-y-4 pt-1">
+            <div className="flex items-center gap-3 rounded-2xl bg-elevated p-3">
+              <img src={promoteSong.cover} alt="" className="size-12 rounded-xl object-cover" />
+              <div className="min-w-0">
+                <p className="truncate font-bold">{promoteSong.title}</p>
+                <p className="text-xs text-muted-foreground">Saldo: {krones} Krones</p>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {PROMO_PACKS.map((p) => (
+                <button
+                  key={p.cost}
+                  type="button"
+                  onClick={() => setPack(p.cost)}
+                  disabled={krones < p.cost}
+                  className={cn(
+                    "pressable flex w-full items-center justify-between rounded-2xl border p-4 text-left disabled:opacity-40",
+                    pack === p.cost ? "border-primary bg-primary/10" : "border-border bg-card",
+                  )}
+                >
+                  <span>
+                    <span className="block font-display text-sm font-bold">{p.label}</span>
+                    <span className="block text-xs text-muted-foreground">{p.reach}</span>
+                  </span>
+                  <span className="flex items-center gap-1 font-display text-sm font-black text-primary">
+                    <Coin /> {p.cost}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </Sheet>
+
+      <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    </div>
+  );
+}
+
+function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { profile, updateProfile, toast } = useKrona();
+  const [draft, setDraft] = useState<Profile>(profile);
+  const [lastOpen, setLastOpen] = useState(open);
+  if (open !== lastOpen) {
+    setLastOpen(open);
+    if (open) setDraft(profile);
+  }
+
+  const setLink = (k: keyof Profile["links"], v: string) => setDraft((d) => ({ ...d, links: { ...d.links, [k]: v } }));
+  const setPref = (k: keyof Profile["prefs"], v: boolean) => setDraft((d) => ({ ...d, prefs: { ...d.prefs, [k]: v } }));
+
+  const prefs: { key: keyof Profile["prefs"]; label: string; hint: string }[] = [
+    { key: "duelNotifications", label: "Avisos de duelos", hint: "Cuando tus temas entren a un duelo" },
+    { key: "showInRankings", label: "Aparecer en rankings", hint: "Mostrar tu perfil en Top Artistas" },
+    { key: "autoplay", label: "Autoreproducir snippets", hint: "Al deslizar por el feed" },
+    { key: "demoAudio", label: "Sonido de demostración", hint: "Ritmo generado al reproducir" },
+  ];
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Editar perfil"
+      tall
+      footer={
+        <KButton
+          size="lg"
+          className="w-full"
+          disabled={!draft.name.trim()}
+          onClick={() => {
+            updateProfile({ ...draft, name: draft.name.trim() });
+            toast("Perfil actualizado");
+            onClose();
+          }}
+        >
+          Guardar cambios
+        </KButton>
+      }
+    >
+      <div className="space-y-6 pt-1">
+        <section className="space-y-3">
+          <h3 className="font-display text-xs font-bold text-primary">Datos</h3>
+          <label className="block">
+            <FieldLabel required>Nombre artístico</FieldLabel>
+            <input className={inputClass} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <FieldLabel>Usuario</FieldLabel>
+              <input className={inputClass} value={draft.handle} onChange={(e) => setDraft({ ...draft, handle: e.target.value })} />
+            </label>
+            <label className="block">
+              <FieldLabel>Ciudad</FieldLabel>
+              <input className={inputClass} value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} />
+            </label>
+          </div>
+          <label className="block">
+            <FieldLabel>Bio</FieldLabel>
+            <textarea className={cn(inputClass, "h-20 resize-none py-3")} maxLength={140} value={draft.bio} onChange={(e) => setDraft({ ...draft, bio: e.target.value })} />
+          </label>
+        </section>
+
+        <section className="space-y-3">
+          <h3 className="font-display text-xs font-bold text-primary">Enlaces</h3>
+          {(
+            [
+              ["bandlab", "BandLab"],
+              ["spotify", "Spotify"],
+              ["instagram", "Instagram"],
+              ["youtube", "YouTube"],
+            ] as const
+          ).map(([k, label]) => (
+            <label key={k} className="block">
+              <FieldLabel>{label}</FieldLabel>
+              <input className={inputClass} type="url" placeholder={`https://${label.toLowerCase()}.com/…`} value={draft.links[k]} onChange={(e) => setLink(k, e.target.value)} />
+            </label>
+          ))}
+        </section>
+
+        <section className="space-y-1">
+          <h3 className="mb-2 font-display text-xs font-bold text-primary">Preferencias</h3>
+          {prefs.map((p) => (
+            <label key={p.key} className="flex items-center justify-between gap-3 rounded-xl py-2.5">
+              <span>
+                <span className="block text-sm font-semibold">{p.label}</span>
+                <span className="block text-xs text-muted-foreground">{p.hint}</span>
+              </span>
+              <Switch checked={draft.prefs[p.key]} onCheckedChange={(v) => setPref(p.key, v)} />
+            </label>
+          ))}
+        </section>
+      </div>
+    </Sheet>
+  );
+}

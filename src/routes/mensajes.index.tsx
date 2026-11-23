@@ -1,0 +1,90 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Search } from "lucide-react";
+import { useState } from "react";
+
+import { ClanBadge, inputClass, KAvatar, ScreenTitle } from "@/components/krona/ui";
+import { useChatMeta } from "@/components/krona/chat-meta";
+import type { Chat } from "@/lib/krona/data";
+import { useKrona } from "@/lib/krona/store";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/mensajes/")({
+  head: () => ({
+    meta: [
+      { title: "Mensajes · KRONA" },
+      { name: "description", content: "Chats directos con artistas y productores, y el chat grupal de tu clan." },
+      { property: "og:title", content: "Mensajes · KRONA" },
+      { property: "og:description", content: "Conecta con otros artistas urbanos en KRONA." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Mensajes,
+});
+
+function Mensajes() {
+  const { chats } = useKrona();
+  const [q, setQ] = useState("");
+  const sorted = [...chats].sort((a, b) => Number(b.kind === "clan") - Number(a.kind === "clan") || b.unread - a.unread);
+
+  return (
+    <div className="no-scrollbar h-full overflow-y-auto px-4 pb-6">
+      <ScreenTitle>Mensajes</ScreenTitle>
+      <div className="relative mt-4">
+        <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <input className={cn(inputClass, "rounded-full pl-10")} placeholder="Buscar chats" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar chats" />
+      </div>
+      <ul className="mt-4 space-y-1">
+        {sorted.map((c) => (
+          <ChatRow key={c.id} chat={c} query={q} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ChatRow({ chat, query }: { chat: Chat; query: string }) {
+  const { artist } = useKrona();
+  const meta = useChatMeta(chat);
+  if (query && !meta.title.toLowerCase().includes(query.toLowerCase())) return null;
+  const last = chat.messages.at(-1);
+  const lastAuthor = last && last.from !== "me" && chat.kind === "clan" ? `${artist(last.from).name.split(" ")[0]}: ` : last?.from === "me" ? "Tú: " : "";
+
+  return (
+    <li>
+      <Link
+        to="/mensajes/$chatId"
+        params={{ chatId: chat.id }}
+        className="pressable flex items-center gap-3 rounded-2xl p-2.5 hover:bg-card"
+      >
+        <span className="relative">
+          {meta.clan ? (
+            <ClanBadge badge={meta.clan.badge} tone={meta.clan.tone} size={52} />
+          ) : meta.person ? (
+            <KAvatar artist={meta.person} size={52} />
+          ) : null}
+          {chat.online && <span className="absolute right-0.5 bottom-0.5 size-3 rounded-full border-2 border-background bg-primary" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-bold">
+              <span className="truncate">{meta.title}</span>
+              {chat.kind === "clan" && <span className="shrink-0 rounded-full bg-primary/15 px-1.5 text-[10px] font-black text-primary">CLAN</span>}
+            </p>
+            <span className={cn("shrink-0 text-[11px]", chat.unread ? "font-bold text-primary" : "text-muted-foreground")}>{last?.time}</span>
+          </div>
+          <div className="mt-0.5 flex items-center justify-between gap-2">
+            <p className={cn("truncate text-xs", chat.unread ? "font-semibold text-foreground" : "text-muted-foreground")}>
+              {last ? `${lastAuthor}${last.text}` : "Empieza la conversación"}
+            </p>
+            {chat.unread > 0 && (
+              <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-black text-primary-foreground">
+                {chat.unread}
+              </span>
+            )}
+          </div>
+        </div>
+      </Link>
+    </li>
+  );
+}
