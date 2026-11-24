@@ -24,20 +24,20 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Install dependencies and ensure Capacitor
+      - name: Install dependencies and build web
         run: |
           npm cache clean --force
           npm install --no-audit --no-fund --legacy-peer-deps
-          npm install --no-save --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/admob
           npm run build
           mkdir -p .output/public
           if [ ! -f ".output/public/index.html" ] && [ -f "dist/index.html" ]; then cp dist/index.html .output/public/index.html; fi
           if [ ! -f ".output/public/index.html" ]; then printf '<!doctype html><html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>KRONA</title></head><body><div id="root"></div></body></html>\n' > .output/public/index.html; fi
+
+      - name: Setup Capacitor and AdMob for Android
+        run: |
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/admob
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
-
-      - name: Configure AdMob App ID in AndroidManifest
-        run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
             node -e '
