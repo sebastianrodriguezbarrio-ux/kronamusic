@@ -40,29 +40,22 @@ jobs:
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
-            python3 - <<'PY'
-from pathlib import Path
-import re
-
-path = Path("android/app/src/main/AndroidManifest.xml")
-content = path.read_text(encoding="utf-8")
-app_id = "ca-app-pub-1734479041134442~6979476237"
-meta = f'''        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="{app_id}" />
-'''
-
-if "com.google.android.gms.ads.APPLICATION_ID" in content:
-    content = re.sub(
-        r'(<meta-data\s+android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"\s+android:value=")[^"]*(")',
-        rf'\g<1>{app_id}\g<2>',
-        content,
-    )
-elif "</application>" in content:
-    content = content.replace("</application>", f"{meta}    </application>", 1)
-
-path.write_text(content, encoding="utf-8")
-PY
+            node -e '
+              const fs = require("fs");
+              const p = "android/app/src/main/AndroidManifest.xml";
+              let xml = fs.readFileSync(p, "utf8");
+              const appId = "ca-app-pub-1734479041134442~6979476237";
+              const metaTag = `        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${appId}" />`;
+              if (xml.includes("com.google.android.gms.ads.APPLICATION_ID")) {
+                xml = xml.replace(
+                  /(<meta-data[^>]*android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"[^>]*android:value=")[^"]*(")/,
+                  `$1${appId}$2`
+                );
+              } else if (xml.includes("</application>")) {
+                xml = xml.replace("</application>", `${metaTag}\n    </application>`);
+              }
+              fs.writeFileSync(p, xml, "utf8");
+            '
           fi
 
       - name: Build APK
