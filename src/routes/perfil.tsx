@@ -587,4 +587,101 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
         <section className="space-y-3">
           <h3 className="font-display text-xs font-bold text-primary">Plan</h3>
           <VerifiedPromo onOpen={() => setVerifiedOpen(true)} />
-          <label className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong
+          <label className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong p-3">
+            <div>
+              <p className="text-xs font-bold">Estado de verificación (prueba)</p>
+              <p className="text-[11px] text-muted-foreground">Activa o desactiva la insignia</p>
+            </div>
+            <Switch checked={verified} onCheckedChange={setVerified} />
+          </label>
+        </section>
+
+        <section className="space-y-3">
+          <h3 className="font-display text-xs font-bold text-primary">Datos del artista</h3>
+          <div>
+            <FieldLabel>Nombre artístico</FieldLabel>
+            <input
+              className={inputClass}
+              value={draft.name}
+              onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+            />
+          </div>
+          <div>
+            <FieldLabel>Usuario (@handle)</FieldLabel>
+            <input
+              className={inputClass}
+              value={draft.handle}
+              onChange={(e) => setDraft((d) => ({ ...d, handle: e.target.value }))}
+            />
+          </div>
+          <div>
+            <FieldLabel>Ciudad</FieldLabel>
+            <input
+              className={inputClass}
+              value={draft.city}
+              onChange={(e) => setDraft((d) => ({ ...d, city: e.target.value }))}
+            />
+          </div>
+          <div>
+            <FieldLabel>Biografía</FieldLabel>
+            <textarea
+              rows={3}
+              className={cn(inputClass, "resize-none")}
+              value={draft.bio}
+              onChange={(e) => setDraft((d) => ({ ...d, bio: e.target.value }))}
+            />
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h3 className="font-display text-xs font-bold text-primary">Enlaces</h3>
+          <div>
+            <FieldLabel>BandLab</FieldLabel>
+            <input
+              className={inputClass}
+              value={draft.links.bandlab}
+              onChange={(e) => setLink("bandlab", e.target.value)}
+            />
+          </div>
+          <div>
+            <FieldLabel>SoundCloud</FieldLabel>
+            <input
+              className={inputClass}
+              value={draft.links.soundcloud}
+              onChange={(e) => setLink("soundcloud", e.target.value)}
+            />
+          </div>
+          <div>
+            <FieldLabel>Instagram</FieldLabel>
+            <input
+              className={inputClass}
+              value={draft.links.instagram}
+              onChange={(e) => setLink("instagram", e.target.value)}
+            />
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h3 className="font-display text-xs font-bold text-primary">Preferencias</h3>
+          <div className="space-y-2">
+            {prefs.map((p) => (
+              <label
+                key={p.key}
+                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3"
+              >
+                <div>
+                  <p className="text-xs font-bold">{p.label}</p>
+                  <p className="text-[11px] text-muted-foreground">{p.hint}</p>
+                </div>
+                <Switch
+                  checked={Boolean(draft.prefs[p.key])}
+                  onCheckedChange={(v) => setPref(p.key, v)}
+                />
+              </label>
+            ))}
+          </div>
+        </section>
+      </div>
+    </Sheet>
+  );
+}
