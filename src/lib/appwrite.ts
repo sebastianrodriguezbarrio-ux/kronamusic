@@ -6,7 +6,7 @@ import type { Account, Models, Storage, TablesDB } from "appwrite";
 export const APPWRITE_CONFIG = {
   endpoint: "https://nyc.cloud.appwrite.io/v1",
   projectId: "6b04c74f00212a817ca4",
-  databaseId: "PEGA_AQUI_TU_DATABASE_ID",
+  databaseId: "6b04ce38002593a5f56a",
   tracksTableId: "6b04ce74001cc02b3b6c",
   coversBucketId: "6b04d2bf0010ed2becb0",
 };
