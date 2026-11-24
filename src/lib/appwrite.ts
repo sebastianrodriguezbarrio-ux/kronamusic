@@ -56,7 +56,7 @@ export interface KronaTrackRow {
   $permissions?: string[];
   title: string;
   artist: string;
-  udioUrl: string;
+  audioUrl: string;
   coverUrl?: string;
   genre?: string;
   createdAt: string;
