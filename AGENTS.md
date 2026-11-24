@@ -32,7 +32,7 @@ use the editor.
 ## Project rules
 
 - The whole app renders inside `AppShell` (phone frame, header, mini player, bottom nav) mounted in `__root.tsx`; sheets and modals portal into the frame's overlay element so they never escape the phone on desktop.
-- App state lives in the client-side `KronaProvider` with seeded mock data; profile, songs and media links additionally sync to Firestore when signed in.
+- App state lives in the client-side `KronaProvider` with seeded mock data; profile, songs and media links additionally sync to Appwrite when signed in.
 - Business rules (rewards, costs, limits, upload validation) live as pure functions in `src/lib/krona/rules.ts` with tests beside them, so the UI never hardcodes those numbers.
 - Verified (paid plan), ads and upload quotas are simulated client-side in `KronaProvider` with no real checkout yet; their shared UI (Verified sheet, wallet, ad player, ad cards) lives in `src/components/krona/premium.tsx` and is mounted once in `AppShell`, so any screen can open them through store flags.
-- Firebase (project kronamusic-app) is the backend: email/password auth plus Firestore collections `profiles`, `songs`, `media` storing only media URLs and metadata (no Storage); all SDK access goes through lazy browser-only helpers in `src/lib/krona/cloud.ts`, and `firestore.rules` holds the intended security rules to paste in the Firebase console.
+- Appwrite is the only backend: email/password accounts, profile and media links in account prefs, tracks in the Appwrite tracks table (cover images in the covers bucket, audio/video only as public links); the SDK loads lazily in the browser via `src/lib/appwrite.ts`, tracks go through `useKronaTracks` (called once in `KronaProvider`), and `src/lib/krona/cloud.ts` maps rows to app songs — because SSR must never touch the SDK and the store is the single source of songs.

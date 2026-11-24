@@ -11,22 +11,21 @@ import {
 
 import cover6 from "@/assets/cover-6.jpg";
 
+import { useKronaTracks } from "@/hooks/useKronaTracks";
+
 import { BeatEngine } from "./beat-engine";
 import {
   addMedia,
   deleteMedia,
-  docToSong,
   friendlyAuthError,
+  loadCurrentUser,
+  loadMedia,
   loadProfile,
-  publishSongDoc,
   saveProfile,
   signInEmail,
   signOutCloud,
   signUpEmail,
-  songToDoc,
-  subscribeMyMedia,
-  subscribeSongs,
-  watchAuth,
+  trackToSong,
   type CloudUser,
   type MediaItem,
 } from "./cloud";
@@ -52,6 +51,7 @@ import {
   dayKey,
   isPersistableUrl,
   monthKey,
+  persistableOrNull,
   rewardDuelVote,
   rollQuota,
   rollRewardAds,
@@ -95,7 +95,7 @@ export interface AdRequest {
   onDone?: () => void;
 }
 
-/** Firebase is skipped in unit tests so they never hit the network. */
+/** Appwrite is skipped in unit tests so they never hit the network. */
 const CLOUD_ENABLED = import.meta.env.MODE !== "test";
 
 interface KronaState {
@@ -133,7 +133,9 @@ interface KronaState {
   song: (id: string) => Song | undefined;
   liked: Set<string>;
   toggleLike: (songId: string) => void;
-  addSong: (song: Song) => void;
+  /** Adds the song; with a session and a public media link it is also saved to Appwrite. */
+  addSong: (song: Song, opts?: { coverFile?: File | null }) => void;
+  removeSong: (songId: string) => Promise<boolean>;
   boostSong: (songId: string, cost: number) => boolean;
   comments: Comment[];
   addComment: (songId: string, text: string, tags: string[]) => void;
@@ -237,29 +239,30 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2400);
   }, []);
 
-  /* ---------- Firebase: auth, profile, songs, media ---------- */
+  /* ---------- Appwrite: auth, profile, tracks, media ---------- */
+
+  const { tracks, addTrack, removeTrack } = useKronaTracks({ enabled: CLOUD_ENABLED });
 
   useEffect(() => {
     if (!CLOUD_ENABLED) return;
-    let unsub: (() => void) | undefined;
     let alive = true;
-    watchAuth((u) => {
-      setUser(u);
-      setAuthReady(true);
-    })
-      .then((fn) => (alive ? (unsub = fn) : fn()))
-      .catch(() => setAuthReady(true));
+    loadCurrentUser()
+      .then((u) => alive && setUser(u))
+      .catch(() => {})
+      .finally(() => alive && setAuthReady(true));
     return () => {
       alive = false;
-      unsub?.();
     };
   }, []);
 
-  // Load the signed-in user's saved profile (links to photos included).
+  // Load the signed-in user's saved profile and media links.
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setMyMedia([]);
+      return;
+    }
     let alive = true;
-    loadProfile(user.uid)
+    loadProfile()
       .then((cp) => {
         if (!alive || !cp) return;
         setProfile((p) => ({
@@ -274,63 +277,36 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         }));
       })
       .catch(() => toast("No se pudo cargar tu perfil de la nube", "error"));
+    loadMedia()
+      .then((items) => alive && setMyMedia(items))
+      .catch(() => toast("No se pudo leer tu biblioteca multimedia", "error"));
     return () => {
       alive = false;
     };
   }, [user, toast]);
 
-  // Live feed of songs saved in Firestore, merged on top of the demo catalog.
+  // Tracks saved in Appwrite, merged on top of the demo catalog.
   useEffect(() => {
     if (!CLOUD_ENABLED) return;
-    let unsub: (() => void) | undefined;
-    let alive = true;
     const myUid = user?.uid ?? null;
-    subscribeSongs(
-      (docs) => {
-        const remote = docs.map((d) => docToSong(d.id, d.data, myUid, cover6, ME_ID));
-        setSongs((ss) => {
-          const localById = new Map(ss.map((s) => [s.id, s]));
-          // Keep the local copy of songs published in this session (it may hold device previews).
-          const fresh = remote.map((r) => {
-            const l = localById.get(r.id);
-            return l && !l.cloud ? { ...l, cloud: true } : r;
-          });
-          const ids = new Set(fresh.map((r) => r.id));
-          return [...fresh, ...ss.filter((s) => !ids.has(s.id) && !s.cloud)];
-        });
-      },
-      () => {},
-    )
-      .then((fn) => (alive ? (unsub = fn) : fn()))
-      .catch(() => {});
-    return () => {
-      alive = false;
-      unsub?.();
-    };
-  }, [user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!user) {
-      setMyMedia([]);
-      return;
-    }
-    let unsub: (() => void) | undefined;
-    let alive = true;
-    subscribeMyMedia(user.uid, setMyMedia, () =>
-      toast("No se pudo leer tu biblioteca multimedia", "error"),
-    )
-      .then((fn) => (alive ? (unsub = fn) : fn()))
-      .catch(() => {});
-    return () => {
-      alive = false;
-      unsub?.();
-    };
-  }, [user, toast]);
+    const remote = tracks.map((t) => trackToSong(t, myUid, cover6, ME_ID));
+    setSongs((ss) => {
+      const localById = new Map(ss.map((s) => [s.id, s]));
+      // Keep the local copy of songs published in this session (it holds all upload details).
+      const fresh = remote.map((r) => {
+        const l = localById.get(r.id);
+        // Session uploads have no byline; remote rows always do.
+        return l && !l.byline ? { ...l, cloud: true, cover: r.cover } : r;
+      });
+      const ids = new Set(fresh.map((r) => r.id));
+      return [...fresh, ...ss.filter((s) => !ids.has(s.id) && !s.cloud)];
+    });
+  }, [tracks, user?.uid]);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
       try {
-        await signInEmail(email, password);
+        setUser(await signInEmail(email, password));
         toast("Sesión iniciada");
         return null;
       } catch (e) {
@@ -343,10 +319,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const signUp = useCallback(
     async (email: string, password: string, name: string) => {
       try {
-        const uid = await signUpEmail(email, password);
+        const u = await signUpEmail(email, password, name);
         const p = { ...profileRef.current, name: name.trim() || profileRef.current.name };
         setProfile(p);
-        await saveProfile(uid, {
+        await saveProfile({
           name: p.name,
           handle: p.handle,
           bio: p.bio,
@@ -355,6 +331,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           bannerUrl: p.banner ?? null,
           links: p.links,
         }).catch(() => {});
+        setUser(u);
         toast("Cuenta creada");
         return null;
       } catch (e) {
@@ -366,6 +343,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await signOutCloud().catch(() => {});
+    setUser(null);
     toast("Sesión cerrada", "info");
   }, [toast]);
 
@@ -381,7 +359,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         return false;
       }
       try {
-        await addMedia({ ...item, url: item.url.trim(), ownerUid: u.uid });
+        setMyMedia(await addMedia({ ...item, url: item.url.trim(), ownerUid: u.uid }));
         toast("Enlace guardado en la nube");
         return true;
       } catch {
@@ -395,7 +373,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const removeMediaLink = useCallback(
     async (id: string) => {
       try {
-        await deleteMedia(id);
+        setMyMedia(await deleteMedia(id));
         toast("Enlace eliminado", "info");
       } catch {
         toast("No se pudo eliminar", "error");
@@ -409,7 +387,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       setProfile(p);
       const u = userRef.current;
       if (!u) return;
-      saveProfile(u.uid, {
+      saveProfile({
         name: p.name,
         handle: p.handle,
         bio: p.bio,
@@ -512,7 +490,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           verified,
         };
       if (a) return a;
-      if (id.startsWith("fb:")) {
+      if (id.startsWith("cloud:")) {
         const by = songs.find((s) => s.artistId === id)?.byline;
         return {
           id,
@@ -551,19 +529,50 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const addSong = useCallback(
-    (s: Song) => {
+    (s: Song, opts: { coverFile?: File | null } = {}) => {
       setSongs((ss) => [s, ...ss]);
+      if (!CLOUD_ENABLED) return;
+      const link = persistableOrNull(s.audioUrl ?? s.videoUrl);
       const u = userRef.current;
-      if (!u || !CLOUD_ENABLED) return;
+      if (!link) return;
+      if (!u) {
+        toast("Inicia sesión para guardar tus temas en la nube", "info");
+        return;
+      }
       const p = profileRef.current;
-      publishSongDoc(
-        s.id,
-        songToDoc(s, { uid: u.uid, name: p.name, handle: p.handle, avatar: p.avatar }),
-      )
+      addTrack({
+        rowId: s.id,
+        ownerUid: u.uid,
+        title: s.title,
+        artist: p.name,
+        udioUrl: link,
+        genre: s.genre,
+        coverFile: opts.coverFile ?? null,
+        coverUrl: persistableOrNull(s.cover) ?? "",
+      })
         .then(() => toast("Guardado en la nube", "info"))
         .catch(() => toast("No se pudo guardar el tema en la nube", "error"));
     },
-    [toast],
+    [toast, addTrack],
+  );
+
+  const removeSong = useCallback(
+    async (songId: string) => {
+      const target = songs.find((s) => s.id === songId);
+      if (!target) return false;
+      if (target.cloud) {
+        try {
+          await removeTrack(songId);
+        } catch {
+          toast("No se pudo borrar el tema de la nube", "error");
+          return false;
+        }
+      }
+      setSongs((ss) => ss.filter((s) => s.id !== songId));
+      toast(`"${target.title}" eliminado`, "info");
+      return true;
+    },
+    [songs, removeTrack, toast],
   );
 
   const boostSong = useCallback(
@@ -743,6 +752,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     liked,
     toggleLike,
     addSong,
+    removeSong,
     boostSong,
     comments,
     addComment,

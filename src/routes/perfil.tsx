@@ -11,6 +11,7 @@ import {
   Settings,
   Shield,
   Swords,
+  Trash2,
   Trophy,
 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -79,6 +80,7 @@ function Perfil() {
     profile,
     updateProfile,
     boostSong,
+    removeSong,
     setCommunityTab,
     verified,
     setWalletOpen,
@@ -94,6 +96,9 @@ function Perfil() {
   const [promoteId, setPromoteId] = useState<string | null>(null);
   const [pack, setPack] = useState(100);
   const promoteSong = mySongs.find((s) => s.id === promoteId);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deleteSong = mySongs.find((s) => s.id === deleteId);
   const bannerInput = useRef<HTMLInputElement>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
   const pickImage = (key: "avatar" | "banner", file: File | undefined) => {
@@ -318,6 +323,15 @@ function Perfil() {
                     <Coin className="size-3.5 text-[7px]" /> Promocionar
                   </KButton>
                 )}
+                <KButton
+                  size="iconSm"
+                  variant="soft"
+                  className="shrink-0"
+                  aria-label={`Borrar ${s.title}`}
+                  onClick={() => setDeleteId(s.id)}
+                >
+                  <Trash2 className="size-4" />
+                </KButton>
               </li>
             );
           })}
@@ -326,6 +340,48 @@ function Perfil() {
         <h2 className="mt-6 mb-3 font-display text-sm font-bold">Mis enlaces multimedia</h2>
         <MediaLibrary />
       </div>
+
+      <Sheet
+        open={!!deleteSong}
+        onClose={() => setDeleteId(null)}
+        title="Borrar tema"
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <KButton variant="outline" size="lg" onClick={() => setDeleteId(null)}>
+              Cancelar
+            </KButton>
+            <KButton
+              size="lg"
+              variant="danger"
+              disabled={deleting}
+              onClick={async () => {
+                if (!deleteSong) return;
+                setDeleting(true);
+                if (player.songId === deleteSong.id) player.close();
+                const ok = await removeSong(deleteSong.id);
+                setDeleting(false);
+                if (ok) setDeleteId(null);
+              }}
+            >
+              <Trash2 className="size-4" /> Borrar
+            </KButton>
+          </div>
+        }
+      >
+        {deleteSong && (
+          <div className="flex items-center gap-3 pt-1">
+            <img src={deleteSong.cover} alt="" className="size-12 rounded-xl object-cover" />
+            <div className="min-w-0">
+              <p className="truncate font-bold">{deleteSong.title}</p>
+              <p className="text-xs text-muted-foreground">
+                {deleteSong.cloud
+                  ? "Se borrará de la nube y de tu perfil."
+                  : "Se quitará de tu perfil."}
+              </p>
+            </div>
+          </div>
+        )}
+      </Sheet>
 
       <Sheet
         open={!!promoteSong}

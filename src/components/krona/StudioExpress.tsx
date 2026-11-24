@@ -28,6 +28,7 @@ import {
   showsAds,
   uploadsLeft,
   GENRES,
+  isPersistableUrl,
   SNIPPET_SECONDS,
   validateUpload,
   type Genre,
@@ -37,6 +38,7 @@ import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 
+import { UrlField } from "./cloud";
 import { UploadAdBlock } from "./premium";
 import { Coin, FieldLabel, genreTone, inputClass, KButton, toneSoft } from "./ui";
 import type { Song } from "@/lib/krona/data";
@@ -72,7 +74,12 @@ export function StudioExpress() {
   } | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const pending = useRef<Song | null>(null);
+  const pendingCover = useRef<File | null>(null);
   const [cover, setCover] = useState<string | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  /** Public link to the audio/video file; songs with a link are saved to the cloud. */
+  const [mediaUrl, setMediaUrl] = useState("");
+  const [linkDuration, setLinkDuration] = useState<number | null>(null);
   const [title, setTitle] = useState("");
   const [genre, setGenre] = useState<Genre | null>(null);
   const [mode, setMode] = useState<UploadMode>("Lanzamiento");
@@ -86,7 +93,8 @@ export function StudioExpress() {
   const audioInput = useRef<HTMLInputElement>(null);
   const coverInput = useRef<HTMLInputElement>(null);
 
-  const duration = audio?.duration ?? 180;
+  const duration = audio?.duration ?? linkDuration ?? 180;
+  const hasLink = isPersistableUrl(mediaUrl);
   const bars = useMemo(() => waveformFor(audio?.name ?? "demo", 64), [audio?.name]);
   const winStart = snippetStart / duration;
   const winWidth = Math.min(1, SNIPPET_SECONDS / duration);
@@ -101,6 +109,7 @@ export function StudioExpress() {
     if (!canUploadVideo(verified) && media === "video") {
       setMedia("audio");
       setAudio(null);
+      setMediaUrl("");
     }
   }, [verified, media]);
 
@@ -117,8 +126,10 @@ export function StudioExpress() {
   useEffect(() => {
     if (progress !== 100 || !pending.current) return;
     const s = pending.current;
+    const file = pendingCover.current;
     pending.current = null;
-    addSong(s);
+    pendingCover.current = null;
+    addSong(s, { coverFile: file });
     registerUpload();
     toast(`¡"${s.title}" publicado en ${s.genre}!`);
     setProgress(null);
@@ -134,6 +145,9 @@ export function StudioExpress() {
     setMedia("audio");
     setAudio(null);
     setCover(null);
+    setCoverFile(null);
+    setMediaUrl("");
+    setLinkDuration(null);
     setTitle("");
     setGenre(null);
     setMode("Lanzamiento");
@@ -164,7 +178,7 @@ export function StudioExpress() {
 
   function publish() {
     const errs = validateUpload(
-      { hasAudio: !!audio, media, title, genre, mode, boost },
+      { hasAudio: !!audio || hasLink, media, title, genre, mode, boost },
       krones,
       verified,
     );
@@ -206,9 +220,11 @@ export function StudioExpress() {
       mix: mix || undefined,
       link: link ? { platform, url: link } : undefined,
       boosted: boost,
-      videoUrl: media === "video" ? audio?.url : undefined,
+      audioUrl: media === "audio" && hasLink ? mediaUrl.trim() : undefined,
+      videoUrl: media === "video" ? (hasLink ? mediaUrl.trim() : audio?.url) : undefined,
       createdLabel: "ahora",
     };
+    pendingCover.current = coverFile;
     setProgress(0);
   }
 
@@ -294,6 +310,8 @@ export function StudioExpress() {
                     if (m.value !== media) {
                       setMedia(m.value);
                       setAudio(null);
+                      setMediaUrl("");
+                      setLinkDuration(null);
                     }
                   }}
                   className={cn(
@@ -366,6 +384,26 @@ export function StudioExpress() {
               </span>
             </span>
           </button>
+          <div className="mt-3">
+            <UrlField
+              key={media}
+              label={media === "video" ? "O pega el enlace del video" : "O pega el enlace del audio"}
+              kind={media}
+              value={mediaUrl}
+              onChange={setMediaUrl}
+              onTested={(r) => {
+                if (!r.ok || !r.duration) return;
+                setLinkDuration(r.duration);
+                setSnippetStart(clampSnippetStart(r.duration * 0.25, r.duration));
+              }}
+              placeholder={media === "video" ? "https://…/clip.mp4" : "https://…/tema.mp3"}
+            />
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              {hasLink
+                ? "Con enlace, tu tema se guarda en la nube y suena el archivo real."
+                : "Los archivos del dispositivo solo se ven en esta sesión; usa un enlace para guardarlo en la nube."}
+            </p>
+          </div>
         </section>
 
         {/* Title + cover */}
@@ -380,7 +418,9 @@ export function StudioExpress() {
               aria-label="Portada"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) setCover(URL.createObjectURL(f));
+                if (!f) return;
+                setCover(URL.createObjectURL(f));
+                setCoverFile(f);
               }}
             />
             <button

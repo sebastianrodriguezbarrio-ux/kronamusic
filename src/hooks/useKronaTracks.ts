@@ -1,93 +1,101 @@
 import { useCallback, useEffect, useState } from "react";
+
 import {
-  getTracksFromCloud,
-  saveTrackToCloud,
+  deleteCoverImage,
   deleteTrackFromCloud,
+  getTracksFromCloud,
+  isTracksConfigured,
+  saveTrackToCloud,
   uploadCoverImage,
   type KronaTrackRow,
 } from "../lib/appwrite";
 
-export function useKronaTracks() {
+export interface AddTrackInput {
+  title: string;
+  artist: string;
+  udioUrl: string;
+  genre?: string;
+  coverFile?: File | null;
+  coverUrl?: string;
+  /** Reuse the local song ID so the saved row and the on-screen song stay the same item. */
+  rowId?: string;
+  ownerUid?: string | null;
+}
+
+/** Reads, saves and deletes KRONA tracks in the Appwrite tracks table. */
+export function useKronaTracks(options: { enabled?: boolean } = {}) {
+  const enabled = (options.enabled ?? true) && isTracksConfigured();
   const [tracks, setTracks] = useState<KronaTrackRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refreshTracks = useCallback(async () => {
+    if (!enabled) return;
     setLoading(true);
     setError(null);
     try {
-      const data = await getTracksFromCloud();
-      setTracks(data);
+      setTracks(await getTracksFromCloud());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error cargando canciones");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
-    refreshTracks();
+    void refreshTracks();
   }, [refreshTracks]);
 
   const addTrack = useCallback(
-    async (input: {
-      title: string;
-      artist: string;
-      udioUrl: string;
-      genre?: string;
-      coverFile?: File | null;
-      coverUrl?: string;
-    }) => {
+    async (input: AddTrackInput) => {
+      if (!enabled) throw new Error("Appwrite no está configurado");
       setSaving(true);
       setError(null);
       try {
         let finalCoverUrl = input.coverUrl ?? "";
-        if (input.coverFile) {
-          finalCoverUrl = await uploadCoverImage(input.coverFile);
-        }
+        if (input.coverFile) finalCoverUrl = await uploadCoverImage(input.coverFile, input.ownerUid);
 
-        const created = await saveTrackToCloud({
-          title: input.title,
-          artist: input.artist,
-          udioUrl: input.udioUrl,
-          genre: input.genre ?? "",
-          coverUrl: finalCoverUrl,
-        });
+        const created = await saveTrackToCloud(
+          {
+            title: input.title,
+            artist: input.artist,
+            udioUrl: input.udioUrl,
+            genre: input.genre ?? "",
+            coverUrl: finalCoverUrl,
+          },
+          { rowId: input.rowId, ownerUid: input.ownerUid },
+        );
 
-        setTracks((prev) => [created, ...prev]);
+        setTracks((prev) => [created, ...prev.filter((t) => t.$id !== created.$id)]);
         return created;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Error guardando canción";
-        setError(msg);
+        setError(err instanceof Error ? err.message : "Error guardando canción");
         throw err;
       } finally {
         setSaving(false);
       }
     },
-    []
+    [enabled],
   );
 
-  const removeTrack = useCallback(async (rowId: string) => {
-    setError(null);
-    try {
-      await deleteTrackFromCloud(rowId);
-      setTracks((prev) => prev.filter((t) => t.$id !== rowId));
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Error borrando canción";
-      setError(msg);
-      throw err;
-    }
-  }, []);
-
-  return {
-    tracks,
-    loading,
-    saving,
-    error,
-    refreshTracks,
-    addTrack,
-    removeTrack,
-  };
+  const removeTrack = useCallback(
+    async (rowId: string) => {
+      if (!enabled) throw new Error("Appwrite no está configurado");
+      setError(null);
+      try {
+        const row = tracks.find((t) => t.$id === rowId);
+        await deleteTrackFromCloud(rowId);
+        setTracks((prev) => prev.filter((t) => t.$id !== rowId));
+        // Best effort: the cover file may be shared or locked by bucket permissions.
+        await deleteCoverImage(row?.coverUrl).catch(() => {});
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Error borrando canción");
+        throw err;
       }
-    
+    },
+    [enabled, tracks],
+  );
+
+  return { tracks, loading, saving, error, enabled, refreshTracks, addTrack, removeTrack };
+}

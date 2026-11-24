@@ -1,4 +1,7 @@
-import { Client, TablesDB, Storage, ID, Query } from "appwrite";
+// Appwrite backend for KRONA (accounts, profile prefs, tracks table and covers bucket).
+// These IDs are public identifiers; access is controlled by Appwrite permissions.
+// The SDK is loaded lazily in the browser only, so server rendering never touches it.
+import type { Account, Models, Storage, TablesDB } from "appwrite";
 
 export const APPWRITE_CONFIG = {
   endpoint: "https://nyc.cloud.appwrite.io/v1",
@@ -8,16 +11,49 @@ export const APPWRITE_CONFIG = {
   coversBucketId: "6b04d2bf0010ed2becb0",
 };
 
-const client = new Client()
-  .setEndpoint(APPWRITE_CONFIG.endpoint)
-  .setProject(APPWRITE_CONFIG.projectId);
+/** False until a real database ID is set above; track calls are skipped meanwhile. */
+export function isTracksConfigured() {
+  return !APPWRITE_CONFIG.databaseId.startsWith("PEGA_AQUI");
+}
 
-export const tablesDB = new TablesDB(client);
-export const storage = new Storage(client);
-export { ID, Query };
+type Sdk = typeof import("appwrite");
+
+export interface AppwriteHandles {
+  account: Account;
+  tablesDB: TablesDB;
+  storage: Storage;
+  ID: Sdk["ID"];
+  Query: Sdk["Query"];
+  Permission: Sdk["Permission"];
+  Role: Sdk["Role"];
+}
+
+let handles: Promise<AppwriteHandles> | null = null;
+
+export function getAppwrite(): Promise<AppwriteHandles> {
+  if (typeof window === "undefined") return Promise.reject(new Error("Appwrite is browser-only"));
+  handles ??= import("appwrite").then((sdk) => {
+    const client = new sdk.Client()
+      .setEndpoint(APPWRITE_CONFIG.endpoint)
+      .setProject(APPWRITE_CONFIG.projectId);
+    return {
+      account: new sdk.Account(client),
+      tablesDB: new sdk.TablesDB(client),
+      storage: new sdk.Storage(client),
+      ID: sdk.ID,
+      Query: sdk.Query,
+      Permission: sdk.Permission,
+      Role: sdk.Role,
+    };
+  });
+  return handles;
+}
+
+export type AppwriteUser = Models.User<Models.Preferences>;
 
 export interface KronaTrackRow {
   $id?: string;
+  $permissions?: string[];
   title: string;
   artist: string;
   udioUrl: string;
@@ -26,53 +62,136 @@ export interface KronaTrackRow {
   createdAt: string;
 }
 
-export async function uploadCoverImage(file: File): Promise<string> {
-  const uploaded = await storage.createFile({
+/** Read for everyone; edit and delete only for the owner (applies when row/file security is on). */
+function ownerPermissions(h: AppwriteHandles, ownerUid: string | null | undefined) {
+  if (!ownerUid) return undefined;
+  return [
+    h.Permission.read(h.Role.any()),
+    h.Permission.update(h.Role.user(ownerUid)),
+    h.Permission.delete(h.Role.user(ownerUid)),
+  ];
+}
+
+export async function uploadCoverImage(file: File, ownerUid?: string | null): Promise<string> {
+  const h = await getAppwrite();
+  const permissions = ownerPermissions(h, ownerUid);
+  const uploaded = await h.storage.createFile({
     bucketId: APPWRITE_CONFIG.coversBucketId,
-    fileId: ID.unique(),
+    fileId: h.ID.unique(),
     file,
+    ...(permissions ? { permissions } : {}),
   });
+  return String(
+    h.storage.getFileView({ bucketId: APPWRITE_CONFIG.coversBucketId, fileId: uploaded.$id }),
+  );
+}
 
-  const viewUrl = storage.getFileView({
-    bucketId: APPWRITE_CONFIG.coversBucketId,
-    fileId: uploaded.$id,
-  });
+/** Extracts the file ID from a covers-bucket view URL, or null for other links. */
+export function coverFileIdFromUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const m = url.match(/\/storage\/buckets\/([^/]+)\/files\/([^/?]+)/);
+  return m && m[1] === APPWRITE_CONFIG.coversBucketId ? (m[2] ?? null) : null;
+}
 
-  return String(viewUrl);
+export async function deleteCoverImage(url: string | null | undefined): Promise<void> {
+  const fileId = coverFileIdFromUrl(url);
+  if (!fileId) return;
+  const h = await getAppwrite();
+  await h.storage.deleteFile({ bucketId: APPWRITE_CONFIG.coversBucketId, fileId });
 }
 
 export async function getTracksFromCloud(): Promise<KronaTrackRow[]> {
-  const res = await tablesDB.listRows({
+  const h = await getAppwrite();
+  const res = await h.tablesDB.listRows({
     databaseId: APPWRITE_CONFIG.databaseId,
     tableId: APPWRITE_CONFIG.tracksTableId,
-    queries: [Query.orderDesc("$createdAt")],
+    queries: [h.Query.orderDesc("$createdAt"), h.Query.limit(50)],
   });
-
   return (res.rows ?? []) as unknown as KronaTrackRow[];
 }
 
 export async function saveTrackToCloud(
-  track: Omit<KronaTrackRow, "$id" | "createdAt">
+  track: Omit<KronaTrackRow, "$id" | "$permissions" | "createdAt">,
+  opts: { rowId?: string | undefined; ownerUid?: string | null | undefined } = {},
 ): Promise<KronaTrackRow> {
-  const row = await tablesDB.createRow({
+  const h = await getAppwrite();
+  const permissions = ownerPermissions(h, opts.ownerUid);
+  const row = await h.tablesDB.createRow({
     databaseId: APPWRITE_CONFIG.databaseId,
     tableId: APPWRITE_CONFIG.tracksTableId,
-    rowId: ID.unique(),
+    rowId: opts.rowId ?? h.ID.unique(),
     data: {
       ...track,
       coverUrl: track.coverUrl ?? "",
       genre: track.genre ?? "",
       createdAt: new Date().toISOString(),
     },
+    ...(permissions ? { permissions } : {}),
   });
-
   return row as unknown as KronaTrackRow;
 }
 
 export async function deleteTrackFromCloud(rowId: string): Promise<void> {
-  await tablesDB.deleteRow({
+  const h = await getAppwrite();
+  await h.tablesDB.deleteRow({
     databaseId: APPWRITE_CONFIG.databaseId,
     tableId: APPWRITE_CONFIG.tracksTableId,
     rowId,
   });
+}
+
+/* ---------------- Accounts ---------------- */
+
+export async function getCurrentUser(): Promise<AppwriteUser | null> {
+  const h = await getAppwrite();
+  try {
+    return await h.account.get();
+  } catch {
+    return null;
+  }
+}
+
+export async function signInWithEmail(email: string, password: string): Promise<AppwriteUser> {
+  const h = await getAppwrite();
+  try {
+    await h.account.createEmailPasswordSession({ email: email.trim(), password });
+  } catch (e) {
+    // A stale session blocks a new one: close it and try once more.
+    if ((e as { type?: string })?.type !== "user_session_already_exists") throw e;
+    await h.account.deleteSession({ sessionId: "current" }).catch(() => {});
+    await h.account.createEmailPasswordSession({ email: email.trim(), password });
+  }
+  return h.account.get();
+}
+
+export async function signUpWithEmail(
+  email: string,
+  password: string,
+  name: string,
+): Promise<AppwriteUser> {
+  const h = await getAppwrite();
+  await h.account.create({
+    userId: h.ID.unique(),
+    email: email.trim(),
+    password,
+    ...(name.trim() ? { name: name.trim().slice(0, 128) } : {}),
+  });
+  return signInWithEmail(email, password);
+}
+
+export async function signOutCurrent(): Promise<void> {
+  const h = await getAppwrite();
+  await h.account.deleteSession({ sessionId: "current" });
+}
+
+export async function getUserPrefs(): Promise<Record<string, unknown>> {
+  const h = await getAppwrite();
+  return (await h.account.getPrefs()) as Record<string, unknown>;
+}
+
+/** Merges `patch` into the signed-in user's prefs (Appwrite replaces the whole object). */
+export async function mergeUserPrefs(patch: Record<string, unknown>): Promise<void> {
+  const h = await getAppwrite();
+  const current = (await h.account.getPrefs()) as Record<string, unknown>;
+  await h.account.updatePrefs({ prefs: { ...current, ...patch } as Models.Preferences });
 }

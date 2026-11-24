@@ -162,7 +162,7 @@ export function interleaveAds<T>(items: readonly T[], verified: boolean): WithAd
   return out;
 }
 
-/* ---------------- Enlaces multimedia (Firestore) ---------------- */
+/* ---------------- Enlaces multimedia (nube) ---------------- */
 
 export type MediaKind = "image" | "audio" | "video";
 
@@ -177,7 +177,7 @@ export function isPersistableUrl(url: string | null | undefined): url is string 
   }
 }
 
-/** Keeps a URL only when it can be saved to Firestore. */
+/** Keeps a URL only when it can be saved to the cloud. */
 export function persistableOrNull(url: string | null | undefined): string | null {
   return isPersistableUrl(url) ? url.trim() : null;
 }
