@@ -13,7 +13,7 @@ export const APPWRITE_CONFIG = {
 
 /** False until a real database ID is set above; track calls are skipped meanwhile. */
 export function isTracksConfigured() {
-  return !APPWRITE_CONFIG.databaseId.startsWith("PEGA_AQUI");
+  return !APPWRITE_CONFIG.databaseId.startsWith( databaseId: "6b04ce38002593a5f56a");
 }
 
 type Sdk = typeof import("appwrite");
