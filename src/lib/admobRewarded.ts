@@ -1,6 +1,3 @@
-import { Capacitor } from "@capacitor/core";
-import { AdMob, RewardAdPluginEvents } from "@capacitor-community/admob";
-
 export const ADMOB_KRONA_CONFIG = {
   appId: "ca-app-pub-1734479041134442~6979476237",
   rewarded500KronoAdUnitId: "ca-app-pub-1734479041134442/8182992676",
@@ -11,9 +8,23 @@ export const ADMOB_KRONA_CONFIG = {
 
 let isInitialized = false;
 
-async function ensureAdMobReady() {
-  if (!Capacitor.isNativePlatform()) {
-    throw new Error("Los anuncios recompensados solo se activan en la app nativa de Android.");
+async function getNativeAdMob() {
+  const capModuleName = "@capacitor/core";
+  const admobModuleName = "@capacitor-community/admob";
+
+  const capMod: any = await import(/* @vite-ignore */ capModuleName);
+  const Capacitor = capMod?.Capacitor;
+
+  if (!Capacitor || typeof Capacitor.isNativePlatform !== "function" || !Capacitor.isNativePlatform()) {
+    throw new Error("Los anuncios recompensados solo funcionan en la app nativa de Android.");
+  }
+
+  const admobMod: any = await import(/* @vite-ignore */ admobModuleName);
+  const AdMob = admobMod?.AdMob;
+  const RewardAdPluginEvents = admobMod?.RewardAdPluginEvents;
+
+  if (!AdMob) {
+    throw new Error("El plugin de AdMob no está disponible en este build.");
   }
 
   if (!isInitialized) {
@@ -22,6 +33,8 @@ async function ensureAdMobReady() {
     });
     isInitialized = true;
   }
+
+  return { AdMob, RewardAdPluginEvents };
 }
 
 export async function watchVideoFor500Krono(): Promise<{
@@ -29,20 +42,22 @@ export async function watchVideoFor500Krono(): Promise<{
   amount: number;
   label: string;
 }> {
-  await ensureAdMobReady();
+  const { AdMob, RewardAdPluginEvents } = await getNativeAdMob();
 
   return new Promise(async (resolve, reject) => {
     let rewardEarned = false;
     let settled = false;
 
-    const cleanupListeners = async () => {
-      await AdMob.removeAllListeners().catch(() => {});
+    const cleanup = async () => {
+      if (typeof AdMob.removeAllListeners === "function") {
+        await AdMob.removeAllListeners().catch(() => {});
+      }
     };
 
     const finish = async (earned: boolean) => {
       if (settled) return;
       settled = true;
-      await cleanupListeners();
+      await cleanup();
       resolve({
         earned,
         amount: ADMOB_KRONA_CONFIG.rewardAmount,
@@ -51,21 +66,27 @@ export async function watchVideoFor500Krono(): Promise<{
     };
 
     try {
-      await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
-        rewardEarned = true;
-      });
+      const rewardedEvent = RewardAdPluginEvents?.Rewarded ?? "onRewardedVideoReward";
+      const dismissedEvent = RewardAdPluginEvents?.Dismissed ?? "onRewardedVideoDismiss";
+      const failedEvent = RewardAdPluginEvents?.FailedToShow ?? "onRewardedVideoFailedToShow";
 
-      await AdMob.addListener(RewardAdPluginEvents.Dismissed, async () => {
-        await finish(rewardEarned);
-      });
+      if (typeof AdMob.addListener === "function") {
+        await AdMob.addListener(rewardedEvent, () => {
+          rewardEarned = true;
+        });
 
-      await AdMob.addListener(RewardAdPluginEvents.FailedToShow, async () => {
-        await cleanupListeners();
-        if (!settled) {
-          settled = true;
-          reject(new Error("No se pudo mostrar el vídeo recompensado."));
-        }
-      });
+        await AdMob.addListener(dismissedEvent, async () => {
+          await finish(rewardEarned);
+        });
+
+        await AdMob.addListener(failedEvent, async () => {
+          await cleanup();
+          if (!settled) {
+            settled = true;
+            reject(new Error("No se pudo mostrar el vídeo recompensado."));
+          }
+        });
+      }
 
       await AdMob.prepareRewardVideoAd({
         adId: ADMOB_KRONA_CONFIG.rewarded500KronoAdUnitId,
@@ -74,7 +95,7 @@ export async function watchVideoFor500Krono(): Promise<{
 
       await AdMob.showRewardVideoAd();
     } catch (error) {
-      await cleanupListeners();
+      await cleanup();
       if (!settled) {
         settled = true;
         reject(error);
