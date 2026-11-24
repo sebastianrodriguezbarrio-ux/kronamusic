@@ -36,6 +36,7 @@ import { EqBars } from "@/components/krona/Waveform";
 import { Switch } from "@/components/ui/switch";
 import { ACHIEVEMENTS, formatCount, ME_ID } from "@/lib/krona/data";
 import { useKrona, usePlayer, type Profile } from "@/lib/krona/store";
+import { watchVideoFor500Krono } from "@/lib/admobRewarded";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/perfil")({
@@ -71,6 +72,7 @@ const PROMO_PACKS = [
 ];
 
 function Perfil() {
+  const krona = useKrona() as Record<string, any>;
   const {
     artist,
     krones,
@@ -85,26 +87,48 @@ function Perfil() {
     verified,
     setWalletOpen,
     toast,
-  } = useKrona();
+  } = krona;
   const player = usePlayer();
   const navigate = useNavigate();
   const me = artist(ME_ID);
-  const clan = clans.find((c) => c.id === myClanId);
-  const mySongs = songs.filter((s) => s.artistId === ME_ID);
-  const totalPlays = mySongs.reduce((n, s) => n + s.plays, 0);
+  const clan = clans.find((c: { id: string }) => c.id === myClanId);
+  const mySongs = songs.filter((s: { artistId: string }) => s.artistId === ME_ID);
+  const totalPlays = mySongs.reduce((n: number, s: { plays: number }) => n + s.plays, 0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [promoteId, setPromoteId] = useState<string | null>(null);
   const [pack, setPack] = useState(100);
-  const promoteSong = mySongs.find((s) => s.id === promoteId);
+  const promoteSong = mySongs.find((s: { id: string }) => s.id === promoteId);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const deleteSong = mySongs.find((s) => s.id === deleteId);
+  const [loadingAd, setLoadingAd] = useState(false);
+  const deleteSong = mySongs.find((s: { id: string }) => s.id === deleteId);
   const bannerInput = useRef<HTMLInputElement>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
   const pickImage = (key: "avatar" | "banner", file: File | undefined) => {
     if (!file) return;
     updateProfile({ ...profile, [key]: URL.createObjectURL(file) });
     toast(key === "avatar" ? "Foto de perfil actualizada" : "Banner actualizado");
+  };
+
+  const handleReward500Krono = async () => {
+    if (loadingAd) return;
+    setLoadingAd(true);
+    try {
+      const res = await watchVideoFor500Krono();
+      if (res.earned) {
+        if (typeof krona.addKrones === "function") {
+          await krona.addKrones(res.amount);
+        } else if (typeof krona.setKrones === "function") {
+          krona.setKrones((prev: number) => (typeof prev === "number" ? prev + res.amount : res.amount));
+        }
+        toast?.(`+${res.amount} ${res.label} agregados`);
+      }
+    } catch (err) {
+      console.error(err);
+      toast?.("No se pudo mostrar el anuncio");
+    } finally {
+      setLoadingAd(false);
+    }
   };
 
   return (
@@ -224,7 +248,19 @@ function Perfil() {
         <div className="mt-4 space-y-2">
           <AccountCard />
           <VerifiedPromo />
-          <RewardAdCard />
+          <div onClick={handleReward500Krono} className="cursor-pointer">
+            <RewardAdCard />
+          </div>
+          <KButton
+            size="sm"
+            variant="outline"
+            className="w-full"
+            disabled={loadingAd}
+            onClick={handleReward500Krono}
+          >
+            <Play className="size-3.5 fill-current" />
+            {loadingAd ? "Cargando vídeo..." : "Ver vídeo por 500 KRONOS"}
+          </KButton>
         </div>
 
         <div className="mt-4 grid grid-cols-3 gap-2">
@@ -268,7 +304,7 @@ function Perfil() {
           <span className="text-xs text-muted-foreground">{mySongs.length} subidos</span>
         </div>
         <ul className="mt-3 space-y-2">
-          {mySongs.map((s) => {
+          {mySongs.map((s: { id: string; title: string; cover: string; genre: string; plays: number; createdLabel: string; boosted?: boolean }) => {
             const active = player.songId === s.id;
             return (
               <li
@@ -551,99 +587,4 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
         <section className="space-y-3">
           <h3 className="font-display text-xs font-bold text-primary">Plan</h3>
           <VerifiedPromo onOpen={() => setVerifiedOpen(true)} />
-          <label className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong p-3">
-            <span>
-              <span className="block text-sm font-semibold">Simular Verificado</span>
-              <span className="block text-xs text-muted-foreground">
-                Prueba en la vista previa cómo cambian las funciones
-              </span>
-            </span>
-            <Switch
-              checked={verified}
-              onCheckedChange={setVerified}
-              aria-label="Simular Verificado"
-            />
-          </label>
-        </section>
-
-        <section className="space-y-3">
-          <h3 className="font-display text-xs font-bold text-primary">Datos</h3>
-          <label className="block">
-            <FieldLabel required>Nombre artístico</FieldLabel>
-            <input
-              className={inputClass}
-              value={draft.name}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            />
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block">
-              <FieldLabel>Usuario</FieldLabel>
-              <input
-                className={inputClass}
-                value={draft.handle}
-                onChange={(e) => setDraft({ ...draft, handle: e.target.value })}
-              />
-            </label>
-            <label className="block">
-              <FieldLabel>Ciudad</FieldLabel>
-              <input
-                className={inputClass}
-                value={draft.city}
-                onChange={(e) => setDraft({ ...draft, city: e.target.value })}
-              />
-            </label>
-          </div>
-          <label className="block">
-            <FieldLabel>Bio</FieldLabel>
-            <textarea
-              className={cn(inputClass, "h-20 resize-none py-3")}
-              maxLength={140}
-              value={draft.bio}
-              onChange={(e) => setDraft({ ...draft, bio: e.target.value })}
-            />
-          </label>
-        </section>
-
-        <section className="space-y-3">
-          <h3 className="font-display text-xs font-bold text-primary">Enlaces</h3>
-          {(
-            [
-              ["bandlab", "BandLab"],
-              ["spotify", "Spotify"],
-              ["instagram", "Instagram"],
-              ["youtube", "YouTube"],
-            ] as const
-          ).map(([k, label]) => (
-            <label key={k} className="block">
-              <FieldLabel>{label}</FieldLabel>
-              <input
-                className={inputClass}
-                type="url"
-                placeholder={`https://${label.toLowerCase()}.com/…`}
-                value={draft.links[k]}
-                onChange={(e) => setLink(k, e.target.value)}
-              />
-            </label>
-          ))}
-        </section>
-
-        <section className="space-y-1">
-          <h3 className="mb-2 font-display text-xs font-bold text-primary">Preferencias</h3>
-          {prefs.map((p) => (
-            <label
-              key={p.key}
-              className="flex items-center justify-between gap-3 rounded-xl py-2.5"
-            >
-              <span>
-                <span className="block text-sm font-semibold">{p.label}</span>
-                <span className="block text-xs text-muted-foreground">{p.hint}</span>
-              </span>
-              <Switch checked={draft.prefs[p.key]} onCheckedChange={(v) => setPref(p.key, v)} />
-            </label>
-          ))}
-        </section>
-      </div>
-    </Sheet>
-  );
-}
+          <label className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong
