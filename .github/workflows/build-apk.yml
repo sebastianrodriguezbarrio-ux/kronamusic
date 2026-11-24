@@ -28,13 +28,42 @@ jobs:
         run: |
           npm cache clean --force
           npm install --no-audit --no-fund --legacy-peer-deps
-          npm install --no-save --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/admob
           npm run build
           mkdir -p .output/public
           if [ ! -f ".output/public/index.html" ] && [ -f "dist/index.html" ]; then cp dist/index.html .output/public/index.html; fi
           if [ ! -f ".output/public/index.html" ]; then printf '<!doctype html><html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>KRONA</title></head><body><div id="root"></div></body></html>\n' > .output/public/index.html; fi
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
+
+      - name: Configure AdMob App ID in AndroidManifest
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            python3 - <<'PY'
+from pathlib import Path
+import re
+
+path = Path("android/app/src/main/AndroidManifest.xml")
+content = path.read_text(encoding="utf-8")
+app_id = "ca-app-pub-1734479041134442~6979476237"
+meta = f'''        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="{app_id}" />
+'''
+
+if "com.google.android.gms.ads.APPLICATION_ID" in content:
+    content = re.sub(
+        r'(<meta-data\s+android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"\s+android:value=")[^"]*(")',
+        rf'\g<1>{app_id}\g<2>',
+        content,
+    )
+elif "</application>" in content:
+    content = content.replace("</application>", f"{meta}    </application>", 1)
+
+path.write_text(content, encoding="utf-8")
+PY
+          fi
 
       - name: Build APK
         working-directory: android
