@@ -1,8 +1,8 @@
-import { Heart, MessageCircle, Pause, Play, Plus, Rocket, Send, Check } from "lucide-react";
+import { ExternalLink, Heart, MessageCircle, Pause, Play, Plus, Rocket, Send, Check } from "lucide-react";
 import { useState } from "react";
 
 import { formatCount, formatTime, ME_ID, type Song } from "@/lib/krona/data";
-import { SNIPPET_SECONDS } from "@/lib/krona/rules";
+import { EXTERNAL_LISTEN_REWARD, SNIPPET_SECONDS } from "@/lib/krona/rules";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +18,7 @@ export function FeedCard({
   onComments: () => void;
   onShare: () => void;
 }) {
-  const { artist, liked, toggleLike, following, toggleFollow } = useKrona();
+  const { artist, liked, toggleLike, following, toggleFollow, rewardExternalListen } = useKrona();
   const player = usePlayer();
   const a = artist(song.artistId);
   const isLiked = liked.has(song.id);
@@ -193,12 +193,27 @@ export function FeedCard({
             {snippetActive && player.playing ? (
               <EqBars />
             ) : (
-              <span className="text-primary">30s</span>
+              <span className="text-primary">1 min</span>
             )}
             {formatTime(snippetActive ? player.position : SNIPPET_SECONDS)}
           </span>
         </div>
 
+        {song.link ? (
+          <KButton
+            variant="primary"
+            size="lg"
+            className="w-full"
+            onClick={() => {
+              window.open(song.link?.url, "_blank", "noopener,noreferrer");
+              rewardExternalListen(song.id);
+            }}
+          >
+            <ExternalLink className="size-4" />
+            Tema completo en {song.link.platform}
+            <span className="text-xs font-bold">+{EXTERNAL_LISTEN_REWARD} Krones</span>
+          </KButton>
+        ) : (
         <KButton
           variant={fullActive ? "glass" : "outline"}
           size="lg"
@@ -215,6 +230,7 @@ export function FeedCard({
             {formatTime(song.duration)}
           </span>
         </KButton>
+        )}
       </div>
     </article>
   );

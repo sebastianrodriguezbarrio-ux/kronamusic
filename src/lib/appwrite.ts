@@ -9,6 +9,8 @@ export const APPWRITE_CONFIG = {
   databaseId: "6b04ce38002593a5f56a",
   tracksTableId: "6b04ce74001cc02b3b6c",
   coversBucketId: "6b04d2bf0010ed2becb0",
+  /** Bucket for uploaded song files. Uses the covers bucket until a separate audios bucket exists. */
+  audiosBucketId: "6b04d2bf0010ed2becb0",
 };
 
 /** False until a real database ID is set above; track calls are skipped meanwhile. */
@@ -57,6 +59,8 @@ export interface KronaTrackRow {
   title: string;
   artist: string;
   audioUrl: string;
+  /** Older rows were saved with this misspelled column. */
+  udioUrl?: string;
   coverUrl?: string;
   genre?: string;
   createdAt: string;
@@ -86,6 +90,20 @@ export async function uploadCoverImage(file: File, ownerUid?: string | null): Pr
   );
 }
 
+export async function uploadAudioFile(file: File, ownerUid?: string | null): Promise<string> {
+  const h = await getAppwrite();
+  const permissions = ownerPermissions(h, ownerUid);
+  const uploaded = await h.storage.createFile({
+    bucketId: APPWRITE_CONFIG.audiosBucketId,
+    fileId: h.ID.unique(),
+    file,
+    ...(permissions ? { permissions } : {}),
+  });
+  return String(
+    h.storage.getFileView({ bucketId: APPWRITE_CONFIG.audiosBucketId, fileId: uploaded.$id }),
+  );
+}
+
 /** Extracts the file ID from a covers-bucket view URL, or null for other links. */
 export function coverFileIdFromUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -111,7 +129,7 @@ export async function getTracksFromCloud(): Promise<KronaTrackRow[]> {
 }
 
 export async function saveTrackToCloud(
-  track: Omit<KronaTrackRow, "$id" | "$permissions" | "createdAt">,
+  track: Omit<KronaTrackRow, "$id" | "$permissions" | "createdAt" | "udioUrl">,
   opts: { rowId?: string | undefined; ownerUid?: string | null | undefined } = {},
 ): Promise<KronaTrackRow> {
   const h = await getAppwrite();

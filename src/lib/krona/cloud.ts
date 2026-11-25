@@ -136,7 +136,7 @@ export function trackToSong(
 ): Song {
   const id = row.$id ?? row.createdAt;
   const mine = isOwnTrack(row, myUid);
-  const link = persistableOrNull(row.udioUrl);
+  const link = persistableOrNull(row.audioUrl || row.udioUrl);
   const isVideo = link ? mediaKindFromUrl(link) === "video" : false;
   const genre: Genre = (GENRES as readonly string[]).includes(row.genre ?? "")
     ? (row.genre as Genre)

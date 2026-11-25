@@ -6,6 +6,7 @@ import {
   getTracksFromCloud,
   isTracksConfigured,
   saveTrackToCloud,
+  uploadAudioFile,
   uploadCoverImage,
   type KronaTrackRow,
 } from "../lib/appwrite";
@@ -13,7 +14,9 @@ import {
 export interface AddTrackInput {
   title: string;
   artist: string;
-  udioUrl: string;
+  audioUrl: string;
+  /** Song file from the phone; uploaded first and its link replaces audioUrl. */
+  audioFile?: File | null;
   genre?: string;
   coverFile?: File | null;
   coverUrl?: string;
@@ -56,11 +59,14 @@ export function useKronaTracks(options: { enabled?: boolean } = {}) {
         let finalCoverUrl = input.coverUrl ?? "";
         if (input.coverFile) finalCoverUrl = await uploadCoverImage(input.coverFile, input.ownerUid);
 
+        let finalAudioUrl = input.audioUrl;
+        if (input.audioFile) finalAudioUrl = await uploadAudioFile(input.audioFile, input.ownerUid);
+
         const created = await saveTrackToCloud(
           {
             title: input.title,
             artist: input.artist,
-            udioUrl: input.udioUrl,
+            audioUrl: finalAudioUrl,
             genre: input.genre ?? "",
             coverUrl: finalCoverUrl,
           },

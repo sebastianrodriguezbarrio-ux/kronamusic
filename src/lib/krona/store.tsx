@@ -56,6 +56,7 @@ import {
   rollQuota,
   rollRewardAds,
   SNIPPET_SECONDS,
+  externalListenReward,
   spendKrones,
   STARTING_KRONES,
   verifiedGrant,
@@ -126,6 +127,8 @@ interface KronaState {
   cancelAd: () => void;
   krones: number;
   earn: (amount: number, reason: string) => void;
+  /** Opens nothing; credits the external-listen reward for a song (once per song, daily cap). */
+  rewardExternalListen: (songId: string) => void;
   spend: (amount: number, reason: string) => boolean;
   artists: Artist[];
   artist: (id: string) => Artist;
@@ -134,7 +137,7 @@ interface KronaState {
   liked: Set<string>;
   toggleLike: (songId: string) => void;
   /** Adds the song; with a session and a public media link it is also saved to Appwrite. */
-  addSong: (song: Song, opts?: { coverFile?: File | null }) => void;
+  addSong: (song: Song, opts?: { coverFile?: File | null; audioFile?: File | null }) => void;
   removeSong: (songId: string) => Promise<boolean>;
   boostSong: (songId: string, cost: number) => boolean;
   comments: Comment[];
@@ -408,6 +411,25 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     [toast],
   );
 
+  const externalRewarded = useRef<Set<string>>(new Set());
+  const externalToday = useRef<{ day: string; total: number }>({ day: "", total: 0 });
+  const rewardExternalListen = useCallback(
+    (songId: string) => {
+      const day = new Date().toDateString();
+      if (externalToday.current.day !== day) externalToday.current = { day, total: 0 };
+      const amount = externalListenReward(
+        songId,
+        externalRewarded.current,
+        externalToday.current.total,
+      );
+      externalRewarded.current.add(songId);
+      if (amount <= 0) return;
+      externalToday.current.total += amount;
+      earn(amount, "Escuchaste el tema completo");
+    },
+    [earn],
+  );
+
   const spend = useCallback(
     (amount: number, reason: string) => {
       const res = spendKrones(kronesRef.current, amount);
@@ -529,12 +551,13 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const addSong = useCallback(
-    (s: Song, opts: { coverFile?: File | null } = {}) => {
+    (s: Song, opts: { coverFile?: File | null; audioFile?: File | null } = {}) => {
       setSongs((ss) => [s, ...ss]);
       if (!CLOUD_ENABLED) return;
       const link = persistableOrNull(s.audioUrl ?? s.videoUrl);
       const u = userRef.current;
-      if (!link) return;
+      const audioFile = opts.audioFile ?? null;
+      if (!link && !audioFile) return;
       if (!u) {
         toast("Inicia sesión para guardar tus temas en la nube", "info");
         return;
@@ -545,12 +568,17 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         ownerUid: u.uid,
         title: s.title,
         artist: p.name,
-        udioUrl: link,
+        audioUrl: link ?? "",
+        audioFile,
         genre: s.genre,
         coverFile: opts.coverFile ?? null,
         coverUrl: persistableOrNull(s.cover) ?? "",
       })
-        .then(() => toast("Guardado en la nube", "info"))
+        .then((row) => {
+          if (row.audioUrl && row.audioUrl !== s.audioUrl)
+            setSongs((ss) => ss.map((x) => (x.id === s.id ? { ...x, audioUrl: row.audioUrl } : x)));
+          toast("Guardado en la nube", "info");
+        })
         .catch(() => toast("No se pudo guardar el tema en la nube", "error"));
     },
     [toast, addTrack],
@@ -744,6 +772,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const value: KronaState = {
     krones,
     earn,
+    rewardExternalListen,
     spend,
     artists: ARTISTS,
     artist,

@@ -71,10 +71,12 @@ export function StudioExpress() {
     name: string;
     duration: number;
     url?: string | undefined;
+    file?: File | undefined;
   } | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const pending = useRef<Song | null>(null);
   const pendingCover = useRef<File | null>(null);
+  const pendingAudio = useRef<File | null>(null);
   const [cover, setCover] = useState<string | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   /** Public link to the audio/video file; songs with a link are saved to the cloud. */
@@ -129,7 +131,9 @@ export function StudioExpress() {
     const file = pendingCover.current;
     pending.current = null;
     pendingCover.current = null;
-    addSong(s, { coverFile: file });
+    const audioFile = pendingAudio.current;
+    pendingAudio.current = null;
+    addSong(s, { coverFile: file, audioFile });
     registerUpload();
     toast(`¡"${s.title}" publicado en ${s.genre}!`);
     setProgress(null);
@@ -167,11 +171,10 @@ export function StudioExpress() {
     el.preload = "metadata";
     el.onloadedmetadata = () => {
       const d = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 180;
-      setAudio({ name: file.name, duration: d, url: isVideo ? url : undefined });
+      setAudio({ name: file.name, duration: d, url, file });
       setSnippetStart(clampSnippetStart(d * 0.25, d));
-      if (!isVideo) URL.revokeObjectURL(url);
     };
-    el.onerror = () => setAudio({ name: file.name, duration: 180, url: isVideo ? url : undefined });
+    el.onerror = () => setAudio({ name: file.name, duration: 180, url, file });
     el.src = url;
     if (!title) setTitle(file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "));
   }
@@ -220,11 +223,12 @@ export function StudioExpress() {
       mix: mix || undefined,
       link: link ? { platform, url: link } : undefined,
       boosted: boost,
-      audioUrl: media === "audio" && hasLink ? mediaUrl.trim() : undefined,
+      audioUrl: media === "audio" ? (hasLink ? mediaUrl.trim() : audio?.url) : undefined,
       videoUrl: media === "video" ? (hasLink ? mediaUrl.trim() : audio?.url) : undefined,
       createdLabel: "ahora",
     };
     pendingCover.current = coverFile;
+    pendingAudio.current = media === "audio" && !hasLink ? (audio?.file ?? null) : null;
     setProgress(0);
   }
 
@@ -338,7 +342,7 @@ export function StudioExpress() {
             key={media}
             ref={audioInput}
             type="file"
-            accept={media === "video" ? "video/*" : "audio/*"}
+            accept={media === "video" ? "video/*" : "audio/*,.mp3,.wav,.m4a,.aac,.ogg,.mp4"}
             className="hidden"
             aria-label={media === "video" ? "Archivo de video" : "Archivo de audio"}
             onChange={(e) => onAudio(e.target.files?.[0])}

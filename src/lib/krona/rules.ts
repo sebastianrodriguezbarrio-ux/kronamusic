@@ -6,7 +6,21 @@ export type Genre = (typeof GENRES)[number];
 export const DUEL_VOTE_REWARD = 5;
 export const BOOST_COST = 100;
 export const CLAN_MAX_MEMBERS = 8;
-export const SNIPPET_SECONDS = 30;
+export const SNIPPET_SECONDS = 60;
+/** Krones a listener earns for opening a song's full version on its external platform. */
+export const EXTERNAL_LISTEN_REWARD = 100;
+/** Max Krones per day from external listens (anti-farming). */
+export const EXTERNAL_LISTEN_DAILY_CAP = 500;
+
+/** Reward for an external listen: once per song, capped per day. */
+export function externalListenReward(
+  songId: string,
+  rewardedSongs: ReadonlySet<string>,
+  earnedToday: number,
+): number {
+  if (rewardedSongs.has(songId)) return 0;
+  return Math.max(0, Math.min(EXTERNAL_LISTEN_REWARD, EXTERNAL_LISTEN_DAILY_CAP - earnedToday));
+}
 export const STARTING_KRONES = 450;
 
 export function rewardDuelVote(balance: number): number {
