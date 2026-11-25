@@ -236,6 +236,41 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const profileRef = useRef(profile);
   profileRef.current = profile;
 
+  // Keep Krones and profile on the phone so a reload never resets them.
+  const restored = useRef(false);
+  useEffect(() => {
+    try {
+      const k = Number(window.localStorage.getItem("krona_krones"));
+      if (Number.isFinite(k) && k > 0) setKrones(k);
+      const raw = window.localStorage.getItem("krona_profile");
+      if (raw) setProfile((p) => ({ ...p, ...(JSON.parse(raw) as Partial<Profile>) }));
+    } catch {
+      /* ignore */
+    }
+    restored.current = true;
+  }, []);
+  useEffect(() => {
+    if (!restored.current) return;
+    try {
+      window.localStorage.setItem("krona_krones", String(krones));
+    } catch {
+      /* ignore */
+    }
+  }, [krones]);
+  useEffect(() => {
+    if (!restored.current) return;
+    try {
+      const { avatar, banner, ...rest } = profile;
+      const keep = (u?: string) => (u && !u.startsWith("blob:") ? u : undefined);
+      window.localStorage.setItem(
+        "krona_profile",
+        JSON.stringify({ ...rest, avatar: keep(avatar), banner: keep(banner) }),
+      );
+    } catch {
+      /* ignore */
+    }
+  }, [profile]);
+
   const toast = useCallback((text: string, kind: Toast["kind"] = "success") => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-2), { id, text, kind }]);
