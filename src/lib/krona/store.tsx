@@ -32,7 +32,6 @@ import {
 } from "./cloud";
 import {
   ARTISTS,
-  AUTO_REPLIES,
   CHATS,
   CLANS,
   COLLABS,
@@ -192,6 +191,18 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const [myClanId, setMyClanId] = useState<string | null>("lima");
   const [collabs, setCollabs] = useState<CollabPost[]>(COLLABS);
   const [chats, setChats] = useState<Chat[]>(CHATS);
+  const chatsLoaded = useRef(false);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("krona_chats");
+      if (saved) setChats(JSON.parse(saved) as Chat[]);
+    } catch {}
+    chatsLoaded.current = true;
+  }, []);
+  useEffect(() => {
+    if (!chatsLoaded.current) return;
+    try { localStorage.setItem("krona_chats", JSON.stringify(chats)); } catch {}
+  }, [chats]);
   const [typing, setTyping] = useState<Record<string, boolean>>({});
   const [following, setFollowing] = useState<Set<string>>(() => new Set(["luna", "bemba"]));
   const [studioOpen, setStudioOpen] = useState(false);
@@ -822,41 +833,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const sendMessage = useCallback((chatId: string, text: string) => {
     const msg = { id: `m${Date.now()}`, from: "me", text, time: nowLabel() };
-    let responder: string | undefined;
-    setChats((cs) =>
-      cs.map((c) => {
-        if (c.id !== chatId) return c;
-        if (c.kind === "direct") responder = c.artistId;
-        else {
-          const others = c.messages.map((m) => m.from).filter((f) => f !== "me");
-          responder = others[Math.floor(Math.random() * others.length)];
-        }
-        return { ...c, messages: [...c.messages, msg] };
-      }),
-    );
-    setTimeout(() => setTyping((t) => ({ ...t, [chatId]: true })), 600);
-    setTimeout(() => {
-      setTyping((t) => ({ ...t, [chatId]: false }));
-      const reply = AUTO_REPLIES[Math.floor(Math.random() * AUTO_REPLIES.length)] ?? "🔥";
-      setChats((cs) =>
-        cs.map((c) =>
-          c.id === chatId
-            ? {
-                ...c,
-                messages: [
-                  ...c.messages,
-                  {
-                    id: `m${Date.now()}r`,
-                    from: responder ?? "bemba",
-                    text: reply,
-                    time: nowLabel(),
-                  },
-                ],
-              }
-            : c,
-        ),
-      );
-    }, 2200);
+    setChats((cs) => cs.map((c) => (c.id === chatId ? { ...c, messages: [...c.messages, msg] } : c)));
   }, []);
 
   const markRead = useCallback((chatId: string) => {

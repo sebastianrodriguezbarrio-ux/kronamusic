@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Mic, Pause, Play, Square, Trash2, Wand2 } from "lucide-react";
+import { Download, Layers, Mic, Pause, Play, SlidersHorizontal, Square, Trash2, Upload, Wand2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { FilterChips, ScreenTitle } from "@/components/krona/ui";
@@ -7,6 +7,7 @@ import { GENRES, type Genre } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 import { autotune, encodeWav, NOTE_NAMES, type Scale } from "@/lib/studio/autotune";
 import { deleteLocalSong, listLocalSongs, saveLocalSong, type LocalSong } from "@/lib/studio/localSongs";
+import { DEFAULT_FX, renderMix, type Fx } from "@/lib/studio/mixer";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/estudio")({
@@ -46,6 +47,35 @@ function Estudio() {
   const [err, setErr] = useState("");
   const rec = useRef<MediaRecorder | null>(null);
   const timer = useRef<number>(0);
+  const [ch2, setCh2] = useState<AudioBuffer | null>(null);
+  const [ch2Name, setCh2Name] = useState("");
+  const [rec2, setRec2] = useState(false);
+  const [fx, setFx] = useState<Fx>(DEFAULT_FX);
+  const setF = (k: keyof Fx) => (v: number) => setFx((f) => ({ ...f, [k]: v }));
+
+  async function decode(blob: Blob) {
+    const ctx = new AudioContext();
+    try { return await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { void ctx.close(); }
+  }
+  async function importCh2(file: File) {
+    try { setCh2(await decode(file)); setCh2Name(file.name); } catch { setErr("No se pudo leer ese audio."); }
+  }
+  async function toggleRec2() {
+    if (rec2) { rec.current?.stop(); setRec2(false); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks: Blob[] = [];
+      const r = new MediaRecorder(stream);
+      r.ondataavailable = (e) => chunks.push(e.data);
+      r.onstop = async () => { stream.getTracks().forEach((t) => t.stop()); setCh2(await decode(new Blob(chunks))); setCh2Name("Voz 2 grabada"); };
+      r.start(); rec.current = r; setRec2(true);
+    } catch { setErr("Necesitamos permiso del micrófono para grabar."); }
+  }
+  function exportMix() {
+    if (!preview) return;
+    const a = document.createElement("a");
+    a.href = preview.url; a.download = `${title.trim() || "krona-mezcla"}.wav`; a.click();
+  }
 
   useEffect(() => { void listLocalSongs().then(setSongs).catch(() => {}); }, []);
 
@@ -82,15 +112,18 @@ function Estudio() {
   useEffect(() => {
     if (!raw) return;
     setBusy(true);
-    const id = window.setTimeout(() => {
+    let cancelled = false;
+    const id = window.setTimeout(async () => {
       const data = raw.getChannelData(0);
-      const out = tuneOn ? autotune(data, raw.sampleRate, { key, scale, strength }) : data;
+      const tuned = tuneOn ? autotune(data, raw.sampleRate, { key, scale, strength }) : data;
+      const out = await renderMix(tuned, raw.sampleRate, ch2, fx);
+      if (cancelled) return;
       const blob = encodeWav(out, raw.sampleRate);
       setPreview((p) => { if (p) URL.revokeObjectURL(p.url); return { url: URL.createObjectURL(blob), blob }; });
       setBusy(false);
-    }, 30);
-    return () => window.clearTimeout(id);
-  }, [raw, tuneOn, key, scale, strength]);
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(id); };
+  }, [raw, tuneOn, key, scale, strength, ch2, fx]);
 
   async function save() {
     if (!preview || !title.trim()) return;
@@ -145,14 +178,48 @@ function Estudio() {
         </div>
       </section>
 
+      <section className="mt-4 rounded-3xl border border-border bg-card p-4">
+        <span className="flex items-center gap-2 font-bold"><Layers className="size-4 text-primary" /> Canal 2 · beat o segunda voz</span>
+        <p className="mt-1 text-xs text-muted-foreground">{ch2Name || "Sube un beat o graba otra voz encima."}</p>
+        <div className="mt-3 flex gap-2">
+          <label className="pressable flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-muted py-2 text-xs font-bold">
+            <Upload className="size-3.5" /> Subir audio
+            <input type="file" accept="audio/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCh2(f); }} />
+          </label>
+          <button type="button" onClick={toggleRec2} disabled={recording} className={cn("pressable flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold", rec2 ? "bg-destructive text-destructive-foreground animate-pulse" : "bg-muted")}>
+            {rec2 ? <Square className="size-3.5" /> : <Mic className="size-3.5" />} {rec2 ? "Parar" : "Grabar voz 2"}
+          </button>
+          {ch2 && <button type="button" aria-label="Quitar canal 2" onClick={() => { setCh2(null); setCh2Name(""); }} className="pressable rounded-xl bg-muted px-3"><Trash2 className="size-3.5" /></button>}
+        </div>
+        <Knob label="Volumen voz" value={fx.vol1} min={0} max={1.5} step={0.05} onChange={setF("vol1")} />
+        <Knob label="Volumen canal 2" value={fx.vol2} min={0} max={1.5} step={0.05} onChange={setF("vol2")} />
+      </section>
+
+      <section className="mt-4 rounded-3xl border border-border bg-card p-4">
+        <span className="flex items-center gap-2 font-bold"><SlidersHorizontal className="size-4 text-primary" /> Efectos</span>
+        <p className="mt-3 text-xs font-bold">Ecualizador</p>
+        <Knob label={`Graves ${fx.low} dB`} value={fx.low} min={-12} max={12} step={1} onChange={setF("low")} />
+        <Knob label={`Medios ${fx.mid} dB`} value={fx.mid} min={-12} max={12} step={1} onChange={setF("mid")} />
+        <Knob label={`Agudos ${fx.high} dB`} value={fx.high} min={-12} max={12} step={1} onChange={setF("high")} />
+        <p className="mt-3 text-xs font-bold">Reverb</p>
+        <Knob label={`Cantidad ${Math.round(fx.reverb * 100)}%`} value={fx.reverb} min={0} max={1} step={0.05} onChange={setF("reverb")} />
+        <p className="mt-3 text-xs font-bold">Delay</p>
+        <Knob label={`Tiempo ${Math.round(fx.delayTime * 1000)} ms`} value={fx.delayTime} min={0.05} max={1} step={0.01} onChange={setF("delayTime")} />
+        <Knob label={`Repeticiones ${Math.round(fx.delayFeedback * 100)}%`} value={fx.delayFeedback} min={0} max={0.85} step={0.05} onChange={setF("delayFeedback")} />
+        <Knob label={`Cantidad ${Math.round(fx.delayMix * 100)}%`} value={fx.delayMix} min={0} max={1} step={0.05} onChange={setF("delayMix")} />
+      </section>
+
       {raw && (
         <section className="mt-4 space-y-3 rounded-3xl border border-primary/40 bg-card p-4">
-          <span className="font-bold">Tu toma {busy && <span className="text-xs text-muted-foreground">· aplicando Auto-Tune…</span>}</span>
+          <span className="font-bold">Tu toma {busy && <span className="text-xs text-muted-foreground">· mezclando…</span>}</span>
           {preview && <audio controls src={preview.url} className="w-full" />}
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nombre del tema" className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary" />
           <FilterChips options={GENRES} value={genre} onChange={setGenre} />
           <button type="button" disabled={!title.trim() || !preview || busy} onClick={save} className="pressable glow w-full rounded-xl bg-primary py-3 font-bold text-primary-foreground disabled:opacity-40">
             Guardar tema
+          </button>
+          <button type="button" disabled={!preview || busy} onClick={exportMix} className="pressable flex w-full items-center justify-center gap-2 rounded-xl border border-border-strong py-3 font-bold disabled:opacity-40">
+            <Download className="size-4" /> Exportar mezcla (WAV)
           </button>
         </section>
       )}
@@ -186,5 +253,14 @@ function LocalRow({ song, onDelete }: { song: LocalSong; onDelete: () => void })
       <button type="button" aria-label="Borrar" onClick={onDelete} className="pressable p-2 text-muted-foreground"><Trash2 className="size-4" /></button>
       <audio ref={audio} src={url} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
     </li>
+  );
+}
+
+function Knob({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
+  return (
+    <label className="mt-2 block text-xs text-muted-foreground">
+      {label}
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-1 w-full accent-primary" />
+    </label>
   );
 }

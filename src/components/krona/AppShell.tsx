@@ -69,13 +69,6 @@ function Header() {
         </span>
       </Link>
       <div className="flex items-center gap-2">
-        <Link
-          to="/estudio"
-          aria-label="Estudio de grabación"
-          className="pressable flex size-9 items-center justify-center rounded-full border border-border-strong bg-card text-primary"
-        >
-          <Mic className="size-4" />
-        </Link>
         <button
           type="button"
           onClick={() => setWalletOpen(true)}
@@ -101,13 +94,14 @@ function BottomNav({ pathname }: { pathname: string }) {
     { to: "/", label: "Arena", icon: Flame },
     { to: "/rankings", label: "Rankings", icon: Trophy },
     { to: "/comunidad", label: "Comunidad", icon: Users },
+    { to: "/estudio", label: "Estudio", icon: Mic },
     { to: "/mensajes", label: "Mensajes", icon: MessageCircle },
     { to: "/perfil", label: "Perfil", icon: null },
   ] as const;
 
   return (
     <nav className="glass z-20 shrink-0 border-t border-border pb-[env(safe-area-inset-bottom)]">
-      <ul className="grid grid-cols-6">
+      <ul className="grid grid-cols-7">
         {tabs.map((t, i) => {
           const active = t.to === "/" ? pathname === "/" : pathname.startsWith(t.to);
           const Icon = t.icon;
