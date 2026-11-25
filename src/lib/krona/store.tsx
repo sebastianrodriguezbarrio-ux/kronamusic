@@ -172,7 +172,12 @@ interface KronaState {
   setOverlay: (el: HTMLElement | null) => void;
 }
 
-const KronaContext = createContext<KronaState | null>(null);
+// Keep one context across hot reloads so screens never lose the provider.
+const ctxStore = globalThis as unknown as {
+  __kronaCtx?: React.Context<KronaState | null>;
+  __kronaPlayerCtx?: React.Context<PlayerState | null>;
+};
+const KronaContext = (ctxStore.__kronaCtx ??= createContext<KronaState | null>(null));
 
 function nowLabel() {
   const d = new Date();
@@ -969,7 +974,7 @@ interface PlayerState {
   close: () => void;
 }
 
-const PlayerContext = createContext<PlayerState | null>(null);
+const PlayerContext = (ctxStore.__kronaPlayerCtx ??= createContext<PlayerState | null>(null));
 
 function PlayerProvider({ children }: { children: ReactNode }) {
   const { song, profile, toast } = useKrona();
