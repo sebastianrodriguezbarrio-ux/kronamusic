@@ -158,6 +158,7 @@ interface KronaState {
   sendMessage: (chatId: string, text: string) => void;
   markRead: (chatId: string) => void;
   openDirectChat: (artistId: string, opener?: string) => string;
+  deleteChat: (chatId: string) => void;
   following: Set<string>;
   toggleFollow: (artistId: string) => void;
   profile: Profile;
@@ -845,6 +846,32 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setChats((cs) => cs.map((c) => (c.id === chatId && c.unread ? { ...c, unread: 0 } : c)));
   }, []);
 
+  // Your clan always has its group chat in Mensajes.
+  useEffect(() => {
+    if (!myClanId) return;
+    const id = `clan-${myClanId}`;
+    setChats((cs) =>
+      cs.some((c) => c.id === id)
+        ? cs
+        : [{ id, kind: "clan", clanId: myClanId, unread: 0, messages: [] }, ...cs],
+    );
+  }, [myClanId]);
+
+  // A clan chat can only be deleted once you are no longer in that clan.
+  const deleteChat = useCallback(
+    (chatId: string) => {
+      const chat = chats.find((c) => c.id === chatId);
+      if (!chat) return;
+      if (chat.kind === "clan" && chat.clanId === myClanId) {
+        toast("Sal del clan para borrar su chat", "error");
+        return;
+      }
+      setChats((cs) => cs.filter((c) => c.id !== chatId));
+      toast("Chat borrado", "info");
+    },
+    [chats, myClanId, toast],
+  );
+
   const openDirectChat = useCallback(
     (artistId: string, opener?: string) => {
       const existing = chats.find((c) => c.kind === "direct" && c.artistId === artistId);
@@ -905,6 +932,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     sendMessage,
     markRead,
     openDirectChat,
+    deleteChat,
     following,
     toggleFollow,
     profile,

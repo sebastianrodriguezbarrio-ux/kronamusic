@@ -285,15 +285,15 @@ function Clanes() {
               <KButton size="sm" variant="ghost" onClick={leaveClan}>
                 Salir
               </KButton>
-              {mine.id === "lima" && (
+              {
                 <Link
                   to="/mensajes/$chatId"
-                  params={{ chatId: "clan-lima" }}
+                  params={{ chatId: `clan-${mine.id}` }}
                   className="pressable inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-bold text-primary-foreground"
                 >
                   <MessageCircle className="size-3.5" /> Chat del clan
                 </Link>
-              )}
+              }
             </div>
           </div>
         </div>

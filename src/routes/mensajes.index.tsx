@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Search } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { ClanBadge, inputClass, KAvatar, ScreenTitle } from "@/components/krona/ui";
@@ -55,7 +55,8 @@ function Mensajes() {
 }
 
 function ChatRow({ chat, query }: { chat: Chat; query: string }) {
-  const { artist } = useKrona();
+  const { artist, myClanId, deleteChat } = useKrona();
+  const canDelete = chat.kind !== "clan" || chat.clanId !== myClanId;
   const meta = useChatMeta(chat);
   if (query && !meta.title.toLowerCase().includes(query.toLowerCase())) return null;
   const last = chat.messages.at(-1);
@@ -67,11 +68,11 @@ function ChatRow({ chat, query }: { chat: Chat; query: string }) {
         : "";
 
   return (
-    <li>
+    <li className="flex items-center gap-1">
       <Link
         to="/mensajes/$chatId"
         params={{ chatId: chat.id }}
-        className="pressable flex items-center gap-3 rounded-2xl p-2.5 hover:bg-card"
+        className="pressable flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2.5 hover:bg-card"
       >
         <span className="relative">
           {meta.clan ? (
@@ -119,6 +120,16 @@ function ChatRow({ chat, query }: { chat: Chat; query: string }) {
           </div>
         </div>
       </Link>
+      {canDelete && (
+        <button
+          type="button"
+          aria-label="Borrar chat"
+          onClick={() => deleteChat(chat.id)}
+          className="pressable flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-card hover:text-destructive"
+        >
+          <Trash2 className="size-4" />
+        </button>
+      )}
     </li>
   );
 }
