@@ -251,3 +251,71 @@ export function mediaKindFromUrl(url: string): MediaKind | null {
   const ext = path.includes(".") ? path.slice(path.lastIndexOf(".") + 1) : "";
   return KIND_BY_EXT[ext] ?? null;
 }
+
+/* ---------------- Logros ---------------- */
+
+/** "hace 3 h" style label for how long a song has been published. */
+export function publishedAgo(createdAt: number | undefined, now: number): string {
+  if (!createdAt) return "publicado";
+  const min = Math.max(0, Math.floor((now - createdAt) / 60_000));
+  if (min < 1) return "ahora";
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `hace ${h} h`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `hace ${d} ${d === 1 ? "día" : "días"}`;
+  const m = Math.floor(d / 30);
+  return `hace ${m} ${m === 1 ? "mes" : "meses"}`;
+}
+
+export interface Streak {
+  day: string;
+  count: number;
+}
+
+/** Daily login streak: same day keeps it, next day adds one, a missed day restarts at 1. */
+export function nextStreak(prev: Streak | null, now: Date): Streak {
+  const today = dayKey(now);
+  if (!prev) return { day: today, count: 1 };
+  if (prev.day === today) return prev;
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  return { day: today, count: prev.day === dayKey(y) ? prev.count + 1 : 1 };
+}
+
+export interface DuelWin {
+  duelId: string;
+  mine: string;
+  rival: string;
+  /** Winning margin in percentage points. */
+  margin: number;
+}
+
+/** Duels my songs won, with the rival song and margin of victory. */
+export function duelWins(
+  duels: readonly { id: string; a: string; b: string; votesA: number; votesB: number }[],
+  mySongIds: ReadonlySet<string>,
+): DuelWin[] {
+  const out: DuelWin[] = [];
+  for (const d of duels) {
+    const total = d.votesA + d.votesB;
+    if (!total) continue;
+    const mineIsA = mySongIds.has(d.a);
+    const mineIsB = mySongIds.has(d.b);
+    if (mineIsA === mineIsB) continue;
+    const [mv, rv] = mineIsA ? [d.votesA, d.votesB] : [d.votesB, d.votesA];
+    if (mv <= rv) continue;
+    out.push({
+      duelId: d.id,
+      mine: mineIsA ? d.a : d.b,
+      rival: mineIsA ? d.b : d.a,
+      margin: Math.round(((mv - rv) / total) * 100),
+    });
+  }
+  return out;
+}
+
+/** My 10 most played songs. */
+export function topSongs<T extends { plays: number }>(songs: readonly T[], n = 10): T[] {
+  return [...songs].sort((a, b) => b.plays - a.plays).slice(0, n);
+}

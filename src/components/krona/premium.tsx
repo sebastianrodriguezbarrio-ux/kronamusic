@@ -16,7 +16,6 @@ import {
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { Switch } from "@/components/ui/switch";
 import {
   AD_REWARD_DAILY_LIMIT,
   AD_REWARD_KRONES,
@@ -416,19 +415,6 @@ export function VerifiedSheet() {
           con Krones.
         </p>
 
-        <label className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-border-strong p-4">
-          <span>
-            <span className="block text-sm font-bold">Modo de prueba</span>
-            <span className="block text-xs text-muted-foreground">
-              Activa o desactiva Verificado para ver cómo cambia la app. No se cobra nada.
-            </span>
-          </span>
-          <Switch
-            checked={verified}
-            onCheckedChange={setVerified}
-            aria-label="Simular Verificado"
-          />
-        </label>
       </div>
     </Sheet>
   );

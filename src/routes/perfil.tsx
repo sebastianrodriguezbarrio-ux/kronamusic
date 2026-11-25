@@ -9,7 +9,7 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import banner from "@/assets/profile-banner.jpg";
 import {
@@ -25,14 +25,13 @@ import {
   toneSoft,
   Verified,
 } from "@/components/krona/ui";
-import { AchievementDetail, achievementIcons } from "@/components/krona/achievements";
+import { achievementIcons } from "@/components/krona/achievements";
 import { RewardAdCard, VerifiedPromo } from "@/components/krona/premium";
-import { AccountCard, MediaLibrary } from "@/components/krona/cloud";
 import { EqBars } from "@/components/krona/Waveform";
 import { Switch } from "@/components/ui/switch";
-import { ACHIEVEMENTS, formatCount, ME_ID } from "@/lib/krona/data";
+import { DUELS, formatCount, ME_ID, type Tone } from "@/lib/krona/data";
+import { duelWins, publishedAgo, topSongs, type Streak } from "@/lib/krona/rules";
 import { useKrona, usePlayer, type Profile } from "@/lib/krona/store";
-import { watchVideoFor500Krono } from "@/lib/admobRewarded";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/perfil")({
@@ -86,11 +85,65 @@ function Perfil() {
   const [promoteId, setPromoteId] = useState<string | null>(null);
   const [pack, setPack] = useState(100);
   const [achId, setAchId] = useState<string | null>(null);
-  const ach = ACHIEVEMENTS.find((a) => a.id === achId);
+  const [streak, setStreak] = useState(1);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("krona_streak") ?? "null") as Streak | null;
+      if (v?.count) setStreak(v.count);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const totalLikes = mySongs.reduce((n: number, s: { likes: number }) => n + s.likes, 0);
+  const wins = useMemo(() => duelWins(DUELS, new Set(mySongs.map((x) => x.id))), [mySongs]);
+  const achievements = useMemo(() => {
+    const list: { id: string; label: string; desc: string; icon: keyof typeof achievementIcons; tone: Tone; detail?: ReactNode }[] = [];
+    const first = [...mySongs].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))[0];
+    if (first)
+      list.push({
+        id: "first", label: "Mi primer tema", icon: "rocket", tone: "sky",
+        desc: `Tu primer lanzamiento en KRONA: «${first.title}».`,
+        detail: <SongLine cover={first.cover} title={first.title} sub={publishedAgo(first.createdAt, Date.now())} />,
+      });
+    if (wins.length)
+      list.push({
+        id: "duels", label: `${wins.length} ${wins.length === 1 ? "duelo ganado" : "duelos ganados"}`, icon: "swords", tone: "lime",
+        desc: "Tus victorias en la Arena, contra quién fueron y por cuánto ganaste.",
+        detail: wins.map((w) => {
+          const mine = songs.find((x) => x.id === w.mine);
+          const rival = songs.find((x) => x.id === w.rival);
+          return (
+            <SongLine key={w.duelId} cover={mine?.cover ?? ""} title={`${mine?.title ?? "Tu tema"} vs ${rival?.title ?? "Rival"}`}
+              sub={`${rival ? artist(rival.artistId).name : ""} · ganaste por ${w.margin}%`} />
+          );
+        }),
+      });
+    if (clan)
+      list.push({ id: "clan", label: "Miembro de clan", icon: "shield", tone: "violet", desc: `Eres parte del clan ${clan.name}.` });
+    if (totalPlays > 0)
+      list.push({
+        id: "plays", label: `${formatCount(totalPlays)} reproducciones`, icon: "headphones", tone: "lime",
+        desc: `Tus ${mySongs.length} ${mySongs.length === 1 ? "tema suma" : "temas suman"} ${totalPlays.toLocaleString("es")} reproducciones en total.`,
+      });
+    list.push({
+      id: "streak", label: `Racha ${streak} ${streak === 1 ? "día" : "días"}`, icon: "flame", tone: "hot",
+      desc: `Llevas ${streak} ${streak === 1 ? "día" : "días"} seguidos entrando a KRONA. Si fallas un día, vuelves a empezar desde el día 1.`,
+    });
+    const top = topSongs(mySongs);
+    if (top.length)
+      list.push({
+        id: "top", label: "Top 10", icon: "trophy", tone: "gold",
+        desc: "Tus temas con más reproducciones.",
+        detail: top.map((t, i) => (
+          <SongLine key={t.id} cover={t.cover} title={`${i + 1}. ${t.title}`} sub={`${formatCount(t.plays)} reproducciones`} />
+        )),
+      });
+    return list;
+  }, [mySongs, wins, clan, totalPlays, streak, songs, artist]);
+  const ach = achievements.find((a) => a.id === achId);
   const promoteSong = mySongs.find((s: { id: string }) => s.id === promoteId);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [loadingAd, setLoadingAd] = useState(false);
   const deleteSong = mySongs.find((s: { id: string }) => s.id === deleteId);
   const bannerInput = useRef<HTMLInputElement>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
@@ -104,22 +157,6 @@ function Perfil() {
       },
       () => toast("No se pudo guardar la foto", "info"),
     );
-  };
-
-  const handleReward500Krono = async () => {
-    if (loadingAd) return;
-    setLoadingAd(true);
-    try {
-      const res = await watchVideoFor500Krono();
-      if (res.earned) {
-        krona.earn(res.amount, "Video de recompensa");
-      }
-    } catch (err) {
-      console.error(err);
-      toast?.("No se pudo mostrar el anuncio");
-    } finally {
-      setLoadingAd(false);
-    }
   };
 
   return (
@@ -180,19 +217,6 @@ function Perfil() {
               <Camera className="size-4" />
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setWalletOpen(true)}
-            className="pressable mb-1 flex items-center gap-2 rounded-2xl border border-primary/40 bg-card px-3 py-2 text-left"
-          >
-            <Coin className="size-7 text-xs" />
-            <div>
-              <p className="font-display text-lg leading-none font-black tabular-nums">
-                {krones.toLocaleString("es")}
-              </p>
-              <p className="text-[10px] font-semibold text-muted-foreground">Krones</p>
-            </div>
-          </button>
         </div>
 
         <div className="mt-3">
@@ -237,28 +261,15 @@ function Perfil() {
         </div>
 
         <div className="mt-4 space-y-2">
-          <AccountCard />
           <VerifiedPromo />
-          <div onClick={handleReward500Krono} className="cursor-pointer">
-            <RewardAdCard />
-          </div>
-          <KButton
-            size="sm"
-            variant="outline"
-            className="w-full"
-            disabled={loadingAd}
-            onClick={handleReward500Krono}
-          >
-            <Play className="size-3.5 fill-current" />
-            {loadingAd ? "Cargando vídeo..." : "Ver vídeo por 500 KRONOS"}
-          </KButton>
+          <RewardAdCard />
         </div>
 
         <div className="mt-4 grid grid-cols-3 gap-2">
           {[
-            { v: formatCount(me.votes), l: "votos" },
+            { v: formatCount(totalLikes), l: "likes" },
             { v: formatCount(totalPlays), l: "reproducciones" },
-            { v: "12", l: "duelos ganados" },
+            { v: String(wins.length), l: "duelos ganados" },
           ].map((s) => (
             <div key={s.l} className="rounded-2xl border border-border bg-card py-3 text-center">
               <p className="font-display text-base font-bold">{s.v}</p>
@@ -269,7 +280,7 @@ function Perfil() {
 
         <h2 className="mt-6 font-display text-sm font-bold">Logros</h2>
         <div className="no-scrollbar -mx-4 mt-3 flex gap-3 overflow-x-auto px-4">
-          {ACHIEVEMENTS.map((a) => {
+          {achievements.map((a) => {
             const Icon = achievementIcons[a.icon as keyof typeof achievementIcons];
             return (
               <button
@@ -293,7 +304,16 @@ function Perfil() {
         </div>
 
         <Sheet open={!!ach} onClose={() => setAchId(null)} title="Logro">
-          {ach && <AchievementDetail a={ach} />}
+          {ach && (
+            <div className="flex flex-col items-center gap-3 pb-2 pt-2 text-center">
+              <span className={cn("flex size-24 items-center justify-center rounded-3xl border border-border", toneSoft[ach.tone])}>
+                {(() => { const I = achievementIcons[ach.icon]; return <I className="size-11" />; })()}
+              </span>
+              <p className="font-display text-xl font-bold">{ach.label}</p>
+              <p className="text-sm text-muted-foreground">{ach.desc}</p>
+              {ach.detail && <div className="w-full space-y-2 text-left">{ach.detail}</div>}
+            </div>
+          )}
         </Sheet>
 
         <div className="mt-6 flex items-center justify-between">
@@ -338,7 +358,7 @@ function Perfil() {
                   <div className="mt-1 flex items-center gap-2">
                     <GenreChip genre={s.genre} />
                     <span className="truncate text-[11px] text-muted-foreground">
-                      {formatCount(s.plays)} · {s.createdLabel}
+                      {formatCount(s.plays)} · {publishedAgo(s.createdAt, Date.now())}
                     </span>
                   </div>
                 </div>
@@ -370,8 +390,6 @@ function Perfil() {
           })}
         </ul>
 
-        <h2 className="mt-6 mb-3 font-display text-sm font-bold">Mis enlaces multimedia</h2>
-        <MediaLibrary />
       </div>
 
       <Sheet
@@ -474,7 +492,7 @@ function Perfil() {
 }
 
 function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { profile, updateProfile, toast, verified, setVerified, setVerifiedOpen, artist, uploadImage } =
+  const { profile, updateProfile, toast, setVerifiedOpen, artist, uploadImage, user, signOut } =
     useKrona();
   const avatarInput = useRef<HTMLInputElement>(null);
   const bannerInput = useRef<HTMLInputElement>(null);
@@ -588,13 +606,6 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
         <section className="space-y-3">
           <h3 className="font-display text-xs font-bold text-primary">Plan</h3>
           <VerifiedPromo onOpen={() => setVerifiedOpen(true)} />
-          <label className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong p-3">
-            <div>
-              <p className="text-xs font-bold">Estado de verificación (prueba)</p>
-              <p className="text-[11px] text-muted-foreground">Activa o desactiva la insignia</p>
-            </div>
-            <Switch checked={verified} onCheckedChange={setVerified} />
-          </label>
         </section>
 
         <section className="space-y-3">
@@ -682,7 +693,25 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
             ))}
           </div>
         </section>
+
+        {user && (
+          <KButton variant="outline" size="lg" className="w-full" onClick={() => { onClose(); void signOut(); }}>
+            Cerrar sesión ({user.email})
+          </KButton>
+        )}
       </div>
     </Sheet>
+  );
+}
+
+function SongLine({ cover, title, sub }: { cover: string; title: string; sub: string }) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-2.5">
+      {cover && <img src={cover} alt="" className="size-10 rounded-xl object-cover" />}
+      <div className="min-w-0">
+        <p className="truncate text-sm font-bold">{title}</p>
+        <p className="truncate text-xs text-muted-foreground">{sub}</p>
+      </div>
+    </div>
   );
 }

@@ -307,6 +307,113 @@ export function AuthSheet() {
   );
 }
 
+/** Full-screen sign in shown before entering the app. */
+export function LoginScreen() {
+  const { signIn, signUp, authReady } = useKrona();
+  const [tab, setTab] = useState<"in" | "up">("in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    if (!email.trim() || !password) return setError("Escribe tu correo y contraseña");
+    if (tab === "up" && !name.trim()) return setError("Escribe tu nombre artístico");
+    setBusy(true);
+    setError(null);
+    const err = tab === "in" ? await signIn(email, password) : await signUp(email, password, name);
+    setBusy(false);
+    if (err) setError(err);
+  }
+
+  if (!authReady)
+    return (
+      <div className="flex h-full items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    );
+
+  return (
+    <div className="no-scrollbar flex h-full flex-col justify-center overflow-y-auto px-6 py-10">
+      <p className="text-center font-display text-4xl font-black tracking-tight">
+        KRO<span className="text-primary text-glow">NA</span>
+      </p>
+      <p className="mt-2 text-center text-sm text-muted-foreground">
+        {tab === "in" ? "Inicia sesión para entrar" : "Crea tu cuenta de artista"}
+      </p>
+      <form
+        className="mt-8 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <div className="grid grid-cols-2 rounded-full bg-elevated p-1 text-sm font-bold">
+          {(
+            [
+              ["in", "Entrar"],
+              ["up", "Crear cuenta"],
+            ] as const
+          ).map(([k, l]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => {
+                setTab(k);
+                setError(null);
+              }}
+              className={cn(
+                "h-9 rounded-full transition-colors",
+                tab === k ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+              )}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        {tab === "up" && (
+          <label className="block">
+            <FieldLabel>Nombre artístico</FieldLabel>
+            <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+        )}
+        <label className="block">
+          <FieldLabel>Correo</FieldLabel>
+          <input
+            className={inputClass}
+            type="email"
+            autoComplete="email"
+            placeholder="tu@correo.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <label className="block">
+          <FieldLabel>Contraseña</FieldLabel>
+          <input
+            className={inputClass}
+            type="password"
+            autoComplete={tab === "in" ? "current-password" : "new-password"}
+            placeholder="Mínimo 8 caracteres"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        {error && (
+          <p className="rounded-xl border border-hot/40 bg-hot/10 p-3 text-xs font-semibold text-hot">
+            {error}
+          </p>
+        )}
+        <KButton type="submit" size="lg" className="w-full" disabled={busy}>
+          {busy && <Loader2 className="size-4 animate-spin" />}
+          {tab === "in" ? "Entrar" : "Crear cuenta"}
+        </KButton>
+      </form>
+    </div>
+  );
+}
+
 /* ---------- Media library ---------- */
 
 const ROLES: { value: MediaRole; label: string; kinds: MediaKind[] }[] = [

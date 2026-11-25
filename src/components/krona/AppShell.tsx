@@ -3,21 +3,34 @@ import { Flame, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X } from "
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { formatCount, formatTime, ME_ID } from "@/lib/krona/data";
-import { isTabAdDue } from "@/lib/krona/rules";
+import { isTabAdDue, nextStreak, type Streak } from "@/lib/krona/rules";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
 import { AdPlayer, VerifiedSheet, WalletSheet } from "./premium";
-import { AuthSheet } from "./cloud";
+import { AuthSheet, LoginScreen } from "./cloud";
 import { StudioExpress } from "./StudioExpress";
 import { Coin, KAvatar } from "./ui";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { setOverlay } = useKrona();
+  const { setOverlay, user } = useKrona();
+  const locked = import.meta.env.MODE !== "test" && !user;
   const inConversation = /^\/mensajes\/.+/.test(pathname);
   useTabSwitchAds(pathname);
   useStartupPermissions();
+  useLoginStreak(!!user);
+
+  if (locked)
+    return (
+      <div className="stage flex min-h-dvh items-center justify-center md:p-6">
+        <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background md:h-[min(880px,calc(100dvh-48px))] md:max-w-[400px] md:rounded-[44px] md:border md:border-border-strong md:phone-shadow">
+          <LoginScreen />
+          <Toasts />
+          <div ref={setOverlay} className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto" />
+        </div>
+      </div>
+    );
 
   return (
     <div className="stage flex min-h-dvh items-center justify-center md:p-6">
@@ -43,6 +56,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+/** Counts consecutive days the signed-in user opens the app. */
+function useLoginStreak(signedIn: boolean) {
+  useEffect(() => {
+    if (!signedIn) return;
+    try {
+      const prev = JSON.parse(localStorage.getItem("krona_streak") ?? "null") as Streak | null;
+      localStorage.setItem("krona_streak", JSON.stringify(nextStreak(prev, new Date())));
+    } catch {
+      /* ignore */
+    }
+  }, [signedIn]);
 }
 
 /** Ask once for microphone (Estudio) and persistent storage (saved songs). */
