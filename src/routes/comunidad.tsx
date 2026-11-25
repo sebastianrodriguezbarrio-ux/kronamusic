@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { MessageCircle, Plus, Trophy, Users } from "lucide-react";
+import { MessageCircle, Plus, Search, Trophy, Users, X } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -16,7 +16,8 @@ import {
   Sheet,
   toneSoft,
 } from "@/components/krona/ui";
-import { formatCount, ME_ID, type Clan, type CollabType, type Tone } from "@/lib/krona/data";
+import { AchievementRow } from "@/components/krona/achievements";
+import { ACHIEVEMENTS, formatCount, ME_ID, type Artist, type Clan, type CollabType, type Tone } from "@/lib/krona/data";
 import { CLAN_MAX_MEMBERS, GENRES, type Genre } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
@@ -43,9 +44,21 @@ export const Route = createFileRoute("/comunidad")({
 
 function Comunidad() {
   const { communityTab, setCommunityTab } = useKrona();
+  const [searching, setSearching] = useState(false);
   return (
     <div className="no-scrollbar h-full overflow-y-auto px-4 pb-6">
-      <ScreenTitle>Comunidad</ScreenTitle>
+      <div className="flex items-center justify-between">
+        <ScreenTitle>Comunidad</ScreenTitle>
+        <button
+          type="button"
+          aria-label="Buscar usuarios"
+          onClick={() => setSearching(true)}
+          className="pressable mt-2 flex size-10 items-center justify-center rounded-full bg-card"
+        >
+          <Search className="size-5" />
+        </button>
+      </div>
+      <UserSearchSheet open={searching} onClose={() => setSearching(false)} />
       <Segmented
         className="mt-4"
         value={communityTab}
@@ -59,6 +72,159 @@ function Comunidad() {
         {communityTab === "clanes" ? <Clanes /> : <Colaboraciones />}
       </div>
     </div>
+  );
+}
+
+function UserSearchSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { artists } = useKrona();
+  const [q, setQ] = useState("");
+  const [picked, setPicked] = useState<Artist | null>(null);
+  const term = q.trim().toLowerCase().replace(/^@/, "");
+  const results = term
+    ? artists.filter(
+        (a) => a.name.toLowerCase().includes(term) || a.handle.toLowerCase().includes(term),
+      )
+    : artists;
+  return (
+    <>
+      <Sheet open={open && !picked} onClose={onClose} title="Buscar usuarios">
+        <div className="space-y-3 pt-1">
+          <div className="relative">
+            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              autoFocus
+              className={cn(inputClass, "pl-9")}
+              placeholder="Nombre o @usuario"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            {q && (
+              <button
+                type="button"
+                aria-label="Borrar"
+                onClick={() => setQ("")}
+                className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </div>
+          {results.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              No encontramos a “{q}”.
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {results.map((a) => (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    onClick={() => setPicked(a)}
+                    className="pressable flex w-full items-center gap-3 rounded-2xl p-2 text-left hover:bg-elevated"
+                  >
+                    <KAvatar artist={a} size={40} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold">{a.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        @{a.handle} · {a.role}
+                      </p>
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Sheet>
+      <ArtistProfileSheet artist={picked} onClose={() => setPicked(null)} />
+    </>
+  );
+}
+
+function ArtistProfileSheet({ artist: a, onClose }: { artist: Artist | null; onClose: () => void }) {
+  const { songs, clans, openDirectChat } = useKrona();
+  const navigate = useNavigate();
+  if (!a) return <Sheet open={false} onClose={onClose} title="">{null}</Sheet>;
+  const theirSongs = songs.filter((s) => s.artistId === a.id);
+  const plays = theirSongs.reduce((n, s) => n + s.plays, 0);
+  const clan = clans.find((c) => c.id === a.clanId);
+  const earned = ACHIEVEMENTS.filter((x) => {
+    if (x.id === "a3") return theirSongs.length > 0;
+    if (x.id === "a4") return !!clan;
+    if (x.id === "a6") return plays >= 100_000;
+    if (x.id === "a2") return a.votes >= 500;
+    return a.trend > 0 && x.id === "a5";
+  });
+  return (
+    <Sheet open onClose={onClose} title="Perfil">
+      <div className="space-y-4 pt-1">
+        <div className="flex items-center gap-3">
+          <KAvatar artist={a} size={64} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-lg font-bold">{a.name}</p>
+            <p className="truncate text-xs text-muted-foreground">
+              @{a.handle} · {a.role} · {a.city}
+            </p>
+            <div className="mt-1">
+              <GenreChip genre={a.genre} />
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {[
+            { v: String(theirSongs.length), l: "temas" },
+            { v: formatCount(plays), l: "reproducciones" },
+            { v: formatCount(a.votes), l: "votos" },
+          ].map((s) => (
+            <div key={s.l} className="rounded-xl bg-elevated py-2">
+              <p className="font-display text-sm font-bold">{s.v}</p>
+              <p className="text-[10px] text-muted-foreground">{s.l}</p>
+            </div>
+          ))}
+        </div>
+        {clan && (
+          <div className="flex items-center gap-2 rounded-2xl bg-elevated p-2">
+            <ClanBadge badge={clan.badge} tone={clan.tone} size={32} />
+            <p className="text-sm font-bold">{clan.name}</p>
+          </div>
+        )}
+        <div>
+          <h3 className="font-display text-sm font-bold">Logros</h3>
+          {earned.length ? (
+            <AchievementRow items={earned} />
+          ) : (
+            <p className="mt-2 text-xs text-muted-foreground">Aún no tiene logros.</p>
+          )}
+        </div>
+        {theirSongs.length > 0 && (
+          <div>
+            <h3 className="font-display text-sm font-bold">Temas</h3>
+            <ul className="mt-2 space-y-1">
+              {theirSongs.slice(0, 5).map((s) => (
+                <li key={s.id} className="flex items-center gap-3 rounded-xl bg-elevated p-2">
+                  <img src={s.cover} alt="" className="size-10 rounded-lg object-cover" />
+                  <p className="min-w-0 flex-1 truncate text-sm font-semibold">{s.title}</p>
+                  <span className="text-xs text-muted-foreground">{formatCount(s.plays)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {a.id !== ME_ID && (
+          <KButton
+            size="lg"
+            className="w-full"
+            onClick={() => {
+              const id = openDirectChat(a.id, "¡Hola! Vi tu perfil en KRONA.");
+              onClose();
+              void navigate({ to: "/mensajes/$chatId", params: { chatId: id } });
+            }}
+          >
+            <MessageCircle className="size-4" /> Enviar mensaje
+          </KButton>
+        )}
+      </div>
+    </Sheet>
   );
 }
 

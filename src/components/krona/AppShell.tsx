@@ -17,6 +17,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { setOverlay } = useKrona();
   const inConversation = /^\/mensajes\/.+/.test(pathname);
   useTabSwitchAds(pathname);
+  useStartupPermissions();
 
   return (
     <div className="stage flex min-h-dvh items-center justify-center md:p-6">
@@ -42,6 +43,29 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+/** Ask once for microphone (Estudio) and persistent storage (saved songs). */
+function useStartupPermissions() {
+  useEffect(() => {
+    const KEY = "krona_perms_asked_v1";
+    if (localStorage.getItem(KEY)) return;
+    const t = setTimeout(async () => {
+      localStorage.setItem(KEY, "1");
+      try {
+        const stream = await navigator.mediaDevices?.getUserMedia({ audio: true });
+        stream?.getTracks().forEach((tr) => tr.stop());
+      } catch {
+        /* user denied; Estudio will ask again when recording */
+      }
+      try {
+        await navigator.storage?.persist?.();
+      } catch {
+        /* not supported */
+      }
+    }, 1500);
+    return () => clearTimeout(t);
+  }, []);
 }
 
 /** Free users see a simulated ad every 15 tab changes. */

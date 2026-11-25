@@ -868,12 +868,12 @@ export const AUTO_REPLIES = [
 ];
 
 export const ACHIEVEMENTS = [
-  { id: "a1", label: "Top 10 Trap", icon: "trophy", tone: "gold" as Tone },
-  { id: "a2", label: "5 duelos ganados", icon: "swords", tone: "lime" as Tone },
-  { id: "a3", label: "Primer lanzamiento", icon: "rocket", tone: "sky" as Tone },
-  { id: "a4", label: "Miembro de clan", icon: "shield", tone: "violet" as Tone },
-  { id: "a5", label: "Racha 7 días", icon: "flame", tone: "hot" as Tone },
-  { id: "a6", label: "100k reproducciones", icon: "headphones", tone: "lime" as Tone },
+  { id: "a1", desc: "Llegaste al Top 10 del ranking de Trap con tus temas.", label: "Top 10 Trap", icon: "trophy", tone: "gold" as Tone },
+  { id: "a2", desc: "Ganaste 5 duelos en la Arena con los votos de la comunidad.", label: "5 duelos ganados", icon: "swords", tone: "lime" as Tone },
+  { id: "a3", desc: "Subiste tu primer tema a KRONA.", label: "Primer lanzamiento", icon: "rocket", tone: "sky" as Tone },
+  { id: "a4", desc: "Te uniste a un clan y compites en la liga de clanes.", label: "Miembro de clan", icon: "shield", tone: "violet" as Tone },
+  { id: "a5", desc: "Entraste a KRONA 7 días seguidos.", label: "Racha 7 días", icon: "flame", tone: "hot" as Tone },
+  { id: "a6", desc: "Tus temas sumaron 100.000 reproducciones.", label: "100k reproducciones", icon: "headphones", tone: "lime" as Tone },
 ];
 
 export interface DuelPair {

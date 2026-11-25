@@ -54,6 +54,12 @@ jobs:
               } else if (xml.includes("</application>")) {
                 xml = xml.replace("</application>", `${metaTag}\n    </application>`);
               }
+              const perms = ["android.permission.RECORD_AUDIO","android.permission.MODIFY_AUDIO_SETTINGS","android.permission.READ_MEDIA_AUDIO","android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO"];
+              for (const perm of perms) {
+                if (!xml.includes(perm)) xml = xml.replace("<application", `<uses-permission android:name="${perm}" />\n    <application`);
+              }
+              if (!xml.includes("READ_EXTERNAL_STORAGE")) xml = xml.replace("<application", `<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <application`);
+              if (!xml.includes("WRITE_EXTERNAL_STORAGE")) xml = xml.replace("<application", `<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application`);
               fs.writeFileSync(p, xml, "utf8");
             '
           fi

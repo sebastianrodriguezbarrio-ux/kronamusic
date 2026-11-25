@@ -2,17 +2,12 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Camera,
   ExternalLink,
-  Flame,
   Handshake,
-  Headphones,
   Pause,
   Play,
   Rocket,
   Settings,
-  Shield,
-  Swords,
   Trash2,
-  Trophy,
 } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -30,6 +25,7 @@ import {
   toneSoft,
   Verified,
 } from "@/components/krona/ui";
+import { AchievementDetail, achievementIcons } from "@/components/krona/achievements";
 import { RewardAdCard, VerifiedPromo } from "@/components/krona/premium";
 import { AccountCard, MediaLibrary } from "@/components/krona/cloud";
 import { EqBars } from "@/components/krona/Waveform";
@@ -56,14 +52,6 @@ export const Route = createFileRoute("/perfil")({
   component: Perfil,
 });
 
-const achievementIcons = {
-  trophy: Trophy,
-  swords: Swords,
-  rocket: Rocket,
-  shield: Shield,
-  flame: Flame,
-  headphones: Headphones,
-};
 
 const PROMO_PACKS = [
   { cost: 50, label: "Chispa", reach: "≈ 2K oyentes · 24 h" },
@@ -97,6 +85,8 @@ function Perfil() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [promoteId, setPromoteId] = useState<string | null>(null);
   const [pack, setPack] = useState(100);
+  const [achId, setAchId] = useState<string | null>(null);
+  const ach = ACHIEVEMENTS.find((a) => a.id === achId);
   const promoteSong = mySongs.find((s: { id: string }) => s.id === promoteId);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -282,9 +272,11 @@ function Perfil() {
           {ACHIEVEMENTS.map((a) => {
             const Icon = achievementIcons[a.icon as keyof typeof achievementIcons];
             return (
-              <div
+              <button
+                type="button"
                 key={a.id}
-                className="flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
+                onClick={() => setAchId(a.id)}
+                className="pressable flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
               >
                 <span
                   className={cn(
@@ -295,10 +287,14 @@ function Perfil() {
                   <Icon className="size-6" />
                 </span>
                 <span className="text-[10px] leading-tight font-semibold">{a.label}</span>
-              </div>
+              </button>
             );
           })}
         </div>
+
+        <Sheet open={!!ach} onClose={() => setAchId(null)} title="Logro">
+          {ach && <AchievementDetail a={ach} />}
+        </Sheet>
 
         <div className="mt-6 flex items-center justify-between">
           <h2 className="font-display text-sm font-bold">Mis temas</h2>
