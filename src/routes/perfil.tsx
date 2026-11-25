@@ -72,7 +72,7 @@ const PROMO_PACKS = [
 ];
 
 function Perfil() {
-  const krona = useKrona() as Record<string, any>;
+  const krona = useKrona();
   const {
     artist,
     krones,
@@ -116,12 +116,7 @@ function Perfil() {
     try {
       const res = await watchVideoFor500Krono();
       if (res.earned) {
-        if (typeof krona.addKrones === "function") {
-          await krona.addKrones(res.amount);
-        } else if (typeof krona.setKrones === "function") {
-          krona.setKrones((prev: number) => (typeof prev === "number" ? prev + res.amount : res.amount));
-        }
-        toast?.(`+${res.amount} ${res.label} agregados`);
+        krona.earn(res.amount, "Video de recompensa");
       }
     } catch (err) {
       console.error(err);
@@ -304,7 +299,7 @@ function Perfil() {
           <span className="text-xs text-muted-foreground">{mySongs.length} subidos</span>
         </div>
         <ul className="mt-3 space-y-2">
-          {mySongs.map((s: { id: string; title: string; cover: string; genre: string; plays: number; createdLabel: string; boosted?: boolean }) => {
+          {mySongs.map((s) => {
             const active = player.songId === s.id;
             return (
               <li
@@ -644,11 +639,11 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
             />
           </div>
           <div>
-            <FieldLabel>SoundCloud</FieldLabel>
+            <FieldLabel>Spotify</FieldLabel>
             <input
               className={inputClass}
-              value={draft.links.soundcloud}
-              onChange={(e) => setLink("soundcloud", e.target.value)}
+              value={draft.links.spotify}
+              onChange={(e) => setLink("spotify", e.target.value)}
             />
           </div>
           <div>
