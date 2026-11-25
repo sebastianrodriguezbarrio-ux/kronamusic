@@ -58,6 +58,59 @@ jobs:
             '
           fi
 
+      - name: Inject KRONA Neon App Icons
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 -c '
+          import os
+          from PIL import Image
+
+          src_path = "public/icon-512.png"
+          if not os.path.exists(src_path):
+              print("Icono no encontrado en:", src_path)
+              exit(1)
+
+          src = Image.open(src_path).convert("RGBA")
+          res_dir = "android/app/src/main/res"
+
+          configs = [
+              ("mipmap-mdpi", 48, 108),
+              ("mipmap-hdpi", 72, 162),
+              ("mipmap-xhdpi", 96, 216),
+              ("mipmap-xxhdpi", 144, 324),
+              ("mipmap-xxxhdpi", 192, 432),
+          ]
+
+          for folder, l_sz, fg_sz in configs:
+              target_dir = os.path.join(res_dir, folder)
+              os.makedirs(target_dir, exist_ok=True)
+
+              # Iconos normales y redondos
+              l_img = src.resize((l_sz, l_sz), Image.Resampling.LANCZOS)
+              l_img.save(os.path.join(target_dir, "ic_launcher.png"))
+              l_img.save(os.path.join(target_dir, "ic_launcher_round.png"))
+
+              # Icono adaptativo primer plano centrado con zona segura
+              fg = Image.new("RGBA", (fg_sz, fg_sz), (0, 0, 0, 0))
+              inner_sz = int(fg_sz * 0.72)
+              inner_icon = src.resize((inner_sz, inner_sz), Image.Resampling.LANCZOS)
+              offset = (fg_sz - inner_sz) // 2
+              fg.paste(inner_icon, (offset, offset), inner_icon)
+              fg.save(os.path.join(target_dir, "ic_launcher_foreground.png"))
+
+          # Fondo oscuro #0A0A0A para icono adaptativo
+          val_dir = os.path.join(res_dir, "values")
+          os.makedirs(val_dir, exist_ok=True)
+          with open(os.path.join(val_dir, "ic_launcher_background.xml"), "w") as f:
+              f.write("""<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#0A0A0A</color>
+          </resources>
+          """)
+
+          print("Iconos de audifonos neón inyectados con éxito en todas las resoluciones.")
+          '
+
       - name: Build APK
         working-directory: android
         run: ./gradlew assembleDebug
