@@ -11,8 +11,8 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { AppShell } from "../components/krona/AppShell";
-import { KronaProvider } from "../lib/krona/store";
+import { AppShell } from "@/components/krona/AppShell";
+import { KronaProvider } from "@/lib/krona/store";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
