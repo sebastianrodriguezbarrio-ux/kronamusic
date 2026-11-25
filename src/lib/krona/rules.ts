@@ -5,6 +5,31 @@ export type Genre = (typeof GENRES)[number];
 
 export const DUEL_VOTE_REWARD = 5;
 export const BOOST_COST = 100;
+/** A promotion lasts this long; after it the song can be promoted again. */
+export const BOOST_COOLDOWN_MS = 5 * 60 * 60 * 1000;
+
+/** Milliseconds until a song can be promoted again (0 = available now). */
+export function boostWaitMs(boostedAt: number | undefined, now: number): number {
+  if (!boostedAt) return 0;
+  return Math.max(0, boostedAt + BOOST_COOLDOWN_MS - now);
+}
+
+/** Feed order: active promotions first (newest promotion on top), then newest uploads. */
+export function sortFeed<T extends { boostedAt?: number | undefined; createdAt?: number | undefined }>(
+  items: T[],
+  now: number,
+): T[] {
+  const active = (x: T) => (x.boostedAt && boostWaitMs(x.boostedAt, now) > 0 ? x.boostedAt : 0);
+  return items
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => {
+      const d = active(b.x) - active(a.x);
+      if (d) return d;
+      const c = (b.x.createdAt ?? 0) - (a.x.createdAt ?? 0);
+      return c || a.i - b.i;
+    })
+    .map((e) => e.x);
+}
 export const CLAN_MAX_MEMBERS = 8;
 export const SNIPPET_SECONDS = 60;
 /** Krones a listener earns for opening a song's full version on its external platform. */

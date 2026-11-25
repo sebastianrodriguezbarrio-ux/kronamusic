@@ -47,6 +47,10 @@ export interface Song {
   mix?: string | undefined;
   link?: { platform: ExternalPlatform; url: string } | undefined;
   boosted?: boolean | undefined;
+  /** When the current promotion was paid (ms). */
+  boostedAt?: number | undefined;
+  /** Upload time (ms), newest first in the feed. */
+  createdAt?: number | undefined;
   /** Video uploads are exclusive to Verified users. */
   videoUrl?: string | undefined;
   /** Public audio link; when present the player streams it instead of the demo beat. */

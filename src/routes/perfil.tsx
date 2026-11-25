@@ -106,8 +106,14 @@ function Perfil() {
   const avatarInput = useRef<HTMLInputElement>(null);
   const pickImage = (key: "avatar" | "banner", file: File | undefined) => {
     if (!file) return;
-    updateProfile({ ...profile, [key]: URL.createObjectURL(file) });
-    toast(key === "avatar" ? "Foto de perfil actualizada" : "Banner actualizado");
+    toast("Subiendo foto…", "info");
+    void krona.uploadImage(file).then(
+      (url) => {
+        updateProfile({ ...profile, [key]: url });
+        toast(key === "avatar" ? "Foto de perfil guardada" : "Banner guardado");
+      },
+      () => toast("No se pudo guardar la foto", "info"),
+    );
   };
 
   const handleReward500Krono = async () => {
@@ -472,7 +478,7 @@ function Perfil() {
 }
 
 function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { profile, updateProfile, toast, verified, setVerified, setVerifiedOpen, artist } =
+  const { profile, updateProfile, toast, verified, setVerified, setVerifiedOpen, artist, uploadImage } =
     useKrona();
   const avatarInput = useRef<HTMLInputElement>(null);
   const bannerInput = useRef<HTMLInputElement>(null);
@@ -541,7 +547,9 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
               aria-label="Banner desde el dispositivo"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) setDraft((d) => ({ ...d, banner: URL.createObjectURL(f) }));
+                if (!f) return;
+                setDraft((d) => ({ ...d, banner: URL.createObjectURL(f) }));
+                void uploadImage(f).then((url) => setDraft((d) => ({ ...d, banner: url })));
               }}
             />
             <KButton
@@ -570,7 +578,9 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
               aria-label="Foto de perfil desde el dispositivo"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) setDraft((d) => ({ ...d, avatar: URL.createObjectURL(f) }));
+                if (!f) return;
+                setDraft((d) => ({ ...d, avatar: URL.createObjectURL(f) }));
+                void uploadImage(f).then((url) => setDraft((d) => ({ ...d, avatar: url })));
               }}
             />
             <KButton variant="outline" size="sm" onClick={() => avatarInput.current?.click()}>

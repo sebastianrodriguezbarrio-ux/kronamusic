@@ -92,7 +92,7 @@ export function FeedCard({
             Video
           </span>
         )}
-        {song.boosted && (
+        {song.boostedAt && Date.now() - song.boostedAt < 5 * 60 * 60 * 1000 && (
           <span className="flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[11px] font-black text-primary-foreground">
             <Rocket className="size-3" /> Impulsado
           </span>

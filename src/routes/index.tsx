@@ -7,7 +7,7 @@ import { FeedCard } from "@/components/krona/arena/FeedCard";
 import { ShareSheet } from "@/components/krona/arena/ShareSheet";
 import { FeedAdCard } from "@/components/krona/premium";
 import { Segmented } from "@/components/krona/ui";
-import { interleaveAds } from "@/lib/krona/rules";
+import { interleaveAds, sortFeed } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 
 export const Route = createFileRoute("/")({
@@ -35,7 +35,7 @@ function Arena() {
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<string | null>(null);
   const { songs, verified } = useKrona();
-  const feed = [...songs].sort((a, b) => Number(!!b.boosted) - Number(!!a.boosted));
+  const feed = sortFeed(songs, Date.now());
 
   return (
     <div className="flex h-full flex-col">

@@ -68,3 +68,25 @@ describe("external listen reward", () => {
     expect(externalListenReward("s9", new Set(), 450)).toBe(50);
   });
 });
+
+import { BOOST_COOLDOWN_MS, boostWaitMs, sortFeed } from "./rules";
+describe("promoción cada 5 horas", () => {
+  it("bloquea re-promocionar antes de 5 horas", () => {
+    expect(BOOST_COOLDOWN_MS).toBe(5 * 3600 * 1000);
+    expect(boostWaitMs(1000, 1000 + 3600 * 1000)).toBe(4 * 3600 * 1000);
+    expect(boostWaitMs(1000, 1000 + 5 * 3600 * 1000)).toBe(0);
+  });
+  it("pone arriba lo promocionado activo y luego lo más nuevo", () => {
+    const now = 10 * 3600 * 1000;
+    const out = sortFeed(
+      [
+        { id: "viejo", createdAt: 1 },
+        { id: "nuevo", createdAt: 5 },
+        { id: "promo", createdAt: 0, boostedAt: now - 1000 },
+        { id: "promoVencida", createdAt: 2, boostedAt: now - 6 * 3600 * 1000 },
+      ],
+      now,
+    );
+    expect(out.map((x) => x.id)).toEqual(["promo", "nuevo", "promoVencida", "viejo"]);
+  });
+});

@@ -13,6 +13,7 @@ import cover6 from "@/assets/cover-6.jpg";
 
 import { useKronaTracks } from "@/hooks/useKronaTracks";
 
+import { boostWaitMs } from "./rules";
 import { BeatEngine } from "./beat-engine";
 import {
   addMedia,
@@ -140,6 +141,8 @@ interface KronaState {
   addSong: (song: Song, opts?: { coverFile?: File | null; audioFile?: File | null }) => void;
   removeSong: (songId: string) => Promise<boolean>;
   boostSong: (songId: string, cost: number) => boolean;
+  /** Uploads a photo to the cloud (or keeps it on the phone) and returns a permanent URL. */
+  uploadImage: (file: File) => Promise<string>;
   comments: Comment[];
   addComment: (songId: string, text: string, tags: string[]) => void;
   duelVotes: Record<string, "a" | "b">;
@@ -587,7 +590,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const addSong = useCallback(
     (s: Song, opts: { coverFile?: File | null; audioFile?: File | null } = {}) => {
-      setSongs((ss) => [s, ...ss]);
+      setSongs((ss) => [{ ...s, createdAt: s.createdAt ?? Date.now() }, ...ss]);
       if (!CLOUD_ENABLED) return;
       const link = persistableOrNull(s.audioUrl ?? s.videoUrl);
       const u = userRef.current;
@@ -640,11 +643,47 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const boostSong = useCallback(
     (songId: string, cost: number) => {
+      const target = songs.find((s) => s.id === songId);
+      const wait = boostWaitMs(target?.boostedAt, Date.now());
+      if (wait > 0) {
+        const h = Math.floor(wait / 3_600_000);
+        const m = Math.ceil((wait % 3_600_000) / 60_000);
+        toast(`Podrás promocionarlo otra vez en ${h}h ${m}min`, "info");
+        return false;
+      }
       if (!spend(cost, "Tema impulsado")) return false;
-      setSongs((ss) => ss.map((s) => (s.id === songId ? { ...s, boosted: true } : s)));
+      const at = Date.now();
+      setSongs((ss) => ss.map((s) => (s.id === songId ? { ...s, boosted: true, boostedAt: at } : s)));
+      try {
+        const m = JSON.parse(window.localStorage.getItem("krona_boosts") || "{}") as Record<string, number>;
+        m[songId] = at;
+        window.localStorage.setItem("krona_boosts", JSON.stringify(m));
+      } catch {
+        /* ignore */
+      }
       return true;
     },
-    [spend],
+    [spend, songs, toast],
+  );
+
+  const uploadImage = useCallback(
+    async (file: File) => {
+      if (CLOUD_ENABLED && user) {
+        try {
+          const { uploadCoverImage } = await import("@/lib/appwrite");
+          return await uploadCoverImage(file, user.uid);
+        } catch {
+          toast("No se pudo subir a la nube, se guardó en el teléfono", "info");
+        }
+      }
+      return await new Promise<string>((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result));
+        r.onerror = () => rej(r.error);
+        r.readAsDataURL(file);
+      });
+    },
+    [user, toast],
   );
 
   const addComment = useCallback((songId: string, text: string, tags: string[]) => {
@@ -654,6 +693,55 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     ]);
     setSongs((ss) => ss.map((s) => (s.id === songId ? { ...s, comments: s.comments + 1 } : s)));
   }, []);
+  // Comments and promotions survive reloads on this phone.
+  const commentsRestored = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("krona_comments");
+      if (raw) {
+        const saved = JSON.parse(raw) as Comment[];
+        const ids = new Set(saved.map((c) => c.id));
+        setComments((c) => [...saved, ...c.filter((x) => !ids.has(x.id))]);
+      }
+    } catch {
+      /* ignore */
+    }
+    commentsRestored.current = true;
+  }, []);
+  useEffect(() => {
+    if (!commentsRestored.current) return;
+    try {
+      const mine = comments.filter((c) => c.authorId === ME_ID).slice(0, 300);
+      window.localStorage.setItem("krona_comments", JSON.stringify(mine));
+    } catch {
+      /* ignore */
+    }
+  }, [comments]);
+  // Re-apply saved promotions and comment counts whenever the song list changes.
+  useEffect(() => {
+    let boosts: Record<string, number> = {};
+    try {
+      boosts = JSON.parse(window.localStorage.getItem("krona_boosts") || "{}") as Record<string, number>;
+    } catch {
+      /* ignore */
+    }
+    setSongs((ss) => {
+      let changed = false;
+      const next = ss.map((s) => {
+        const at = boosts[s.id];
+        const n = comments.filter((c) => c.songId === s.id).length;
+        const patch: Partial<Song> = {};
+        if (at && s.boostedAt !== at) patch.boostedAt = at;
+        if (n > s.comments) patch.comments = n;
+        if (Object.keys(patch).length) {
+          changed = true;
+          return { ...s, ...patch };
+        }
+        return s;
+      });
+      return changed ? next : ss;
+    });
+  }, [songs.length, comments]);
 
   const voteDuel = useCallback(
     (duelId: string, side: "a" | "b") => {
@@ -818,6 +906,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     addSong,
     removeSong,
     boostSong,
+    uploadImage,
     comments,
     addComment,
     duelVotes,

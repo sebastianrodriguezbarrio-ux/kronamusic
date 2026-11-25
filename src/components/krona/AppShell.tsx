@@ -60,7 +60,7 @@ function useTabSwitchAds(pathname: string) {
 }
 
 function Header() {
-  const { krones, setStudioOpen, setWalletOpen } = useKrona();
+  const { krones, setWalletOpen } = useKrona();
   return (
     <header className="z-20 flex shrink-0 items-center justify-between px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2">
       <Link to="/" className="flex items-center gap-1.5" aria-label="KRONA inicio">
@@ -81,21 +81,13 @@ function Header() {
           </span>
           <span className="text-xs font-semibold text-muted-foreground">Krones</span>
         </button>
-        <button
-          type="button"
-          onClick={() => setStudioOpen(true)}
-          aria-label="Abrir Estudio Express"
-          className="pressable glow flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground"
-        >
-          <Plus className="size-5" strokeWidth={3} />
-        </button>
       </div>
     </header>
   );
 }
 
 function BottomNav({ pathname }: { pathname: string }) {
-  const { chats, artist } = useKrona();
+  const { chats, artist, setStudioOpen } = useKrona();
   const unread = chats.reduce((n, c) => n + c.unread, 0);
   const me = artist(ME_ID);
   const tabs = [
@@ -108,11 +100,25 @@ function BottomNav({ pathname }: { pathname: string }) {
 
   return (
     <nav className="glass z-20 shrink-0 border-t border-border pb-[env(safe-area-inset-bottom)]">
-      <ul className="grid grid-cols-5">
-        {tabs.map((t) => {
+      <ul className="grid grid-cols-6">
+        {tabs.map((t, i) => {
           const active = t.to === "/" ? pathname === "/" : pathname.startsWith(t.to);
           const Icon = t.icon;
-          return (
+          const plus =
+            i === 2 ? (
+              <li key="plus" className="flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => setStudioOpen(true)}
+                  aria-label="Subir tema"
+                  className="pressable glow flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                >
+                  <Plus className="size-6" strokeWidth={3} />
+                </button>
+              </li>
+            ) : null;
+          return [
+            plus,
             <li key={t.to}>
               <Link
                 to={t.to}
@@ -145,8 +151,8 @@ function BottomNav({ pathname }: { pathname: string }) {
                 </span>
                 {t.label}
               </Link>
-            </li>
-          );
+            </li>,
+          ];
         })}
       </ul>
     </nav>
