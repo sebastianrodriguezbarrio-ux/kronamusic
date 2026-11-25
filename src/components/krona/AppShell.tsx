@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Flame, MessageCircle, Pause, Play, Plus, Trophy, Users, X } from "lucide-react";
+import { Flame, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { formatCount, formatTime, ME_ID } from "@/lib/krona/data";
@@ -69,6 +69,13 @@ function Header() {
         </span>
       </Link>
       <div className="flex items-center gap-2">
+        <Link
+          to="/estudio"
+          aria-label="Estudio de grabación"
+          className="pressable flex size-9 items-center justify-center rounded-full border border-border-strong bg-card text-primary"
+        >
+          <Mic className="size-4" />
+        </Link>
         <button
           type="button"
           onClick={() => setWalletOpen(true)}
