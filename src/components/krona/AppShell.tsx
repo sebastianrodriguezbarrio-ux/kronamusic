@@ -153,7 +153,7 @@ function BottomNav({ pathname }: { pathname: string }) {
   ] as const;
 
   return (
-    <nav className="glass z-20 shrink-0 border-t border-border pb-[env(safe-area-inset-bottom)]">
+    <nav className="glass z-20 shrink-0 border-t border-border pb-[max(env(safe-area-inset-bottom),3rem)]">
       <ul className="grid grid-cols-7">
         {tabs.map((t, i) => {
           const active = t.to === "/" ? pathname === "/" : pathname.startsWith(t.to);
@@ -164,10 +164,13 @@ function BottomNav({ pathname }: { pathname: string }) {
                 <button
                   type="button"
                   onClick={() => setStudioOpen(true)}
-                  aria-label="Subir tema"
-                  className="pressable glow flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                  aria-label="Lanzamiento"
+                  className="pressable flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-bold text-primary"
                 >
-                  <Plus className="size-6" strokeWidth={3} />
+                  <span className="glow flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                    <Plus className="size-5" strokeWidth={3} />
+                  </span>
+                  Lanzamiento
                 </button>
               </li>
             ) : null;

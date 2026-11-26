@@ -44,6 +44,10 @@ function Estudio() {
         aria-label="BandLab"
       >
         <h2 className="font-display text-4xl font-bold text-foreground">BandLab</h2>
+        <p className="max-w-xs text-center text-sm text-muted-foreground">
+          Actualmente estamos trabajando en una interfaz cómoda y funcional. Usa el estudio de
+          BandLab por los momentos.
+        </p>
         <KButton size="lg" className="max-w-full" disabled={opening} onClick={() => void open()}>
           {opening ? (
             <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" />

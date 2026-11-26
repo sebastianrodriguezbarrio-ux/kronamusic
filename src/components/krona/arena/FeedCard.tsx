@@ -235,23 +235,6 @@ export function FeedCard({
             Tema completo en {song.link.platform}
             <span className="text-xs font-bold">+{EXTERNAL_LISTEN_REWARD} Krones</span>
           </KButton>
-        ) : !isDemo ? (
-          <KButton
-            variant={fullActive ? "glass" : "outline"}
-            size="lg"
-            className="glass w-full"
-            onClick={() => player.play(song.id, "full")}
-          >
-            {fullActive && player.playing ? (
-              <Pause className="size-4 fill-current" />
-            ) : (
-              <Play className="size-4 fill-current" />
-            )}
-            {fullActive && player.playing ? "Pausar tema completo" : "Reproducir tema completo"}
-            <span className="text-xs font-semibold text-muted-foreground">
-              {formatTime(song.duration)}
-            </span>
-          </KButton>
         ) : null}
       </div>
     </article>

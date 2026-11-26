@@ -353,8 +353,19 @@ export function Sheet({
             <X className="size-4" />
           </KButton>
         </div>
-        <div className="no-scrollbar flex-1 overflow-y-auto px-5 pb-5">{children}</div>
-        {footer && <div className="border-t border-border px-5 py-3">{footer}</div>}
+        <div
+          className={cn(
+            "no-scrollbar flex-1 overflow-y-auto px-5",
+            footer ? "pb-5" : "pb-[max(env(safe-area-inset-bottom),3.5rem)]",
+          )}
+        >
+          {children}
+        </div>
+        {footer && (
+          <div className="border-t border-border px-5 pt-3 pb-[max(env(safe-area-inset-bottom),3.5rem)]">
+            {footer}
+          </div>
+        )}
       </div>
     </div>,
     overlay,
