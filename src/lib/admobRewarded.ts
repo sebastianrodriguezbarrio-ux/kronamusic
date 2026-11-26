@@ -1,105 +1,124 @@
+import type { PluginListenerHandle } from "@capacitor/core";
+import { AD_REWARD_KRONES } from "./krona/rules";
+
 export const ADMOB_KRONA_CONFIG = {
   appId: "ca-app-pub-1734479041134442~6979476237",
+  // Existing rewarded unit saved in this project; the app ID with ~ is not an ad unit.
   rewarded500KronoAdUnitId: "ca-app-pub-1734479041134442/8182992676",
-  rewardAmount: 500,
-  rewardLabel: "KRONOS",
-  useTestAdInDebug: false,
+  interstitialAdUnitId: "ca-app-pub-1734479041134442/9719147617",
+  useTestAdInDebug: !import.meta.env.PROD,
 };
 
-let isInitialized = false;
-
+let initialization: Promise<void> | null = null;
 async function getNativeAdMob() {
-  const capModuleName = "@capacitor/core";
-  const admobModuleName = "@capacitor-community/admob";
-
-  const capMod: any = await import(/* @vite-ignore */ capModuleName);
-  const Capacitor = capMod?.Capacitor;
-
-  if (!Capacitor || typeof Capacitor.isNativePlatform !== "function" || !Capacitor.isNativePlatform()) {
-    throw new Error("Los anuncios recompensados solo funcionan en la app nativa de Android.");
+  const { Capacitor } = await import("@capacitor/core");
+  if (Capacitor.getPlatform() !== "android") {
+    throw new Error("Los anuncios reales están disponibles en la APK de Android, no en la web.");
   }
-
-  const admobMod: any = await import(/* @vite-ignore */ admobModuleName);
-  const AdMob = admobMod?.AdMob;
-  const RewardAdPluginEvents = admobMod?.RewardAdPluginEvents;
-
-  if (!AdMob) {
-    throw new Error("El plugin de AdMob no está disponible en este build.");
+  if (!Capacitor.isPluginAvailable("AdMob")) {
+    throw new Error("Instala una APK nueva de KRONA para ver anuncios.");
   }
-
-  if (!isInitialized) {
-    await AdMob.initialize({
-      initializeForTesting: ADMOB_KRONA_CONFIG.useTestAdInDebug,
+  const module = await import("@capacitor-community/admob");
+  if (!initialization) {
+    initialization = (async () => {
+      let consent = await module.AdMob.requestConsentInfo();
+      if (consent.isConsentFormAvailable && consent.status === module.AdmobConsentStatus.REQUIRED) {
+        consent = await module.AdMob.showConsentForm();
+      }
+      if (!consent.canRequestAds)
+        throw new Error("Los anuncios no están disponibles con tu configuración de privacidad.");
+      await module.AdMob.initialize({ initializeForTesting: ADMOB_KRONA_CONFIG.useTestAdInDebug });
+    })().catch((error: unknown) => {
+      initialization = null;
+      throw error;
     });
-    isInitialized = true;
   }
-
-  return { AdMob, RewardAdPluginEvents };
+  await initialization;
+  return module;
 }
 
+/** Grant only on Google's Rewarded event, never a click, timer or mere dismissal. */
 export async function watchVideoFor500Krono(): Promise<{
   earned: boolean;
   amount: number;
   label: string;
 }> {
   const { AdMob, RewardAdPluginEvents } = await getNativeAdMob();
-
-  return new Promise(async (resolve, reject) => {
-    let rewardEarned = false;
-    let settled = false;
-
-    const cleanup = async () => {
-      if (typeof AdMob.removeAllListeners === "function") {
-        await AdMob.removeAllListeners().catch(() => {});
-      }
-    };
-
-    const finish = async (earned: boolean) => {
-      if (settled) return;
-      settled = true;
-      await cleanup();
-      resolve({
-        earned,
-        amount: ADMOB_KRONA_CONFIG.rewardAmount,
-        label: ADMOB_KRONA_CONFIG.rewardLabel,
-      });
-    };
-
-    try {
-      const rewardedEvent = RewardAdPluginEvents?.Rewarded ?? "onRewardedVideoReward";
-      const dismissedEvent = RewardAdPluginEvents?.Dismissed ?? "onRewardedVideoDismiss";
-      const failedEvent = RewardAdPluginEvents?.FailedToShow ?? "onRewardedVideoFailedToShow";
-
-      if (typeof AdMob.addListener === "function") {
-        await AdMob.addListener(rewardedEvent, () => {
-          rewardEarned = true;
-        });
-
-        await AdMob.addListener(dismissedEvent, async () => {
-          await finish(rewardEarned);
-        });
-
-        await AdMob.addListener(failedEvent, async () => {
-          await cleanup();
-          if (!settled) {
-            settled = true;
-            reject(new Error("No se pudo mostrar el vídeo recompensado."));
-          }
-        });
-      }
-
-      await AdMob.prepareRewardVideoAd({
-        adId: ADMOB_KRONA_CONFIG.rewarded500KronoAdUnitId,
-        isTesting: ADMOB_KRONA_CONFIG.useTestAdInDebug,
-      });
-
-      await AdMob.showRewardVideoAd();
-    } catch (error) {
-      await cleanup();
-      if (!settled) {
-        settled = true;
-        reject(error);
-      }
-    }
+  const handles: PluginListenerHandle[] = [];
+  let earned = false;
+  let dismiss: () => void = () => {};
+  let fail: (error: Error) => void = () => {};
+  const completion = new Promise<void>((resolve, reject) => {
+    dismiss = resolve;
+    fail = reject;
   });
+  // Handle rejection even if native loading is still pending.
+  void completion.catch(() => {});
+  try {
+    handles.push(
+      await AdMob.addListener(RewardAdPluginEvents.Rewarded, () => {
+        earned = true;
+      }),
+    );
+    handles.push(await AdMob.addListener(RewardAdPluginEvents.Dismissed, dismiss));
+    handles.push(
+      await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () =>
+        fail(new Error("No se pudo mostrar el anuncio.")),
+      ),
+    );
+    await AdMob.prepareRewardVideoAd({
+      adId: ADMOB_KRONA_CONFIG.rewarded500KronoAdUnitId,
+      isTesting: ADMOB_KRONA_CONFIG.useTestAdInDebug,
+    });
+    // Native promise resolves on reward, not dismissal; early close rejects in some versions.
+    void AdMob.showRewardVideoAd().catch(() => {
+      if (!earned) dismiss();
+    });
+    await completion;
+    return { earned, amount: AD_REWARD_KRONES, label: "Krones" };
+  } finally {
+    await Promise.all(handles.map((h) => h.remove()));
+  }
+}
+
+export async function showInterstitialAd(): Promise<void> {
+  const { AdMob, InterstitialAdPluginEvents } = await getNativeAdMob();
+  const handles: PluginListenerHandle[] = [];
+  let dismiss: () => void = () => {};
+  let fail: (error: Error) => void = () => {};
+  const completion = new Promise<void>((resolve, reject) => {
+    dismiss = resolve;
+    fail = reject;
+  });
+  void completion.catch(() => {});
+  try {
+    handles.push(await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, dismiss));
+    handles.push(
+      await AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, () =>
+        fail(new Error("No se pudo mostrar el anuncio.")),
+      ),
+    );
+    await AdMob.prepareInterstitial({
+      adId: ADMOB_KRONA_CONFIG.interstitialAdUnitId,
+      isTesting: ADMOB_KRONA_CONFIG.useTestAdInDebug,
+    });
+    await AdMob.showInterstitial();
+    await completion;
+  } finally {
+    await Promise.all(handles.map((h) => h.remove()));
+  }
+}
+
+export async function openAdPrivacy(): Promise<void> {
+  const { Capacitor } = await import("@capacitor/core");
+  if (Capacitor.getPlatform() !== "android" || !Capacitor.isPluginAvailable("AdMob")) {
+    throw new Error("La privacidad de AdMob se administra desde la APK de Android.");
+  }
+  const { AdMob } = await import("@capacitor-community/admob");
+  const info = await AdMob.requestConsentInfo();
+  if (info.privacyOptionsRequirementStatus !== "REQUIRED") {
+    throw new Error("AdMob no requiere opciones adicionales de privacidad en tu región.");
+  }
+  await AdMob.showPrivacyOptionsForm();
+  initialization = null;
 }

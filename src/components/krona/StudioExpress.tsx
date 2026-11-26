@@ -39,7 +39,6 @@ import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 
 import { UrlField } from "./cloud";
-import { UploadAdBlock } from "./premium";
 import { Coin, FieldLabel, genreTone, inputClass, KButton, toneSoft } from "./ui";
 import type { Song } from "@/lib/krona/data";
 import { DEMO_SECONDS } from "@/lib/krona/arena";
@@ -234,6 +233,7 @@ export function StudioExpress() {
     }
     if (limitReached) {
       showAd({
+        kind: "rewarded",
         reason: "Subida extra",
         finishLabel: "Desbloquear y publicar",
         onDone: () => {
@@ -752,9 +752,7 @@ export function StudioExpress() {
               style={{ width: `${progress}%` }}
             />
           </div>
-          {showsAds(verified) ? (
-            <UploadAdBlock />
-          ) : (
+          {!showsAds(verified) && (
             <p className="flex items-center justify-center gap-1.5 text-xs font-bold text-primary">
               <Crown className="size-4" /> Subida Verificada sin anuncios
             </p>

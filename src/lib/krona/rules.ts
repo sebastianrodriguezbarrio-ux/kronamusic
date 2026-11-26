@@ -148,6 +148,7 @@ export function canUploadVideo(verified: boolean): boolean {
 
 export const AD_REWARD_KRONES = 500;
 export const AD_REWARD_DAILY_LIMIT = 5;
+export const AD_REWARD_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const AD_REWARD_COOLDOWN_MS = 60_000;
 export const TAB_SWITCHES_PER_AD = 15;
 /** Gaps (in items) between in-scroll ads; cycles so ads land every 8 to 10 items. */
@@ -161,16 +162,33 @@ export interface RewardAdState {
   day: string;
   count: number;
   lastAt: number | null;
+  windowStartedAt?: number | null;
 }
 
-export function rollRewardAds(s: RewardAdState, today: string): RewardAdState {
-  return s.day === today ? s : { day: today, count: 0, lastAt: null };
+export function rollRewardAds(s: RewardAdState, now: number): RewardAdState {
+  const start = s.windowStartedAt ?? s.lastAt;
+  if (start !== null && now - start >= AD_REWARD_WINDOW_MS) {
+    return { day: dayKey(new Date(now)), count: 0, lastAt: null, windowStartedAt: null };
+  }
+  return s;
+}
+
+export function consumeRewardAd(s: RewardAdState, now: number): RewardAdState | null {
+  const current = rollRewardAds(s, now);
+  if (!checkRewardAd(current, now).ok) return null;
+  return {
+    ...current,
+    count: current.count + 1,
+    lastAt: now,
+    windowStartedAt: current.windowStartedAt ?? current.lastAt ?? now,
+  };
 }
 
 export type RewardAdCheck =
   { ok: true } | { ok: false; reason: "limit" } | { ok: false; reason: "cooldown"; waitMs: number };
 
 export function checkRewardAd(s: RewardAdState, now: number): RewardAdCheck {
+  s = rollRewardAds(s, now);
   if (s.count >= AD_REWARD_DAILY_LIMIT) return { ok: false, reason: "limit" };
   if (s.lastAt !== null && now - s.lastAt < AD_REWARD_COOLDOWN_MS) {
     return { ok: false, reason: "cooldown", waitMs: AD_REWARD_COOLDOWN_MS - (now - s.lastAt) };

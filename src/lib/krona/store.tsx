@@ -13,6 +13,8 @@ import cover6 from "@/assets/cover-6.jpg";
 
 import { useKronaTracks } from "@/hooks/useKronaTracks";
 import { emptyProfile, registrationError, userHandle } from "./identity";
+import { cacheAdLedger, emptyAdLedger, loadAdLedger, saveAdLedger } from "./ad-ledger";
+import { showInterstitialAd, watchVideoFor500Krono } from "../admobRewarded";
 import { commentCount, messageChat, sharedComments } from "./conversations";
 import {
   applyTrackDetails,
@@ -69,6 +71,8 @@ import {
 } from "./data";
 import {
   AD_REWARD_KRONES,
+  checkRewardAd,
+  consumeRewardAd,
   canJoinClan,
   dayKey,
   isPersistableUrl,
@@ -110,6 +114,7 @@ export interface Toast {
 }
 
 export interface AdRequest {
+  kind?: "rewarded" | "interstitial";
   /** Why the ad is shown, e.g. "Recompensa", "Subida extra". */
   reason: string;
   /** Text on the finish button, e.g. "Reclamar +500 Krones". */
@@ -148,6 +153,7 @@ interface KronaState {
   registerUpload: () => void;
   unlockExtraUpload: () => void;
   rewardAds: RewardAdState;
+  rewardAdsReady: boolean;
   claimRewardAd: () => void;
   ad: AdRequest | null;
   showAd: (req: AdRequest) => void;
@@ -267,6 +273,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     lastAt: null,
   }));
   const [ad, setAd] = useState<AdRequest | null>(null);
+  const adBusy = useRef(false);
+  const rewardAdsRef = useRef(rewardAdsRaw);
+  const [rewardAdsAccount, setRewardAdsAccount] = useState<string | null>(null);
   const [user, setUser] = useState<CloudUser | null>(null);
   const [authReady, setAuthReady] = useState(!CLOUD_ENABLED);
   const [authOpen, setAuthOpen] = useState(false);
@@ -296,7 +305,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, [chats, chatsAccount, user?.uid]);
   const today = dayKey(new Date());
   const uploadQuota = rollQuota(uploadQuotaRaw, today);
-  const rewardAds = rollRewardAds(rewardAdsRaw, today);
+  const rewardAds = rollRewardAds(rewardAdsRaw, Date.now());
   const [profile, setProfile] = useState<Profile>(() => emptyProfile());
 
   const profileRef = useRef(profile);
@@ -343,6 +352,28 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setToasts((t) => [...t.slice(-2), { id, text, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2400);
   }, []);
+
+  useEffect(() => {
+    setRewardAdsAccount(null);
+    rewardAdsRef.current = emptyAdLedger();
+    setRewardAds(rewardAdsRef.current);
+    if (!user || !CLOUD_ENABLED) return;
+    let alive = true;
+    loadAdLedger(user.uid)
+      .then((saved) => {
+        if (!alive) return;
+        rewardAdsRef.current = saved;
+        setRewardAds(saved);
+        setRewardAdsAccount(user.uid);
+      })
+      .catch(() => {
+        if (alive)
+          toast("No se pudo comprobar tu límite de anuncios; vuelve a iniciar sesión", "error");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [user?.uid, toast]);
 
   /* ---------- Appwrite: auth, profile, tracks, media ---------- */
 
@@ -778,22 +809,61 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   const claimRewardAd = useCallback(() => {
-    setRewardAds((s) => {
-      const r = rollRewardAds(s, dayKey(new Date()));
-      return { ...r, count: r.count + 1, lastAt: Date.now() };
-    });
     setKrones((k) => k + AD_REWARD_KRONES);
     toast(`+${AD_REWARD_KRONES} Krones · Anuncio visto`, "krones");
   }, [toast]);
 
-  const showAd = useCallback((req: AdRequest) => setAd(req), []);
-  const adRef = useRef(ad);
-  adRef.current = ad;
-  const finishAd = useCallback(() => {
-    const current = adRef.current;
-    setAd(null);
-    current?.onDone?.();
-  }, []);
+  const showAd = useCallback(
+    (req: AdRequest) => {
+      if (verified || adBusy.current) return;
+      const uid = userRef.current?.uid;
+      const rewarded = req.kind === "rewarded";
+      if (rewarded && (!uid || rewardAdsAccount !== uid)) {
+        toast("Espera a que se comprueben tus anuncios disponibles", "info");
+        return;
+      }
+      if (rewarded && !checkRewardAd(rewardAdsRef.current, Date.now()).ok) {
+        toast("Ya usaste tus anuncios disponibles o debes esperar antes del siguiente", "info");
+        return;
+      }
+      adBusy.current = true;
+      setAd(req);
+      void (async () => {
+        try {
+          if (rewarded) {
+            const result = await watchVideoFor500Krono();
+            if (!result.earned || !uid || userRef.current?.uid !== uid) return;
+            const next = consumeRewardAd(rewardAdsRef.current, Date.now());
+            if (!next) return;
+            rewardAdsRef.current = next;
+            setRewardAds(next);
+            cacheAdLedger(uid, next);
+            // Count completed views even when the network save fails; retain the local backup.
+            await saveAdLedger(next).catch(() =>
+              toast("Anuncio guardado en este teléfono; no se pudo sincronizar", "info"),
+            );
+            if (userRef.current?.uid === uid) req.onDone?.();
+          } else {
+            await showInterstitialAd();
+            if (userRef.current?.uid === uid) req.onDone?.();
+          }
+        } catch (error) {
+          toast(
+            error instanceof Error
+              ? error.message
+              : "No hay anuncios disponibles; inténtalo después",
+            "info",
+          );
+        } finally {
+          adBusy.current = false;
+          setAd(null);
+        }
+      })();
+    },
+    [verified, rewardAdsAccount, toast],
+  );
+  // Closing KRONA's loading panel must never grant a reward; only Google's event does.
+  const finishAd = useCallback(() => setAd(null), []);
   const cancelAd = useCallback(() => setAd(null), []);
 
   const registeredArtists = useMemo(
@@ -942,13 +1012,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           },
           ...ss.filter((x) => x.id !== s.id),
         ]);
+        showAd({ kind: "interstitial", reason: "Tema publicado", finishLabel: "Continuar" });
         return true;
       } catch {
         toast("No se pudo publicar el tema; inténtalo nuevamente", "error");
         return false;
       }
     },
-    [toast, addTrack],
+    [toast, addTrack, showAd],
   );
 
   const removeSong = useCallback(
@@ -1533,6 +1604,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     registerUpload,
     unlockExtraUpload,
     rewardAds,
+    rewardAdsReady: Boolean(user && rewardAdsAccount === user.uid),
     claimRewardAd,
     ad,
     showAd,

@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "principal" ]
+    branches: ["main", "principal"]
 
 jobs:
   build:
@@ -35,7 +35,7 @@ jobs:
 
       - name: Setup Capacitor and AdMob for Android
         run: |
-          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app-launcher @capacitor-community/admob
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/app-launcher@8 @capacitor-community/admob@8
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
           MANIFEST="android/app/src/main/AndroidManifest.xml"

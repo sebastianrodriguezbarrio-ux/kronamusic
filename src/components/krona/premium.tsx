@@ -1,17 +1,15 @@
 import {
   BadgeCheck,
   Ban,
-  Clapperboard,
   Coins,
   Crown,
   Headphones,
   Infinity as InfinityIcon,
+  LoaderCircle,
   Mic2,
   Play,
   Sparkles,
-  Ticket,
   Video,
-  X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -22,153 +20,16 @@ import {
   checkRewardAd,
   FREE_DAILY_UPLOADS,
   showsAds,
+  rollRewardAds,
   uploadsLeft,
   VERIFIED_MONTHLY_KRONES,
   VERIFIED_PRICE_LABEL,
 } from "@/lib/krona/rules";
+import { openAdPrivacy } from "@/lib/admobRewarded";
 import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
 import { Coin, KButton, Sheet } from "./ui";
-
-/* ---------- Fake sponsors ---------- */
-
-const SPONSORS = [
-  {
-    brand: "Estudio Nébula",
-    line: "Graba tu próximo tema desde $15/h",
-    cta: "Reservar sesión",
-    icon: Mic2,
-    tone: "bg-chart-5/15 text-chart-5",
-  },
-  {
-    brand: "Audífonos VOLT",
-    line: "Bajos que se sienten. 20% off con KRONA",
-    cta: "Ver oferta",
-    icon: Headphones,
-    tone: "bg-chart-3/15 text-chart-3",
-  },
-  {
-    brand: "Festival Asfalto 2026",
-    line: "Entradas a la venta · cartel 100% urbano",
-    cta: "Comprar entradas",
-    icon: Ticket,
-    tone: "bg-hot/15 text-hot",
-  },
-  {
-    brand: "BeatLab Pro",
-    line: "Más de 5.000 beats libres de regalías",
-    cta: "Explorar beats",
-    icon: Clapperboard,
-    tone: "bg-gold/15 text-gold",
-  },
-] as const;
-
-function sponsor(slot: number) {
-  return SPONSORS[slot % SPONSORS.length]!;
-}
-
-function AdTag() {
-  return (
-    <span className="rounded-full border border-border-strong px-2 py-0.5 text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
-      Anuncio
-    </span>
-  );
-}
-
-/* ---------- In-scroll ads ---------- */
-
-/** Full-height ad that sits between feed cards; scrolling stays free. */
-export function FeedAdCard({ slot }: { slot: number }) {
-  const { setVerifiedOpen } = useKrona();
-  const s = sponsor(slot);
-  const Icon = s.icon;
-  return (
-    <article
-      className="flex h-full flex-col justify-between overflow-hidden rounded-[28px] border border-border bg-card p-5"
-      aria-label="Anuncio"
-    >
-      <div className="flex items-center justify-between">
-        <AdTag />
-        <span className="text-[11px] text-muted-foreground">Patrocinado</span>
-      </div>
-      <div className="flex flex-col items-center text-center">
-        <span className={cn("flex size-24 items-center justify-center rounded-[28px]", s.tone)}>
-          <Icon className="size-11" />
-        </span>
-        <p className="mt-5 font-display text-xl font-bold">{s.brand}</p>
-        <p className="mt-2 max-w-[240px] text-sm text-muted-foreground">{s.line}</p>
-        <KButton variant="outline" className="mt-5">
-          {s.cta}
-        </KButton>
-      </div>
-      <button
-        type="button"
-        onClick={() => setVerifiedOpen(true)}
-        className="pressable flex items-center justify-center gap-1.5 text-xs font-bold text-primary"
-      >
-        <BadgeCheck className="size-4" /> Quita los anuncios con Verificado
-      </button>
-    </article>
-  );
-}
-
-/** Compact ad row for lists (rankings, etc.). */
-export function InlineAd({ slot }: { slot: number }) {
-  const { setVerifiedOpen } = useKrona();
-  const s = sponsor(slot + 1);
-  const Icon = s.icon;
-  return (
-    <div
-      className="flex items-center gap-3 rounded-2xl border border-dashed border-border-strong bg-card p-3"
-      aria-label="Anuncio"
-    >
-      <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", s.tone)}>
-        <Icon className="size-5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 text-sm font-bold">
-          <span className="truncate">{s.brand}</span> <AdTag />
-        </p>
-        <p className="truncate text-xs text-muted-foreground">{s.line}</p>
-      </div>
-      <button
-        type="button"
-        onClick={() => setVerifiedOpen(true)}
-        aria-label="Quitar anuncios"
-        className="shrink-0 text-muted-foreground"
-      >
-        <X className="size-4" />
-      </button>
-    </div>
-  );
-}
-
-/** Ad shown while a track is uploading. */
-export function UploadAdBlock() {
-  const [slot] = useState(() => Math.floor(Math.random() * SPONSORS.length));
-  const s = sponsor(slot);
-  const Icon = s.icon;
-  return (
-    <div className="rounded-2xl border border-border bg-elevated p-4" aria-label="Anuncio">
-      <div className="mb-3 flex items-center justify-between">
-        <AdTag />
-        <span className="text-[11px] text-muted-foreground">Se cierra al terminar la subida</span>
-      </div>
-      <div className="flex items-center gap-3">
-        <span
-          className={cn("flex size-14 shrink-0 items-center justify-center rounded-2xl", s.tone)}
-        >
-          <Icon className="size-7" />
-        </span>
-        <div className="min-w-0">
-          <p className="font-display text-sm font-bold">{s.brand}</p>
-          <p className="text-xs text-muted-foreground">{s.line}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /* ---------- Reward ad ---------- */
 
@@ -188,11 +49,12 @@ function mmss(ms: number) {
 }
 
 export function RewardAdCard({ className }: { className?: string }) {
-  const { verified, rewardAds, claimRewardAd, showAd } = useKrona();
+  const { verified, rewardAds, rewardAdsReady, claimRewardAd, showAd, ad, toast } = useKrona();
   const now = useNow(rewardAds.lastAt !== null);
   if (!showsAds(verified)) return null;
   const check = checkRewardAd(rewardAds, now);
-  const left = AD_REWARD_DAILY_LIMIT - rewardAds.count;
+  const current = rollRewardAds(rewardAds, now);
+  const left = Math.max(0, AD_REWARD_DAILY_LIMIT - current.count);
 
   return (
     <div
@@ -207,18 +69,36 @@ export function RewardAdCard({ className }: { className?: string }) {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold">Ver anuncio y ganar +{AD_REWARD_KRONES} Krones</p>
         <p className="text-xs text-muted-foreground">
-          {check.ok
-            ? `Te quedan ${left} de ${AD_REWARD_DAILY_LIMIT} hoy`
-            : check.reason === "limit"
-              ? "Límite diario alcanzado · vuelve mañana"
-              : `Disponible en ${mmss(check.waitMs)} · ${left} restantes hoy`}
+          {!rewardAdsReady
+            ? "Comprobando anuncios disponibles…"
+            : check.ok
+              ? `Te quedan ${left} de ${AD_REWARD_DAILY_LIMIT} cada 24 h`
+              : check.reason === "limit"
+                ? "Límite alcanzado · se renueva a las 24 h"
+                : `Disponible en ${mmss(check.waitMs)} · ${left} restantes`}
         </p>
+        <KButton
+          variant="ghost"
+          size="sm"
+          className="mt-1 h-auto px-0 text-xs"
+          onClick={() =>
+            void openAdPrivacy().catch((error: unknown) =>
+              toast(
+                error instanceof Error ? error.message : "No se pudo abrir la privacidad",
+                "info",
+              ),
+            )
+          }
+        >
+          Privacidad de anuncios
+        </KButton>
       </div>
       <KButton
         size="sm"
-        disabled={!check.ok}
+        disabled={!rewardAdsReady || !check.ok || Boolean(ad)}
         onClick={() =>
           showAd({
+            kind: "rewarded",
             reason: "Recompensa",
             finishLabel: `Reclamar +${AD_REWARD_KRONES} Krones`,
             onDone: claimRewardAd,
@@ -234,79 +114,17 @@ export function RewardAdCard({ className }: { className?: string }) {
 /* ---------- Ad player (interstitial) ---------- */
 
 export function AdPlayer() {
-  const { ad, finishAd, cancelAd, overlay, setVerifiedOpen } = useKrona();
-  const total = ad?.seconds ?? 5;
-  const [left, setLeft] = useState(total);
-  const [slot, setSlot] = useState(0);
-
-  useEffect(() => {
-    if (!ad) return;
-    setLeft(total);
-    setSlot(Math.floor(Math.random() * SPONSORS.length));
-    const id = setInterval(() => setLeft((l) => (l <= 1 ? (clearInterval(id), 0) : l - 1)), 1000);
-    return () => clearInterval(id);
-  }, [ad, total]);
-
+  const { ad, overlay } = useKrona();
   if (!ad || !overlay) return null;
-  const s = sponsor(slot);
-  const Icon = s.icon;
-  const done = left === 0;
-
   return createPortal(
     <div
-      className="animate-fade absolute inset-0 z-[70] flex flex-col bg-background"
+      className="absolute inset-0 z-[70] flex flex-col items-center justify-center gap-3 bg-background"
       role="dialog"
-      aria-label="Anuncio"
+      aria-label="Cargando anuncio"
+      aria-busy="true"
     >
-      <div className="flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3">
-        <div className="flex items-center gap-2">
-          <AdTag />
-          <span className="text-xs font-semibold text-muted-foreground">{ad.reason}</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            // Closing early skips the reward.
-            if (done) finishAd();
-            else cancelAd();
-          }}
-          aria-label="Cerrar anuncio"
-          className="flex h-8 min-w-8 items-center justify-center rounded-full bg-elevated px-2 text-xs font-bold text-muted-foreground"
-        >
-          {done ? <X className="size-4" /> : left}
-        </button>
-      </div>
-      <div className="h-1 bg-foreground/10">
-        <div
-          className="h-full bg-primary transition-[width] duration-1000 ease-linear"
-          style={{ width: `${((total - left) / Math.max(1, total)) * 100}%` }}
-        />
-      </div>
-      <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
-        <span className={cn("flex size-32 items-center justify-center rounded-[36px]", s.tone)}>
-          <Icon className="size-14" />
-        </span>
-        <p className="mt-6 font-display text-2xl font-bold">{s.brand}</p>
-        <p className="mt-2 text-sm text-muted-foreground">{s.line}</p>
-        <KButton variant="outline" className="mt-6">
-          {s.cta}
-        </KButton>
-      </div>
-      <div className="space-y-2 px-4 pb-[max(env(safe-area-inset-bottom),1rem)]">
-        <KButton size="lg" className="w-full" disabled={!done} onClick={finishAd}>
-          {done ? ad.finishLabel : `Espera ${left}s…`}
-        </KButton>
-        <button
-          type="button"
-          onClick={() => {
-            cancelAd();
-            setVerifiedOpen(true);
-          }}
-          className="w-full py-2 text-xs font-bold text-primary"
-        >
-          Sin anuncios con Verificado · {VERIFIED_PRICE_LABEL}/mes
-        </button>
-      </div>
+      <LoaderCircle className="size-8 animate-spin text-primary motion-reduce:animate-none" />
+      <p className="text-sm text-muted-foreground">Cargando anuncio…</p>
     </div>,
     overlay,
   );
@@ -414,7 +232,6 @@ export function VerifiedSheet() {
           La insignia de Verificado solo se obtiene con la suscripción. No se puede ganar ni comprar
           con Krones.
         </p>
-
       </div>
     </Sheet>
   );

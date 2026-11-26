@@ -5,9 +5,8 @@ import { CommentsSheet } from "@/components/krona/arena/CommentsSheet";
 import { Duels } from "@/components/krona/arena/Duels";
 import { FeedCard } from "@/components/krona/arena/FeedCard";
 import { ShareSheet } from "@/components/krona/arena/ShareSheet";
-import { FeedAdCard } from "@/components/krona/premium";
 import { Segmented } from "@/components/krona/ui";
-import { interleaveAds, sortFeed } from "@/lib/krona/rules";
+import { sortFeed } from "@/lib/krona/rules";
 import { arenaFeed } from "@/lib/krona/arena";
 import { useKrona } from "@/lib/krona/store";
 
@@ -36,7 +35,7 @@ function Arena() {
   const [tab, setTab] = useState<"para-ti" | "demos" | "duelos">("para-ti");
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<string | null>(null);
-  const { songs, verified } = useKrona();
+  const { songs } = useKrona();
   const feed = sortFeed(arenaFeed(songs, tab === "demos"), Date.now());
 
   return (
@@ -60,21 +59,15 @@ function Arena() {
                 {tab === "demos" ? "Todavía no hay demos" : "Todavía no hay lanzamientos"}
               </p>
             )}
-            {interleaveAds(feed, verified).map((e) =>
-              e.kind === "ad" ? (
-                <div key={`ad-${e.slot}`} className="h-full snap-start pb-3">
-                  <FeedAdCard slot={e.slot} />
-                </div>
-              ) : (
-                <div key={e.item.id} className="h-full snap-start pb-3">
-                  <FeedCard
-                    song={e.item}
-                    onComments={() => setCommentsFor(e.item.id)}
-                    onShare={() => setShareFor(e.item.id)}
-                  />
-                </div>
-              ),
-            )}
+            {feed.map((item) => (
+              <div key={item.id} className="h-full snap-start pb-3">
+                <FeedCard
+                  song={item}
+                  onComments={() => setCommentsFor(item.id)}
+                  onShare={() => setShareFor(item.id)}
+                />
+              </div>
+            ))}
           </div>
         ) : (
           <Duels />
