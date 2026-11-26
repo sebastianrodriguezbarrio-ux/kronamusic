@@ -35,7 +35,7 @@ jobs:
 
       - name: Setup Capacitor and AdMob for Android
         run: |
-          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/admob
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app-launcher @capacitor-community/admob
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
           MANIFEST="android/app/src/main/AndroidManifest.xml"
@@ -44,6 +44,12 @@ jobs:
               const fs = require("fs");
               const p = "android/app/src/main/AndroidManifest.xml";
               let xml = fs.readFileSync(p, "utf8");
+              if (!xml.includes("com.bandlab.bandlab")) {
+                const query = `<package android:name="com.bandlab.bandlab" />`;
+                xml = xml.includes("</queries>")
+                  ? xml.replace("</queries>", `${query}\n    </queries>`)
+                  : xml.replace("<application", `<queries>${query}</queries>\n    <application`);
+              }
               const appId = "ca-app-pub-1734479041134442~6979476237";
               const metaTag = `        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${appId}" />`;
               if (xml.includes("com.google.android.gms.ads.APPLICATION_ID")) {
