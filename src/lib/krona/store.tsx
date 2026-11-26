@@ -469,6 +469,15 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     };
   }, [user?.uid]);
 
+  const [presenceBeat, setPresenceBeat] = useState(0);
+  useEffect(() => {
+    if (!user) return;
+    const id = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible")
+        setPresenceBeat(Date.now());
+    }, 60_000);
+    return () => clearInterval(id);
+  }, [user]);
   const publicProfile = useCallback(
     (followIds = following): PublicProfile | null => {
       if (!user) return null;
@@ -493,9 +502,13 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         trend: 0,
         following: [...followIds],
         streak,
+        links: profile.links,
+        lastSeen: Date.now(),
       };
     },
-    [user, profile, following, myClanId],
+    // presenceBeat republishes the profile every minute so others see us online.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user, profile, following, myClanId, presenceBeat],
   );
 
   useEffect(() => {
@@ -880,13 +893,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       if (id === ME_ID)
         return {
           ...(a ?? { id: ME_ID, tone: "lime", genre: "Trap", role: "Artista", votes: 0, trend: 0 }),
+          ...({ links: profile.links, lastSeen: Date.now() } as object),
           name: profile.name,
           handle: profile.handle,
           city: profile.city,
           clanId: myClanId ?? undefined,
           avatar: profile.avatar ?? a?.avatar,
           verified,
-        };
+        } as Artist;
       if (a) return a;
       if (id.startsWith("cloud:")) {
         const by = songs.find((s) => s.artistId === id)?.byline;

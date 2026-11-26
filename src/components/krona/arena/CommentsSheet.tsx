@@ -6,6 +6,7 @@ import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
 import { KAvatar, KButton, Sheet, inputClass } from "../ui";
+import { ProfileTap } from "../social-ui";
 
 export function CommentsSheet({ songId, onClose }: { songId: string | null; onClose: () => void }) {
   const { comments, addComment, artist, song } = useKrona();
@@ -91,10 +92,12 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
             const a = artist(c.authorId);
             return (
               <li key={c.id} className="animate-fade flex gap-3">
-                <KAvatar artist={a} size={36} />
+                <ProfileTap id={a.id} label={a.name} className="self-start">
+                  <KAvatar artist={a} size={36} />
+                </ProfileTap>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs">
-                    <span className="font-bold">{a.name}</span>
+                    <ProfileTap id={a.id} label={a.name} className="font-bold">{a.name}</ProfileTap>
                     <span className="ml-2 text-muted-foreground">{c.time}</span>
                   </p>
                   {c.text && <p className="mt-0.5 text-sm">{c.text}</p>}

@@ -25,6 +25,7 @@ import {
   Verified,
 } from "@/components/krona/ui";
 import { PeopleSheet } from "@/components/krona/profiles";
+import { SocialLinkChips } from "@/components/krona/social-ui";
 import { achievementIcons } from "@/components/krona/achievements";
 import { RewardAdCard, VerifiedPromo } from "@/components/krona/premium";
 import { EqBars } from "@/components/krona/Waveform";
@@ -306,6 +307,8 @@ function Perfil() {
             BandLab <ExternalLink className="size-4" />
           </a>
         </div>
+
+        <SocialLinkChips links={profile.links} className="mt-3" />
 
         <div className="mt-4 space-y-2">
           <VerifiedPromo />
@@ -733,6 +736,8 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
             <FieldLabel>BandLab</FieldLabel>
             <input
               className={inputClass}
+              placeholder="https://www.bandlab.com/tuusuario"
+              inputMode="url"
               value={draft.links.bandlab}
               onChange={(e) => setLink("bandlab", e.target.value)}
             />
@@ -741,6 +746,8 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
             <FieldLabel>Spotify</FieldLabel>
             <input
               className={inputClass}
+              placeholder="https://open.spotify.com/artist/…"
+              inputMode="url"
               value={draft.links.spotify}
               onChange={(e) => setLink("spotify", e.target.value)}
             />
@@ -749,6 +756,8 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
             <FieldLabel>Instagram</FieldLabel>
             <input
               className={inputClass}
+              placeholder="https://www.instagram.com/tuusuario"
+              inputMode="url"
               value={draft.links.instagram}
               onChange={(e) => setLink("instagram", e.target.value)}
             />

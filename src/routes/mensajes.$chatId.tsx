@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useChatMeta } from "@/components/krona/chat-meta";
 import { ClanBadge, inputClass, KAvatar, KButton } from "@/components/krona/ui";
+import { artistOnline, OnlineDot, ProfileTap } from "@/components/krona/social-ui";
 import { CLAN_MAX_MEMBERS } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
@@ -58,14 +59,15 @@ function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
   }, [chat.messages.length, typing[chatId]]);
 
   const clan = clans.find((c) => c.id === chat.clanId);
+  const online = !!meta.person && artistOnline(meta.person);
   const subtitle =
     chat.kind === "clan"
       ? `${(clan?.memberIds.length ?? 0) + (clan?.extraMembers ?? 0)}/${CLAN_MAX_MEMBERS} miembros`
       : typing[chatId]
         ? "escribiendo…"
-        : chat.online
+        : online
           ? "En línea"
-          : (meta.person?.role ?? "");
+          : "Desconectado";
 
   return (
     <div className="flex h-full flex-col">
@@ -80,14 +82,25 @@ function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
         {meta.clan ? (
           <ClanBadge badge={meta.clan.badge} tone={meta.clan.tone} size={40} />
         ) : (
-          meta.person && <KAvatar artist={meta.person} size={40} />
+          meta.person && (
+            <ProfileTap id={meta.person.id} label={meta.person.name} className="relative shrink-0">
+              <KAvatar artist={meta.person} size={40} />
+              <OnlineDot online={online} className="absolute right-0 bottom-0" />
+            </ProfileTap>
+          )
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold">{meta.title}</p>
+          {meta.person ? (
+            <ProfileTap id={meta.person.id} label={meta.person.name} className="max-w-full">
+              <span className="truncate text-sm font-bold">{meta.title}</span>
+            </ProfileTap>
+          ) : (
+            <p className="truncate text-sm font-bold">{meta.title}</p>
+          )}
           <p
             className={cn(
               "truncate text-xs",
-              typing[chatId] || chat.online ? "text-primary" : "text-muted-foreground",
+              typing[chatId] || online ? "text-online" : chat.kind === "clan" ? "text-muted-foreground" : "text-offline",
             )}
           >
             {subtitle}
@@ -112,7 +125,12 @@ function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
             >
               {!mine && chat.kind === "clan" && (
                 <span className="w-7 shrink-0">
-                  {showAuthor && author && <KAvatar artist={author} size={28} />}
+                  {showAuthor && author && (
+                    <ProfileTap id={author.id} label={author.name} className="relative">
+                      <KAvatar artist={author} size={28} />
+                      <OnlineDot online={artistOnline(author)} className="absolute -right-0.5 -bottom-0.5 size-2.5" />
+                    </ProfileTap>
+                  )}
                 </span>
               )}
               <div
@@ -124,7 +142,9 @@ function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
                 )}
               >
                 {showAuthor && author && (
-                  <p className="mb-0.5 text-[11px] font-bold text-primary">{author.name}</p>
+                  <ProfileTap id={author.id} label={author.name} className="mb-0.5 text-[11px] font-bold text-primary">
+                    {author.name}
+                  </ProfileTap>
                 )}
                 <p className="leading-snug">{m.text}</p>
                 <p

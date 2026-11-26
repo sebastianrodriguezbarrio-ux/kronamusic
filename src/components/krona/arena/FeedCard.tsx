@@ -18,6 +18,7 @@ import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
 import { GenreChip, KAvatar, KButton, Verified } from "../ui";
+import { ProfileTap } from "../social-ui";
 import { EqBars, Waveform } from "../Waveform";
 
 export function FeedCard({
@@ -120,8 +121,10 @@ export function FeedCard({
           {/* Info */}
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex items-center gap-2">
-              <KAvatar artist={a} size={34} />
-              <span className="truncate text-sm font-bold">{a.name}</span>
+              <ProfileTap id={a.id} label={a.name}>
+                <KAvatar artist={a} size={34} />
+                <span className="truncate text-sm font-bold">{a.name}</span>
+              </ProfileTap>
               {a.verified && <Verified />}
               {song.artistId !== ME_ID && (
                 <button

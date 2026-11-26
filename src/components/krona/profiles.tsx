@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { MessageCircle, Pause, Play, Search, UserCheck, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 import { AchievementRow } from "./achievements";
+import { artistLinks, artistOnline, OnlineDot, SocialLinkChips } from "./social-ui";
 import { ClanBadge, GenreChip, inputClass, KAvatar, KButton, Sheet } from "./ui";
 import { DUELS, formatCount, ME_ID, type Artist, type Tone } from "@/lib/krona/data";
 import { duelWins, publishedAgo, topSongs } from "@/lib/krona/rules";
@@ -92,7 +93,10 @@ export function PeopleSheet({
                   className="h-auto w-full justify-start rounded-lg py-2 text-left"
                   onClick={() => setPickedId(a.id)}
                 >
-                  <KAvatar artist={a} size={40} />
+                  <span className="relative shrink-0">
+                    <KAvatar artist={a} size={40} />
+                    <OnlineDot online={artistOnline(a)} className="absolute right-0 bottom-0 size-2.5" />
+                  </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">{a.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">
@@ -203,7 +207,10 @@ export function ArtistProfileSheet({
     <Sheet open onClose={onClose} title="Perfil">
       <div className="space-y-4 pt-1">
         <div className="flex items-center gap-3">
-          <KAvatar artist={a} size={64} />
+          <span className="relative shrink-0">
+            <KAvatar artist={a} size={64} />
+            <OnlineDot online={artistOnline(a)} className="absolute right-0.5 bottom-0.5" />
+          </span>
           <div className="min-w-0 flex-1">
             <p className="truncate font-display text-lg font-bold">{a.name}</p>
             <p className="truncate text-xs text-muted-foreground">
@@ -217,6 +224,7 @@ export function ArtistProfileSheet({
         {"bio" in a && typeof a.bio === "string" && (
           <p className="text-sm text-muted-foreground">{a.bio}</p>
         )}
+        <SocialLinkChips links={artistLinks(a)} />
         <div className="flex justify-around border-y border-border py-3 text-center">
           {[
             { v: theirSongs.length, l: "temas" },

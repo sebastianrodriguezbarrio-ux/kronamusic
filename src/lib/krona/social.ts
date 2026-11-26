@@ -8,6 +8,8 @@ export interface PublicProfile extends Artist {
   following: string[];
   bio: string;
   streak: number;
+  links?: Partial<Record<"spotify" | "instagram" | "tiktok" | "youtube" | "bandlab", string>>;
+  lastSeen?: number;
 }
 export interface SocialSnapshot {
   profiles: PublicProfile[];

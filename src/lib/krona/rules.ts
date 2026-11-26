@@ -387,3 +387,58 @@ export function rankArtists<T extends { id: string }>(
     (a, b) => (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0) || a.id.localeCompare(b.id),
   );
 }
+
+// ---- Social links & presence ----
+export type SocialPlatform = "spotify" | "instagram" | "tiktok" | "youtube" | "bandlab";
+export const SOCIAL_PLATFORMS: { id: SocialPlatform; label: string; hosts: string[] }[] = [
+  { id: "spotify", label: "Spotify", hosts: ["spotify.com", "spotify.link"] },
+  { id: "instagram", label: "Instagram", hosts: ["instagram.com", "instagr.am"] },
+  { id: "tiktok", label: "TikTok", hosts: ["tiktok.com"] },
+  { id: "youtube", label: "YouTube", hosts: ["youtube.com", "youtu.be"] },
+  { id: "bandlab", label: "BandLab", hosts: ["bandlab.com"] },
+];
+/** Returns a safe https/http URL for a typed link, or null when it is empty or invalid. */
+export function normalizeSocialUrl(raw: string | undefined | null): string | null {
+  const value = (raw ?? "").trim();
+  if (!value) return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (!url.hostname.includes(".")) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+/** Detects which app a link belongs to from its address. */
+export function socialPlatformOf(url: string): SocialPlatform | null {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  const found = SOCIAL_PLATFORMS.find((p) =>
+    p.hosts.some((h) => host === h || host.endsWith(`.${h}`)),
+  );
+  return found?.id ?? null;
+}
+/** Valid saved links, each tagged with the app detected from its address (or its field). */
+export function socialLinks(
+  links: Partial<Record<SocialPlatform, string>> | undefined,
+): { platform: SocialPlatform; label: string; url: string }[] {
+  if (!links) return [];
+  const out: { platform: SocialPlatform; label: string; url: string }[] = [];
+  for (const p of SOCIAL_PLATFORMS) {
+    const url = normalizeSocialUrl(links[p.id]);
+    if (!url) continue;
+    const platform = socialPlatformOf(url) ?? p.id;
+    out.push({ platform, label: SOCIAL_PLATFORMS.find((x) => x.id === platform)!.label, url });
+  }
+  return out;
+}
+/** A person counts as online when their app reported activity in the last 2 minutes. */
+export const ONLINE_WINDOW_MS = 2 * 60 * 1000;
+export function isOnline(lastSeen: number | undefined, now: number): boolean {
+  return typeof lastSeen === "number" && now - lastSeen >= -60_000 && now - lastSeen <= ONLINE_WINDOW_MS;
+}

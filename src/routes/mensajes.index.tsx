@@ -3,6 +3,7 @@ import { Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { ClanBadge, inputClass, KAvatar, ScreenTitle } from "@/components/krona/ui";
+import { artistOnline, OnlineDot } from "@/components/krona/social-ui";
 import { useChatMeta } from "@/components/krona/chat-meta";
 import type { Chat } from "@/lib/krona/data";
 import { useKrona } from "@/lib/krona/store";
@@ -78,11 +79,8 @@ function ChatRow({ chat, query }: { chat: Chat; query: string }) {
           {meta.clan ? (
             <ClanBadge badge={meta.clan.badge} tone={meta.clan.tone} size={52} />
           ) : meta.person ? (
-            <KAvatar artist={meta.person} size={52} />
+            <span className="relative block"><KAvatar artist={meta.person} size={52} /><OnlineDot online={artistOnline(meta.person)} className="absolute right-0.5 bottom-0.5" /></span>
           ) : null}
-          {chat.online && (
-            <span className="absolute right-0.5 bottom-0.5 size-3 rounded-full border-2 border-background bg-primary" />
-          )}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
