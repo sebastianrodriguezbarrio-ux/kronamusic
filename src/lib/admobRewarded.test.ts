@@ -67,7 +67,7 @@ beforeEach(() => {
 describe("AdMob real reward wiring", () => {
   it("returns 500 Krones only after the reward event and removes only its own listeners", async () => {
     const { watchVideoFor500Krono } = await import("./admobRewarded");
-    expect(await watchVideoFor500Krono()).toEqual({ earned: true, amount: 500, label: "Krones" });
+    expect(await watchVideoFor500Krono()).toEqual({ earned: true, amount: 100, label: "Krones" });
     expect(native.prepare).toHaveBeenCalledWith(
       expect.objectContaining({ adId: "ca-app-pub-1734479041134442/3369361687" }),
     );

@@ -117,7 +117,7 @@ export interface AdRequest {
   kind?: "rewarded" | "interstitial";
   /** Why the ad is shown, e.g. "Recompensa", "Subida extra". */
   reason: string;
-  /** Text on the finish button, e.g. "Reclamar +500 Krones". */
+  /** Text on the finish button, e.g. "Reclamar +100 Krones". */
   finishLabel: string;
   seconds?: number;
   onDone?: () => void;
@@ -1489,8 +1489,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const next = new Set(following);
       if (next.has(artistId)) next.delete(artistId);
       else next.add(artistId);
+      const added = next.has(artistId);
       if (!CLOUD_ENABLED) {
         setFollowing(next);
+        if (added) window.__lovableEvents?.track?.("project.follow_added", {});
         return;
       }
       const p = publicProfile(next);
@@ -1502,6 +1504,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       try {
         await savePublicProfile(p);
         setFollowing(next);
+        if (added) window.__lovableEvents?.track?.("project.follow_added", {});
         setSocial((prev) => ({
           ...prev,
           profiles: [...prev.profiles.filter((a) => a.id !== p.id), p],

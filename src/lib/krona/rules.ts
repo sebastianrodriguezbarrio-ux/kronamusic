@@ -34,9 +34,9 @@ export const SNIPPET_SECONDS = 60;
 export const DEMO_SECONDS = 30;
 export const DUEL_DURATION_MS = 24 * 60 * 60 * 1000;
 /** Krones a listener earns for opening a song's full version on its external platform. */
-export const EXTERNAL_LISTEN_REWARD = 100;
+export const EXTERNAL_LISTEN_REWARD = 25;
 /** Max Krones per day from external listens (anti-farming). */
-export const EXTERNAL_LISTEN_DAILY_CAP = 500;
+export const EXTERNAL_LISTEN_DAILY_CAP = 150;
 
 /** Reward for an external listen: once per song, capped per day. */
 export function externalListenReward(
@@ -97,7 +97,7 @@ export function clampSnippetStart(start: number, duration: number): number {
 
 /* ---------------- Verificado (plan de pago) ---------------- */
 
-export const VERIFIED_MONTHLY_KRONES = 100_000;
+export const VERIFIED_MONTHLY_KRONES = 5_000;
 export const VERIFIED_PRICE_LABEL = "US$1";
 
 /** Month key like "2026-11" used to grant the monthly Verified Krones once. */
@@ -109,7 +109,7 @@ export function dayKey(date: Date): string {
   return `${monthKey(date)}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-/** Krones granted when Verified becomes active: 100,000 once per calendar month. */
+/** Krones granted when Verified becomes active: VERIFIED_MONTHLY_KRONES once per calendar month. */
 export function verifiedGrant(lastGrantMonth: string | null, now: Date): number {
   return lastGrantMonth === monthKey(now) ? 0 : VERIFIED_MONTHLY_KRONES;
 }
@@ -146,7 +146,7 @@ export function canUploadVideo(verified: boolean): boolean {
 
 /* ---------------- Anuncios ---------------- */
 
-export const AD_REWARD_KRONES = 500;
+export const AD_REWARD_KRONES = 100;
 export const AD_REWARD_DAILY_LIMIT = 5;
 export const AD_REWARD_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const AD_REWARD_COOLDOWN_MS = 60_000;

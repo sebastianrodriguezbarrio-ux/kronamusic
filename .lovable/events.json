@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "events": {
+    "project.follow_added": {
+      "event_schema_version": 1,
+      "description": "A user started following an artist (saved successfully).",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "project.profile_viewed": {
+      "event_schema_version": 1,
+      "description": "Someone opened another artist's profile.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    "project.social_link_clicked": {
+      "event_schema_version": 1,
+      "description": "A social network link chip on a profile was tapped.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "platform": {
+            "enum": [
+              "spotify",
+              "instagram",
+              "tiktok",
+              "youtube",
+              "bandlab"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform"
+        ],
+        "type": "object"
+      }
+    }
+  }
+}

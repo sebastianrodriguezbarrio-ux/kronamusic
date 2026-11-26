@@ -20,9 +20,9 @@ const quota = (used: number, extra = 0) => ({ day: "2026-11-23", used, extra });
 describe("Verificado", () => {
   it("grants 100,000 Krones once per month", () => {
     const now = new Date(2026, 10, 23);
-    expect(verifiedGrant(null, now)).toBe(100_000);
+    expect(verifiedGrant(null, now)).toBe(5_000);
     expect(verifiedGrant("2026-11", now)).toBe(0);
-    expect(verifiedGrant("2026-10", now)).toBe(100_000);
+    expect(verifiedGrant("2026-10", now)).toBe(5_000);
   });
 
   it("only Verified can upload video", () => {
@@ -69,7 +69,7 @@ describe("Free user limits", () => {
   });
 
   it("reward ad pays 500 Krones with a daily limit and cooldown", () => {
-    expect(AD_REWARD_KRONES).toBe(500);
+    expect(AD_REWARD_KRONES).toBe(100);
     const now = 1_000_000;
     expect(checkRewardAd({ day: "d", count: 0, lastAt: null }, now)).toEqual({ ok: true });
     expect(checkRewardAd({ day: "d", count: 1, lastAt: now - 1000 }, now)).toMatchObject({

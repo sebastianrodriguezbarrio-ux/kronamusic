@@ -70,15 +70,15 @@ describe("KRONA rules", () => {
 });
 
 describe("external listen reward", () => {
-  it("pays 100 Krones the first time", () => {
-    expect(externalListenReward("s1", new Set(), 0)).toBe(100);
+  it("pays 25 Krones the first time", () => {
+    expect(externalListenReward("s1", new Set(), 0)).toBe(25);
   });
   it("pays nothing for a song already rewarded", () => {
     expect(externalListenReward("s1", new Set(["s1"]), 0)).toBe(0);
   });
-  it("stops at 500 Krones per day", () => {
-    expect(externalListenReward("s9", new Set(), 500)).toBe(0);
-    expect(externalListenReward("s9", new Set(), 450)).toBe(50);
+  it("stops at 150 Krones per day", () => {
+    expect(externalListenReward("s9", new Set(), 150)).toBe(0);
+    expect(externalListenReward("s9", new Set(), 140)).toBe(10);
   });
 });
 

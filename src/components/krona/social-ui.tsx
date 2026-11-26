@@ -29,6 +29,7 @@ export function SocialLinkChips({ links, className }: { links?: Partial<Record<S
             target="_blank"
             rel="noreferrer noopener"
             aria-label={`Abrir ${l.label}`}
+            onClick={() => window.__lovableEvents?.track?.("project.social_link_clicked", { platform: l.platform })}
             className="pressable inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-bold hover:border-primary"
           >
             <Icon className="size-4 text-primary" /> {l.label}
@@ -74,7 +75,10 @@ export function ProfileViewerProvider({ children }: { children: ReactNode }) {
   const open = useCallback(
     (next: string) => {
       if (next === ME_ID || next === user?.uid) void navigate({ to: "/perfil" });
-      else setId(next);
+      else {
+        setId(next);
+        window.__lovableEvents?.track?.("project.profile_viewed", {});
+      }
     },
     [navigate, user?.uid],
   );
