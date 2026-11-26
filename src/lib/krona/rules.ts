@@ -15,10 +15,9 @@ export function boostWaitMs(boostedAt: number | undefined, now: number): number 
 }
 
 /** Feed order: active promotions first (newest promotion on top), then newest uploads. */
-export function sortFeed<T extends { boostedAt?: number | undefined; createdAt?: number | undefined }>(
-  items: T[],
-  now: number,
-): T[] {
+export function sortFeed<
+  T extends { boostedAt?: number | undefined; createdAt?: number | undefined },
+>(items: T[], now: number): T[] {
   const active = (x: T) => (x.boostedAt && boostWaitMs(x.boostedAt, now) > 0 ? x.boostedAt : 0);
   return items
     .map((x, i) => ({ x, i }))
@@ -318,4 +317,18 @@ export function duelWins(
 /** My 10 most played songs. */
 export function topSongs<T extends { plays: number }>(songs: readonly T[], n = 10): T[] {
   return [...songs].sort((a, b) => b.plays - a.plays).slice(0, n);
+}
+
+/** Only current members contribute; each song and member is counted once. */
+export function clanLikes(
+  memberIds: readonly string[],
+  songs: readonly { id: string; artistId: string; likes: number }[],
+): number {
+  const members = new Set(memberIds);
+  const counted = new Set<string>();
+  return songs.reduce((sum, song) => {
+    if (!members.has(song.artistId) || counted.has(song.id)) return sum;
+    counted.add(song.id);
+    return sum + Math.max(0, song.likes);
+  }, 0);
 }

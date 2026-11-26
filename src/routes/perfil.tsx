@@ -25,6 +25,7 @@ import {
   toneSoft,
   Verified,
 } from "@/components/krona/ui";
+import { PeopleSheet } from "@/components/krona/profiles";
 import { achievementIcons } from "@/components/krona/achievements";
 import { RewardAdCard, VerifiedPromo } from "@/components/krona/premium";
 import { EqBars } from "@/components/krona/Waveform";
@@ -50,7 +51,6 @@ export const Route = createFileRoute("/perfil")({
   }),
   component: Perfil,
 });
-
 
 const PROMO_PACKS = [
   { cost: 50, label: "Chispa", reach: "≈ 2K oyentes · 24 h" },
@@ -82,6 +82,8 @@ function Perfil() {
   const mySongs = songs.filter((s: { artistId: string }) => s.artistId === ME_ID);
   const totalPlays = mySongs.reduce((n: number, s: { plays: number }) => n + s.plays, 0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [peopleList, setPeopleList] = useState<"seguidos" | "seguidores" | null>(null);
+  const followedArtists = krona.artists.filter((a) => krona.following.has(a.id));
   const [promoteId, setPromoteId] = useState<string | null>(null);
   const [pack, setPack] = useState(100);
   const [achId, setAchId] = useState<string | null>(null);
@@ -97,45 +99,88 @@ function Perfil() {
   const totalLikes = mySongs.reduce((n: number, s: { likes: number }) => n + s.likes, 0);
   const wins = useMemo(() => duelWins(DUELS, new Set(mySongs.map((x) => x.id))), [mySongs]);
   const achievements = useMemo(() => {
-    const list: { id: string; label: string; desc: string; icon: keyof typeof achievementIcons; tone: Tone; detail?: ReactNode }[] = [];
+    const list: {
+      id: string;
+      label: string;
+      desc: string;
+      icon: keyof typeof achievementIcons;
+      tone: Tone;
+      detail?: ReactNode;
+    }[] = [];
     const first = [...mySongs].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))[0];
     if (first)
       list.push({
-        id: "first", label: "Mi primer tema", icon: "rocket", tone: "sky",
+        id: "first",
+        label: "Mi primer tema",
+        icon: "rocket",
+        tone: "sky",
         desc: `Tu primer lanzamiento en KRONA: «${first.title}».`,
-        detail: <SongLine cover={first.cover} title={first.title} sub={publishedAgo(first.createdAt, Date.now())} />,
+        detail: (
+          <SongLine
+            cover={first.cover}
+            title={first.title}
+            sub={publishedAgo(first.createdAt, Date.now())}
+          />
+        ),
       });
     if (wins.length)
       list.push({
-        id: "duels", label: `${wins.length} ${wins.length === 1 ? "duelo ganado" : "duelos ganados"}`, icon: "swords", tone: "lime",
+        id: "duels",
+        label: `${wins.length} ${wins.length === 1 ? "duelo ganado" : "duelos ganados"}`,
+        icon: "swords",
+        tone: "lime",
         desc: "Tus victorias en la Arena, contra quién fueron y por cuánto ganaste.",
         detail: wins.map((w) => {
           const mine = songs.find((x) => x.id === w.mine);
           const rival = songs.find((x) => x.id === w.rival);
           return (
-            <SongLine key={w.duelId} cover={mine?.cover ?? ""} title={`${mine?.title ?? "Tu tema"} vs ${rival?.title ?? "Rival"}`}
-              sub={`${rival ? artist(rival.artistId).name : ""} · ganaste por ${w.margin}%`} />
+            <SongLine
+              key={w.duelId}
+              cover={mine?.cover ?? ""}
+              title={`${mine?.title ?? "Tu tema"} vs ${rival?.title ?? "Rival"}`}
+              sub={`${rival ? artist(rival.artistId).name : ""} · ganaste por ${w.margin}%`}
+            />
           );
         }),
       });
     if (clan)
-      list.push({ id: "clan", label: "Miembro de clan", icon: "shield", tone: "violet", desc: `Eres parte del clan ${clan.name}.` });
+      list.push({
+        id: "clan",
+        label: "Miembro de clan",
+        icon: "shield",
+        tone: "violet",
+        desc: `Eres parte del clan ${clan.name}.`,
+      });
     if (totalPlays > 0)
       list.push({
-        id: "plays", label: `${formatCount(totalPlays)} reproducciones`, icon: "headphones", tone: "lime",
+        id: "plays",
+        label: `${formatCount(totalPlays)} reproducciones`,
+        icon: "headphones",
+        tone: "lime",
         desc: `Tus ${mySongs.length} ${mySongs.length === 1 ? "tema suma" : "temas suman"} ${totalPlays.toLocaleString("es")} reproducciones en total.`,
       });
     list.push({
-      id: "streak", label: `Racha ${streak} ${streak === 1 ? "día" : "días"}`, icon: "flame", tone: "hot",
+      id: "streak",
+      label: `Racha ${streak} ${streak === 1 ? "día" : "días"}`,
+      icon: "flame",
+      tone: "hot",
       desc: `Llevas ${streak} ${streak === 1 ? "día" : "días"} seguidos entrando a KRONA. Si fallas un día, vuelves a empezar desde el día 1.`,
     });
     const top = topSongs(mySongs);
     if (top.length)
       list.push({
-        id: "top", label: "Top 10", icon: "trophy", tone: "gold",
+        id: "top",
+        label: "Top 10",
+        icon: "trophy",
+        tone: "gold",
         desc: "Tus temas con más reproducciones.",
         detail: top.map((t, i) => (
-          <SongLine key={t.id} cover={t.cover} title={`${i + 1}. ${t.title}`} sub={`${formatCount(t.plays)} reproducciones`} />
+          <SongLine
+            key={t.id}
+            cover={t.cover}
+            title={`${i + 1}. ${t.title}`}
+            sub={`${formatCount(t.plays)} reproducciones`}
+          />
         )),
       });
     return list;
@@ -278,6 +323,30 @@ function Perfil() {
           ))}
         </div>
 
+        <div className="mt-5 flex border-y border-border py-3">
+          <KButton
+            variant="ghost"
+            className="h-auto flex-1 flex-col gap-0"
+            onClick={() => setPeopleList("seguidos")}
+          >
+            <span className="font-display text-lg font-bold">{followedArtists.length}</span>
+            <span className="text-xs text-muted-foreground">Seguidos</span>
+          </KButton>
+          <KButton
+            variant="ghost"
+            className="h-auto flex-1 flex-col gap-0"
+            onClick={() => setPeopleList("seguidores")}
+          >
+            <span className="font-display text-lg font-bold">{krona.followers.length}</span>
+            <span className="text-xs text-muted-foreground">Seguidores</span>
+          </KButton>
+        </div>
+        <PeopleSheet
+          open={peopleList !== null}
+          onClose={() => setPeopleList(null)}
+          title={peopleList === "seguidos" ? "Seguidos" : "Seguidores"}
+          people={peopleList === "seguidos" ? followedArtists : krona.followers}
+        />
         <h2 className="mt-6 font-display text-sm font-bold">Logros</h2>
         <div className="no-scrollbar -mx-4 mt-3 flex gap-3 overflow-x-auto px-4">
           {achievements.map((a) => {
@@ -306,8 +375,16 @@ function Perfil() {
         <Sheet open={!!ach} onClose={() => setAchId(null)} title="Logro">
           {ach && (
             <div className="flex flex-col items-center gap-3 pb-2 pt-2 text-center">
-              <span className={cn("flex size-24 items-center justify-center rounded-3xl border border-border", toneSoft[ach.tone])}>
-                {(() => { const I = achievementIcons[ach.icon]; return <I className="size-11" />; })()}
+              <span
+                className={cn(
+                  "flex size-24 items-center justify-center rounded-3xl border border-border",
+                  toneSoft[ach.tone],
+                )}
+              >
+                {(() => {
+                  const I = achievementIcons[ach.icon];
+                  return <I className="size-11" />;
+                })()}
               </span>
               <p className="font-display text-xl font-bold">{ach.label}</p>
               <p className="text-sm text-muted-foreground">{ach.desc}</p>
@@ -389,7 +466,6 @@ function Perfil() {
             );
           })}
         </ul>
-
       </div>
 
       <Sheet
@@ -695,7 +771,15 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
         </section>
 
         {user && (
-          <KButton variant="outline" size="lg" className="w-full" onClick={() => { onClose(); void signOut(); }}>
+          <KButton
+            variant="outline"
+            size="lg"
+            className="w-full"
+            onClick={() => {
+              onClose();
+              void signOut();
+            }}
+          >
             Cerrar sesión ({user.email})
           </KButton>
         )}

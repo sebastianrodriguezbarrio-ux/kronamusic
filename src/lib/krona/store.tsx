@@ -13,7 +13,17 @@ import cover6 from "@/assets/cover-6.jpg";
 
 import { useKronaTracks } from "@/hooks/useKronaTracks";
 
-import { boostWaitMs } from "./rules";
+import { boostWaitMs, clanLikes } from "./rules";
+import {
+  loadSocial,
+  savePublicProfile,
+  saveSharedClan,
+  saveSharedCollab,
+  saveSharedLikes,
+  saveSharedMessage,
+  type PublicProfile,
+  type SocialSnapshot,
+} from "./social";
 import { BeatEngine } from "./beat-engine";
 import {
   addMedia,
@@ -152,7 +162,7 @@ interface KronaState {
   leaveClan: () => void;
   createClan: (clan: Pick<Clan, "name" | "badge" | "tone" | "focus" | "motto">) => void;
   collabs: CollabPost[];
-  addCollab: (post: Omit<CollabPost, "id" | "authorId" | "time" | "replies">) => void;
+  addCollab: (post: Omit<CollabPost, "id" | "authorId" | "time" | "replies">) => Promise<boolean>;
   chats: Chat[];
   typing: Record<string, boolean>;
   sendMessage: (chatId: string, text: string) => void;
@@ -160,7 +170,10 @@ interface KronaState {
   openDirectChat: (artistId: string, opener?: string) => string;
   deleteChat: (chatId: string) => void;
   following: Set<string>;
-  toggleFollow: (artistId: string) => void;
+  toggleFollow: (artistId: string) => Promise<void>;
+  followers: Artist[];
+  socialError: string | null;
+  socialLoading: boolean;
   profile: Profile;
   updateProfile: (p: Profile) => void;
   studioOpen: boolean;
@@ -189,28 +202,27 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const [krones, setKrones] = useState(STARTING_KRONES);
   const kronesRef = useRef(krones);
   kronesRef.current = krones;
-  const [songs, setSongs] = useState<Song[]>(SONGS);
+  const [songs, setSongs] = useState<Song[]>(CLOUD_ENABLED ? [] : SONGS);
   const [liked, setLiked] = useState<Set<string>>(() => new Set(["s3", "s7"]));
   const [comments, setComments] = useState<Comment[]>(COMMENTS);
   const [duelVotes, setDuelVotes] = useState<Record<string, "a" | "b">>({});
-  const [clans, setClans] = useState<Clan[]>(CLANS);
-  const [myClanId, setMyClanId] = useState<string | null>("lima");
-  const [collabs, setCollabs] = useState<CollabPost[]>(COLLABS);
-  const [chats, setChats] = useState<Chat[]>(CHATS);
-  const chatsLoaded = useRef(false);
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("krona_chats");
-      if (saved) setChats(JSON.parse(saved) as Chat[]);
-    } catch {}
-    chatsLoaded.current = true;
-  }, []);
-  useEffect(() => {
-    if (!chatsLoaded.current) return;
-    try { localStorage.setItem("krona_chats", JSON.stringify(chats)); } catch {}
-  }, [chats]);
+  const [clans, setClans] = useState<Clan[]>(CLOUD_ENABLED ? [] : CLANS);
+  const [myClanId, setMyClanId] = useState<string | null>(null);
+  const [collabs, setCollabs] = useState<CollabPost[]>(CLOUD_ENABLED ? [] : COLLABS);
+  const [chats, setChats] = useState<Chat[]>(CLOUD_ENABLED ? [] : CHATS);
+  const [chatsAccount, setChatsAccount] = useState<string | null>(null);
   const [typing, setTyping] = useState<Record<string, boolean>>({});
-  const [following, setFollowing] = useState<Set<string>>(() => new Set(["luna", "bemba"]));
+  const [following, setFollowing] = useState<Set<string>>(() => new Set());
+  const [social, setSocial] = useState<SocialSnapshot>({
+    profiles: [],
+    clans: [],
+    collabs: [],
+    likes: [],
+    messages: [],
+  });
+  const [socialReady, setSocialReady] = useState<string | null>(null);
+  const [profileReady, setProfileReady] = useState<string | null>(null);
+  const [socialError, setSocialError] = useState<string | null>(null);
   const [studioOpen, setStudioOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [communityTab, setCommunityTab] = useState<"clanes" | "colaboraciones">("clanes");
@@ -236,6 +248,22 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const [myMedia, setMyMedia] = useState<MediaItem[]>([]);
   const userRef = useRef(user);
   userRef.current = user;
+  useEffect(() => {
+    if (!CLOUD_ENABLED) return;
+    setChatsAccount(null);
+    if (!user) { setChats([]); return; }
+    let restoredChats: Chat[] = [];
+    try {
+      const saved = localStorage.getItem(`krona_chats_${user.uid}`);
+      if (saved) restoredChats = JSON.parse(saved) as Chat[];
+    } catch {}
+    setChats(restoredChats);
+    setChatsAccount(user.uid);
+  }, [user?.uid]);
+  useEffect(() => {
+    if (!user || chatsAccount !== user.uid) return;
+    try { localStorage.setItem(`krona_chats_${user.uid}`, JSON.stringify(chats)); } catch {}
+  }, [chats, chatsAccount, user?.uid]);
   const today = dayKey(new Date());
   const uploadQuota = rollQuota(uploadQuotaRaw, today);
   const rewardAds = rollRewardAds(rewardAdsRaw, today);
@@ -316,13 +344,19 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   // Load the signed-in user's saved profile and media links.
   useEffect(() => {
     if (!user) {
+      setProfileReady(null);
       setMyMedia([]);
       return;
     }
     let alive = true;
     loadProfile()
       .then((cp) => {
-        if (!alive || !cp) return;
+        if (!alive) return;
+        if (!cp) {
+          setProfile((p) => ({ ...p, name: user.name, handle: `@${user.uid.slice(-8)}`, bio: "", city: "", avatar: undefined, banner: undefined, links: { bandlab: "", spotify: "", instagram: "", youtube: "" } }));
+          setProfileReady(user.uid);
+          return;
+        }
         setProfile((p) => ({
           ...p,
           name: cp.name || p.name,
@@ -333,6 +367,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           banner: cp.bannerUrl ?? p.banner,
           links: { ...p.links, ...(cp.links as Partial<Profile["links"]> | undefined) },
         }));
+        setProfileReady(user.uid);
       })
       .catch(() => toast("No se pudo cargar tu perfil de la nube", "error"));
     loadMedia()
@@ -342,6 +377,163 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       alive = false;
     };
   }, [user, toast]);
+
+  // Public directory is separate from private account preferences. Hydrate before publishing.
+  useEffect(() => {
+    setSocialReady(null);
+    setSocialError(null);
+    setSocial({ profiles: [], clans: [], collabs: [], likes: [], messages: [] });
+    if (!CLOUD_ENABLED || !user) return;
+    setFollowing(new Set());
+    setLiked(new Set());
+    setMyClanId(null);
+    let alive = true;
+    let initialized = false;
+    const refresh = async () => {
+      try {
+        const next = await loadSocial();
+        if (!alive) return;
+        setSocial(next);
+        setSocialError(null);
+        if (!initialized) {
+          const mine = next.profiles.find((p) => p.id === user.uid);
+          setFollowing(new Set(mine?.following ?? []));
+          setMyClanId(mine?.clanId ?? null);
+          setLiked(new Set(next.likes.find((l) => l.id === user.uid)?.songIds ?? []));
+          initialized = true;
+          setSocialReady(user.uid);
+        }
+      } catch {
+        if (alive)
+          setSocialError(
+            "No se pudo conectar la comunidad. Comprueba las tablas sociales de Appwrite y tu conexión.",
+          );
+      }
+    };
+    void refresh();
+    const timer = setInterval(() => void refresh(), 15000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [user?.uid]);
+
+  const publicProfile = useCallback(
+    (followIds = following): PublicProfile | null => {
+      if (!user) return null;
+      let streak = 0;
+      try {
+        streak =
+          (JSON.parse(localStorage.getItem("krona_streak") ?? "null") as { count?: number } | null)
+            ?.count ?? 0;
+      } catch {}
+      return {
+        id: user.uid,
+        name: profile.name || user.name,
+        handle: profile.handle,
+        bio: profile.bio,
+        city: profile.city,
+        avatar: profile.avatar,
+        clanId: myClanId ?? undefined,
+        genre: "Trap",
+        role: "Artista",
+        tone: "lime",
+        votes: 0,
+        trend: 0,
+        following: [...followIds],
+        streak,
+      };
+    },
+    [user, profile, following, myClanId],
+  );
+
+  useEffect(() => {
+    if (!user || socialReady !== user.uid || profileReady !== user.uid) return;
+    const p = publicProfile();
+    if (!p) return;
+    const timer = setTimeout(() => {
+      void savePublicProfile(p)
+        .then(() => {
+          setSocial((prev) => ({
+            ...prev,
+            profiles: [...prev.profiles.filter((a) => a.id !== p.id), p],
+          }));
+        })
+        .catch(() =>
+          setSocialError(
+            "No se pudo publicar tu perfil. Revisa la conexión y las tablas sociales de Appwrite.",
+          ),
+        );
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [publicProfile, socialReady, profileReady, user]);
+
+  useEffect(() => {
+    if (!CLOUD_ENABLED || !user) return;
+    setClans(
+      social.clans.map((c) => {
+        const memberIds = social.profiles
+          .filter((p) => p.id !== user.uid && p.clanId === c.id)
+          .map((p) => p.id);
+        if (myClanId === c.id) memberIds.push(ME_ID);
+        return { ...c, memberIds, extraMembers: 0 };
+      }),
+    );
+    setCollabs(
+      social.collabs.map((p) => ({ ...p, authorId: p.authorId === user.uid ? ME_ID : p.authorId })),
+    );
+  }, [social.clans, social.profiles, social.collabs, myClanId, user]);
+
+  useEffect(() => {
+    if (!CLOUD_ENABLED || !user) return;
+    setSongs((prev) =>
+      prev.map((s) => ({
+        ...s,
+        likes: social.likes.reduce((n, l) => n + Number(l.songIds.includes(s.id)), 0),
+      })),
+    );
+  }, [social.likes, user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const messages = social.messages.filter((m) => m.from === user.uid || m.to === user.uid);
+    setChats((prev) => {
+      let next = [...prev];
+      for (const m of messages.sort((a, b) => a.createdAt - b.createdAt)) {
+        const other = m.from === user.uid ? m.to : m.from;
+        const chatId = `dm-${other}`;
+        const msg = {
+          id: m.id,
+          from: m.from === user.uid ? "me" : m.from,
+          text: m.text,
+          time: m.time,
+        };
+        const chat = next.find((c) => c.id === chatId);
+        if (chat?.messages.some((x) => x.id === m.id)) continue;
+        next = chat
+          ? next.map((c) =>
+              c.id === chatId
+                ? {
+                    ...c,
+                    messages: [...c.messages, msg],
+                    unread: c.unread + Number(m.from !== user.uid),
+                  }
+                : c,
+            )
+          : [
+              {
+                id: chatId,
+                kind: "direct",
+                artistId: other,
+                unread: Number(m.from !== user.uid),
+                messages: [msg],
+              },
+              ...next,
+            ];
+      }
+      return next;
+    });
+  }, [social.messages, user]);
 
   // Tracks saved in Appwrite, merged on top of the demo catalog.
   useEffect(() => {
@@ -354,12 +546,18 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const fresh = remote.map((r) => {
         const l = localById.get(r.id);
         // Session uploads have no byline; remote rows always do.
-        return l && !l.byline ? { ...l, cloud: true, cover: r.cover } : r;
+        const likes = social.likes.reduce(
+          (n, entry) => n + Number(entry.songIds.includes(r.id)),
+          0,
+        );
+        return l && !l.byline
+          ? { ...l, cloud: true, cover: r.cover, artistId: r.artistId, likes }
+          : { ...r, likes, plays: l?.plays ?? r.plays };
       });
       const ids = new Set(fresh.map((r) => r.id));
       return [...fresh, ...ss.filter((s) => !ids.has(s.id) && !s.cloud)];
     });
-  }, [tracks, user?.uid]);
+  }, [tracks, user?.uid, social.likes]);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
@@ -552,18 +750,25 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, []);
   const cancelAd = useCallback(() => setAd(null), []);
 
-  const artistMap = useMemo(() => new Map(ARTISTS.map((a) => [a.id, a])), []);
+  const registeredArtists = useMemo(
+    () => social.profiles.map((p) => ({ ...p, id: p.id === user?.uid ? ME_ID : p.id })),
+    [social.profiles, user?.uid],
+  );
+  const artistMap = useMemo(
+    () => new Map((CLOUD_ENABLED ? registeredArtists : ARTISTS).map((a) => [a.id, a])),
+    [registeredArtists],
+  );
   const artist = useCallback(
     (id: string): Artist => {
       const a = artistMap.get(id);
-      if (a && id === ME_ID)
+      if (id === ME_ID)
         return {
-          ...a,
+          ...(a ?? { id: ME_ID, tone: "lime", genre: "Trap", role: "Artista", votes: 0, trend: 0 }),
           name: profile.name,
           handle: profile.handle,
           city: profile.city,
           clanId: myClanId ?? undefined,
-          avatar: profile.avatar ?? a.avatar,
+          avatar: profile.avatar ?? a?.avatar,
           verified,
         };
       if (a) return a;
@@ -582,27 +787,57 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           trend: 0,
         };
       }
-      return ARTISTS[0]!;
+      return {
+        id,
+        name: "Usuario KRONA",
+        handle: "",
+        tone: "lime",
+        genre: "Trap",
+        role: "Artista",
+        city: "",
+        votes: 0,
+        trend: 0,
+      };
     },
     [artistMap, profile, myClanId, verified, songs],
   );
 
   const song = useCallback((id: string) => songs.find((s) => s.id === id), [songs]);
 
+  const liking = useRef(false);
   const toggleLike = useCallback(
     (songId: string) => {
-      const was = liked.has(songId);
-      setLiked((prev) => {
-        const next = new Set(prev);
-        if (was) next.delete(songId);
-        else next.add(songId);
-        return next;
-      });
-      setSongs((ss) =>
-        ss.map((s) => (s.id === songId ? { ...s, likes: s.likes + (was ? -1 : 1) } : s)),
-      );
+      if (liking.current) return;
+      const next = new Set(liked);
+      if (next.has(songId)) next.delete(songId);
+      else next.add(songId);
+      const uid = userRef.current?.uid;
+      if (!uid || !CLOUD_ENABLED) {
+        setLiked(next);
+        setSongs((ss) =>
+          ss.map((s) =>
+            s.id === songId
+              ? { ...s, likes: Math.max(0, s.likes + (liked.has(songId) ? -1 : 1)) }
+              : s,
+          ),
+        );
+        return;
+      }
+      liking.current = true;
+      void saveSharedLikes(uid, [...next])
+        .then(() => {
+          setLiked(next);
+          setSocial((prev) => ({
+            ...prev,
+            likes: [...prev.likes.filter((l) => l.id !== uid), { id: uid, songIds: [...next] }],
+          }));
+        })
+        .catch(() => toast("No se pudo guardar el like", "error"))
+        .finally(() => {
+          liking.current = false;
+        });
     },
-    [liked],
+    [liked, toast],
   );
 
   const addSong = useCallback(
@@ -670,9 +905,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       }
       if (!spend(cost, "Tema impulsado")) return false;
       const at = Date.now();
-      setSongs((ss) => ss.map((s) => (s.id === songId ? { ...s, boosted: true, boostedAt: at } : s)));
+      setSongs((ss) =>
+        ss.map((s) => (s.id === songId ? { ...s, boosted: true, boostedAt: at } : s)),
+      );
       try {
-        const m = JSON.parse(window.localStorage.getItem("krona_boosts") || "{}") as Record<string, number>;
+        const m = JSON.parse(window.localStorage.getItem("krona_boosts") || "{}") as Record<
+          string,
+          number
+        >;
         m[songId] = at;
         window.localStorage.setItem("krona_boosts", JSON.stringify(m));
       } catch {
@@ -738,7 +978,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let boosts: Record<string, number> = {};
     try {
-      boosts = JSON.parse(window.localStorage.getItem("krona_boosts") || "{}") as Record<string, number>;
+      boosts = JSON.parse(window.localStorage.getItem("krona_boosts") || "{}") as Record<
+        string,
+        number
+      >;
     } catch {
       /* ignore */
     }
@@ -806,6 +1049,26 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const createClan = useCallback(
     (data: Pick<Clan, "name" | "badge" | "tone" | "focus" | "motto">) => {
       const id = `clan-${Date.now()}`;
+      const uid = userRef.current?.uid;
+      if (CLOUD_ENABLED && uid) {
+        const clan: Clan = {
+          ...data,
+          id,
+          points: 0,
+          rank: 0,
+          memberIds: [],
+          extraMembers: 0,
+          weeklyWins: 0,
+        };
+        void saveSharedClan(clan, uid)
+          .then(() => {
+            setSocial((prev) => ({ ...prev, clans: [...prev.clans, clan] }));
+            setMyClanId(id);
+            toast(`Clan "${data.name}" creado`);
+          })
+          .catch(() => toast("No se pudo crear el clan", "error"));
+        return;
+      }
       setClans((cs) => [
         ...cs.map((c) =>
           c.id === myClanId ? { ...c, memberIds: c.memberIds.filter((m) => m !== ME_ID) } : c,
@@ -827,20 +1090,58 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const addCollab = useCallback(
-    (post: Omit<CollabPost, "id" | "authorId" | "time" | "replies">) => {
-      setCollabs((c) => [
-        { ...post, id: `p${Date.now()}`, authorId: ME_ID, time: "ahora", replies: 0 },
-        ...c,
-      ]);
-      toast("Publicación creada");
+    async (post: Omit<CollabPost, "id" | "authorId" | "time" | "replies">) => {
+      if (!post.text.trim()) return false;
+      const uid = userRef.current?.uid;
+      if (CLOUD_ENABLED && (!uid || socialReady !== uid)) {
+        toast("Conecta las tablas sociales para publicar", "error");
+        return false;
+      }
+      const p = {
+        ...post,
+        id: `p${Date.now()}`,
+        authorId: uid ?? ME_ID,
+        time: "ahora",
+        replies: 0,
+      };
+      try {
+        if (uid && CLOUD_ENABLED) {
+          await saveSharedCollab(p, uid);
+          setSocial((prev) => ({ ...prev, collabs: [p, ...prev.collabs] }));
+        } else setCollabs((prev) => [p, ...prev]);
+        toast("Publicación enviada");
+        return true;
+      } catch {
+        toast("No se pudo enviar; tu descripción sigue aquí", "error");
+        return false;
+      }
     },
-    [toast],
+    [toast, socialReady],
   );
 
-  const sendMessage = useCallback((chatId: string, text: string) => {
-    const msg = { id: `m${Date.now()}`, from: "me", text, time: nowLabel() };
-    setChats((cs) => cs.map((c) => (c.id === chatId ? { ...c, messages: [...c.messages, msg] } : c)));
-  }, []);
+  const sendMessage = useCallback(
+    (chatId: string, text: string) => {
+      if (!text.trim()) return;
+      const chat = chats.find((c) => c.id === chatId);
+      const uid = userRef.current?.uid;
+      const msg = {
+        id: `m${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
+        from: "me",
+        text: text.trim(),
+        time: nowLabel(),
+      };
+      const append = () =>
+        setChats((cs) =>
+          cs.map((c) => (c.id === chatId ? { ...c, messages: [...c.messages, msg] } : c)),
+        );
+      if (CLOUD_ENABLED && uid && chat?.kind === "direct" && chat.artistId) {
+        void saveSharedMessage({ ...msg, from: uid, to: chat.artistId, createdAt: Date.now() })
+          .then(append)
+          .catch(() => toast("No se pudo enviar el mensaje", "error"));
+      } else append();
+    },
+    [chats, toast],
+  );
 
   const markRead = useCallback((chatId: string) => {
     setChats((cs) => cs.map((c) => (c.id === chatId && c.unread ? { ...c, unread: 0 } : c)));
@@ -883,7 +1184,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           kind: "direct",
           artistId,
           unread: 0,
-          messages: opener ? [{ id: "m0", from: artistId, text: opener, time: nowLabel() }] : [],
+          messages: [],
         },
         ...cs,
       ]);
@@ -892,21 +1193,49 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     [chats],
   );
 
-  const toggleFollow = useCallback((artistId: string) => {
-    setFollowing((prev) => {
-      const next = new Set(prev);
+  const followingBusy = useRef(false);
+  const toggleFollow = useCallback(
+    async (artistId: string) => {
+      if (artistId === ME_ID || artistId === user?.uid || followingBusy.current) return;
+      const next = new Set(following);
       if (next.has(artistId)) next.delete(artistId);
       else next.add(artistId);
-      return next;
-    });
-  }, []);
+      if (!CLOUD_ENABLED) {
+        setFollowing(next);
+        return;
+      }
+      const p = publicProfile(next);
+      if (!p || socialReady !== p.id) {
+        toast("No se pudo conectar seguidores", "error");
+        return;
+      }
+      followingBusy.current = true;
+      try {
+        await savePublicProfile(p);
+        setFollowing(next);
+        setSocial((prev) => ({
+          ...prev,
+          profiles: [...prev.profiles.filter((a) => a.id !== p.id), p],
+        }));
+      } catch {
+        toast("No se pudo guardar el seguimiento", "error");
+      } finally {
+        followingBusy.current = false;
+      }
+    },
+    [following, publicProfile, socialReady, user?.uid, toast],
+  );
+  const followers = registeredArtists.filter((a) => user && a.following.includes(user.uid));
+  const scoredClans = clans.map((c) => ({ ...c, points: clanLikes(c.memberIds, songs) }));
 
   const value: KronaState = {
     krones,
     earn,
     rewardExternalListen,
     spend,
-    artists: ARTISTS,
+    artists: CLOUD_ENABLED
+      ? [artist(ME_ID), ...registeredArtists.filter((a) => a.id !== ME_ID)]
+      : ARTISTS,
     artist,
     songs,
     song,
@@ -920,7 +1249,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     addComment,
     duelVotes,
     voteDuel,
-    clans,
+    clans: scoredClans,
     myClanId,
     joinClan,
     leaveClan,
@@ -935,6 +1264,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     deleteChat,
     following,
     toggleFollow,
+    followers,
+    socialError,
+    socialLoading: Boolean(CLOUD_ENABLED && user && socialReady !== user.uid && !socialError),
     profile,
     updateProfile,
     user,

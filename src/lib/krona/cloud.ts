@@ -74,7 +74,11 @@ export async function signInEmail(email: string, password: string): Promise<Clou
   return toCloudUser(await signInWithEmail(email, password));
 }
 
-export async function signUpEmail(email: string, password: string, name: string): Promise<CloudUser> {
+export async function signUpEmail(
+  email: string,
+  password: string,
+  name: string,
+): Promise<CloudUser> {
   return toCloudUser(await signUpWithEmail(email, password, name));
 }
 
@@ -141,10 +145,11 @@ export function trackToSong(
   const genre: Genre = (GENRES as readonly string[]).includes(row.genre ?? "")
     ? (row.genre as Genre)
     : "Trap";
+  const owner = (row.$permissions ?? []).map((p) => p.match(/user:([^"\)]+)/)?.[1]).find(Boolean);
   return {
     id,
     title: row.title,
-    artistId: mine ? meId : `cloud:${id}`,
+    artistId: mine ? meId : (owner ?? `cloud:${id}`),
     genre,
     cover: persistableOrNull(row.coverUrl) ?? fallbackCover,
     likes: 0,
@@ -159,6 +164,7 @@ export function trackToSong(
     audioUrl: link && !isVideo ? link : undefined,
     videoUrl: link && isVideo ? link : undefined,
     createdLabel: "nube",
+    createdAt: Date.parse(row.createdAt) || undefined,
     cloud: true,
     byline: { name: row.artist || "Artista KRONA", handle: "@krona" },
   };

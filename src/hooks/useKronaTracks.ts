@@ -48,7 +48,10 @@ export function useKronaTracks(options: { enabled?: boolean } = {}) {
 
   useEffect(() => {
     void refreshTracks();
-  }, [refreshTracks]);
+    if (!enabled) return;
+    const timer = setInterval(() => void refreshTracks(), 15000);
+    return () => clearInterval(timer);
+  }, [refreshTracks, enabled]);
 
   const addTrack = useCallback(
     async (input: AddTrackInput) => {
@@ -57,7 +60,8 @@ export function useKronaTracks(options: { enabled?: boolean } = {}) {
       setError(null);
       try {
         let finalCoverUrl = input.coverUrl ?? "";
-        if (input.coverFile) finalCoverUrl = await uploadCoverImage(input.coverFile, input.ownerUid);
+        if (input.coverFile)
+          finalCoverUrl = await uploadCoverImage(input.coverFile, input.ownerUid);
 
         let finalAudioUrl = input.audioUrl;
         if (input.audioFile) finalAudioUrl = await uploadAudioFile(input.audioFile, input.ownerUid);

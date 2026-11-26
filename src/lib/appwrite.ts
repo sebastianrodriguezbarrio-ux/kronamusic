@@ -120,12 +120,24 @@ export async function deleteCoverImage(url: string | null | undefined): Promise<
 
 export async function getTracksFromCloud(): Promise<KronaTrackRow[]> {
   const h = await getAppwrite();
-  const res = await h.tablesDB.listRows({
-    databaseId: APPWRITE_CONFIG.databaseId,
-    tableId: APPWRITE_CONFIG.tracksTableId,
-    queries: [h.Query.orderDesc("$createdAt"), h.Query.limit(50)],
-  });
-  return (res.rows ?? []) as unknown as KronaTrackRow[];
+  const tracks: KronaTrackRow[] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const page: Models.RowList<Models.Row> = await h.tablesDB.listRows({
+      databaseId: APPWRITE_CONFIG.databaseId,
+      tableId: APPWRITE_CONFIG.tracksTableId,
+      queries: [
+        h.Query.orderDesc("$createdAt"),
+        h.Query.limit(100),
+        ...(cursor ? [h.Query.cursorAfter(cursor)] : []),
+      ],
+    });
+    tracks.push(...(page.rows as unknown as KronaTrackRow[]));
+    const last = page.rows.at(-1);
+    if (page.rows.length < 100 || !last) break;
+    cursor = last.$id;
+  }
+  return tracks;
 }
 
 export async function saveTrackToCloud(
