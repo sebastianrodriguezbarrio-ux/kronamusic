@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ComunidadRouteImport } from './routes/comunidad'
 import { Route as EstudioRouteImport } from './routes/estudio'
 import { Route as PerfilRouteImport } from './routes/perfil'
+import { Route as PrivacidadRouteImport } from './routes/privacidad'
 import { Route as RankingsRouteImport } from './routes/rankings'
 import { Route as MensajesIndexRouteImport } from './routes/mensajes.index'
 import { Route as MensajesChatIdRouteImport } from './routes/mensajes.$chatId'
@@ -37,6 +38,11 @@ const PerfilRoute = PerfilRouteImport.update({
   path: '/perfil',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacidadRoute = PrivacidadRouteImport.update({
+  id: '/privacidad',
+  path: '/privacidad',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RankingsRoute = RankingsRouteImport.update({
   id: '/rankings',
   path: '/rankings',
@@ -58,6 +64,7 @@ export interface FileRoutesByFullPath {
   '/comunidad': typeof ComunidadRoute
   '/estudio': typeof EstudioRoute
   '/perfil': typeof PerfilRoute
+  '/privacidad': typeof PrivacidadRoute
   '/rankings': typeof RankingsRoute
   '/mensajes/$chatId': typeof MensajesChatIdRoute
   '/mensajes/': typeof MensajesIndexRoute
@@ -67,6 +74,7 @@ export interface FileRoutesByTo {
   '/comunidad': typeof ComunidadRoute
   '/estudio': typeof EstudioRoute
   '/perfil': typeof PerfilRoute
+  '/privacidad': typeof PrivacidadRoute
   '/rankings': typeof RankingsRoute
   '/mensajes/$chatId': typeof MensajesChatIdRoute
   '/mensajes': typeof MensajesIndexRoute
@@ -77,6 +85,7 @@ export interface FileRoutesById {
   '/comunidad': typeof ComunidadRoute
   '/estudio': typeof EstudioRoute
   '/perfil': typeof PerfilRoute
+  '/privacidad': typeof PrivacidadRoute
   '/rankings': typeof RankingsRoute
   '/mensajes/$chatId': typeof MensajesChatIdRoute
   '/mensajes/': typeof MensajesIndexRoute
@@ -88,6 +97,7 @@ export interface FileRouteTypes {
     | '/comunidad'
     | '/estudio'
     | '/perfil'
+    | '/privacidad'
     | '/rankings'
     | '/mensajes/$chatId'
     | '/mensajes/'
@@ -97,6 +107,7 @@ export interface FileRouteTypes {
     | '/comunidad'
     | '/estudio'
     | '/perfil'
+    | '/privacidad'
     | '/rankings'
     | '/mensajes/$chatId'
     | '/mensajes'
@@ -106,6 +117,7 @@ export interface FileRouteTypes {
     | '/comunidad'
     | '/estudio'
     | '/perfil'
+    | '/privacidad'
     | '/rankings'
     | '/mensajes/$chatId'
     | '/mensajes/'
@@ -116,6 +128,7 @@ export interface RootRouteChildren {
   ComunidadRoute: typeof ComunidadRoute
   EstudioRoute: typeof EstudioRoute
   PerfilRoute: typeof PerfilRoute
+  PrivacidadRoute: typeof PrivacidadRoute
   RankingsRoute: typeof RankingsRoute
   MensajesChatIdRoute: typeof MensajesChatIdRoute
   MensajesIndexRoute: typeof MensajesIndexRoute
@@ -151,6 +164,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PerfilRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacidad': {
+      id: '/privacidad'
+      path: '/privacidad'
+      fullPath: '/privacidad'
+      preLoaderRoute: typeof PrivacidadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rankings': {
       id: '/rankings'
       path: '/rankings'
@@ -180,6 +200,7 @@ const rootRouteChildren: RootRouteChildren = {
   ComunidadRoute: ComunidadRoute,
   EstudioRoute: EstudioRoute,
   PerfilRoute: PerfilRoute,
+  PrivacidadRoute: PrivacidadRoute,
   RankingsRoute: RankingsRoute,
   MensajesChatIdRoute: MensajesChatIdRoute,
   MensajesIndexRoute: MensajesIndexRoute,
