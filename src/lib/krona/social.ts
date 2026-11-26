@@ -2,6 +2,7 @@ import { APPWRITE_CONFIG, getAppwrite } from "@/lib/appwrite";
 import type { Models } from "appwrite";
 import type { Artist, Clan, CollabPost } from "./data";
 import type { ListenerMetrics } from "./rules";
+import type { ArenaEvent } from "./arena";
 
 export interface PublicProfile extends Artist {
   following: string[];
@@ -17,7 +18,8 @@ export interface SocialSnapshot {
 }
 export interface SharedMessage {
   id: string;
-  kind?: "direct" | "clan" | "comment";
+  kind?: "direct" | "clan" | "comment" | "arena";
+  arena?: ArenaEvent;
   clanId?: string;
   songId?: string;
   tags?: string[];
@@ -58,8 +60,11 @@ async function readRows<T>(tableId: Table): Promise<T[]> {
       if (typeof row["payload"] !== "string") continue;
       try {
         const value = JSON.parse(row["payload"]) as Record<string, unknown>;
+        const arenaRow = tableId === SOCIAL_TABLES.messages && value["kind"] === "arena";
         const owner = row.$permissions
-          .map((p) => p.match(/^update\("user:([^"\)]+)/)?.[1])
+          .map(
+            (p) => p.match(arenaRow ? /^read\("user:([^"\)]+)/ : /^update\("user:([^"\)]+)/)?.[1],
+          )
           .find(Boolean);
         if (!owner) continue;
         value["id"] = row.$id;
@@ -67,7 +72,10 @@ async function readRows<T>(tableId: Table): Promise<T[]> {
           if (row.$id !== owner) continue;
         }
         if (tableId === SOCIAL_TABLES.collabs) value["authorId"] = owner;
-        if (tableId === SOCIAL_TABLES.messages) value["from"] = owner;
+        if (tableId === SOCIAL_TABLES.messages) {
+          value["from"] = owner;
+          value["createdAt"] = Date.parse(row.$createdAt);
+        }
         result.push(value as T);
       } catch {
         /* Ignore malformed rows. */
@@ -179,3 +187,15 @@ export const saveSharedPlay = (uid: string, songId: string) =>
 // users and the app shows each person only the chats they take part in.
 export const saveSharedMessage = (m: SharedMessage) =>
   writeRow(SOCIAL_TABLES.messages, m.id, m, m.from);
+
+export async function createArenaEvent(m: SharedMessage): Promise<SharedMessage> {
+  const h = await getAppwrite();
+  const row = await h.tablesDB.createRow({
+    databaseId: APPWRITE_CONFIG.databaseId,
+    tableId: SOCIAL_TABLES.messages,
+    rowId: m.id,
+    data: { payload: JSON.stringify(m) },
+    permissions: [h.Permission.read(h.Role.users()), h.Permission.read(h.Role.user(m.from))],
+  });
+  return { ...m, createdAt: Date.parse(row.$createdAt) };
+}

@@ -31,6 +31,8 @@ export function sortFeed<
 }
 export const CLAN_MAX_MEMBERS = 8;
 export const SNIPPET_SECONDS = 60;
+export const DEMO_SECONDS = 30;
+export const DUEL_DURATION_MS = 24 * 60 * 60 * 1000;
 /** Krones a listener earns for opening a song's full version on its external platform. */
 export const EXTERNAL_LISTEN_REWARD = 100;
 /** Max Krones per day from external listens (anti-farming). */

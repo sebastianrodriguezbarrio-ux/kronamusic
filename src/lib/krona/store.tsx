@@ -14,6 +14,13 @@ import cover6 from "@/assets/cover-6.jpg";
 import { useKronaTracks } from "@/hooks/useKronaTracks";
 import { emptyProfile, registrationError, userHandle } from "./identity";
 import { commentCount, messageChat, sharedComments } from "./conversations";
+import {
+  applyTrackDetails,
+  liveDuels,
+  DEMO_SECONDS,
+  type ArenaEvent,
+  type LiveDuel,
+} from "./arena";
 
 import { boostWaitMs, clanLikes, songMetrics, canCountPlay } from "./rules";
 import {
@@ -24,6 +31,8 @@ import {
   saveSharedLikes,
   saveSharedPlay,
   saveSharedMessage,
+  createArenaEvent,
+  type SharedMessage,
   type PublicProfile,
   type SocialSnapshot,
 } from "./social";
@@ -157,7 +166,10 @@ interface KronaState {
   toggleLike: (songId: string) => void;
   recordPlay: (songId: string) => void;
   /** Adds the song; with a session and a public media link it is also saved to Appwrite. */
-  addSong: (song: Song, opts?: { coverFile?: File | null; audioFile?: File | null }) => void;
+  addSong: (
+    song: Song,
+    opts?: { coverFile?: File | null; audioFile?: File | null },
+  ) => Promise<boolean>;
   removeSong: (songId: string) => Promise<boolean>;
   boostSong: (songId: string, cost: number) => boolean;
   /** Uploads a photo to the cloud (or keeps it on the phone) and returns a permanent URL. */
@@ -166,6 +178,9 @@ interface KronaState {
   addComment: (songId: string, text: string, tags: string[]) => Promise<boolean>;
   duelVotes: Record<string, "a" | "b">;
   voteDuel: (duelId: string, side: "a" | "b") => void;
+  arenaMessages: SharedMessage[];
+  duels: LiveDuel[];
+  sendArena: (event: ArenaEvent, to?: string) => Promise<boolean>;
   clans: Clan[];
   myClanId: string | null;
   joinClan: (clanId: string) => void;
@@ -216,7 +231,6 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const [liked, setLiked] = useState<Set<string>>(() => new Set(["s3", "s7"]));
   const [comments, setComments] = useState<Comment[]>(CLOUD_ENABLED ? [] : COMMENTS);
   const legacyComments = useRef<Comment[]>([]);
-  const [duelVotes, setDuelVotes] = useState<Record<string, "a" | "b">>({});
   const [clans, setClans] = useState<Clan[]>(CLOUD_ENABLED ? [] : CLANS);
   const [myClanId, setMyClanId] = useState<string | null>(null);
   const [collabs, setCollabs] = useState<CollabPost[]>(CLOUD_ENABLED ? [] : COLLABS);
@@ -551,7 +565,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!CLOUD_ENABLED) return;
     const myUid = user?.uid ?? null;
-    const remote = tracks.map((t) => trackToSong(t, myUid, cover6, ME_ID));
+    const remote = tracks.map((t) => {
+      const s = trackToSong(t, myUid, cover6, ME_ID);
+      return applyTrackDetails(
+        s,
+        s.artistId === ME_ID ? (myUid ?? ME_ID) : s.artistId,
+        social.messages,
+      );
+    });
     setSongs((ss) => {
       const localById = new Map(ss.map((s) => [s.id, s]));
       // Keep the local copy of songs published in this session (it holds all upload details).
@@ -570,7 +591,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const ids = new Set(fresh.map((r) => r.id));
       return [...fresh, ...ss.filter((s) => !ids.has(s.id) && !s.cloud)];
     });
-  }, [tracks, user?.uid, social.likes]);
+  }, [tracks, user?.uid, social.likes, social.messages]);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
@@ -866,35 +887,66 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const addSong = useCallback(
-    (s: Song, opts: { coverFile?: File | null; audioFile?: File | null } = {}) => {
-      setSongs((ss) => [{ ...s, createdAt: s.createdAt ?? Date.now() }, ...ss]);
-      if (!CLOUD_ENABLED) return;
+    async (s: Song, opts: { coverFile?: File | null; audioFile?: File | null } = {}) => {
+      if (!CLOUD_ENABLED) {
+        setSongs((ss) => [{ ...s, createdAt: s.createdAt ?? Date.now() }, ...ss]);
+        return true;
+      }
       const link = persistableOrNull(s.audioUrl ?? s.videoUrl);
       const u = userRef.current;
       const audioFile = opts.audioFile ?? null;
-      if (!link && !audioFile) return;
+      if (!link && !audioFile) return false;
       if (!u) {
         toast("Inicia sesión para guardar tus temas en la nube", "info");
-        return;
+        return false;
       }
       const p = profileRef.current;
-      addTrack({
-        rowId: s.id,
-        ownerUid: u.uid,
-        title: s.title,
-        artist: p.name,
-        audioUrl: link ?? "",
-        audioFile,
-        genre: s.genre,
-        coverFile: opts.coverFile ?? null,
-        coverUrl: persistableOrNull(s.cover) ?? "",
-      })
-        .then((row) => {
-          if (row.audioUrl && row.audioUrl !== s.audioUrl)
-            setSongs((ss) => ss.map((x) => (x.id === s.id ? { ...x, audioUrl: row.audioUrl } : x)));
-          toast("Guardado en la nube", "info");
-        })
-        .catch(() => toast("No se pudo guardar el tema en la nube", "error"));
+      try {
+        const saved = await createArenaEvent({
+          id: `track-${s.id}`,
+          kind: "arena",
+          from: u.uid,
+          to: "",
+          text: "",
+          time: "",
+          createdAt: Date.now(),
+          arena: {
+            action: "track",
+            songId: s.id,
+            mode: s.mode,
+            duration: s.duration,
+            snippetStart: s.snippetStart,
+            ...(s.link ? { link: s.link } : {}),
+          },
+        });
+        setSocial((prev) => ({ ...prev, messages: [...prev.messages, saved] }));
+        const row = await addTrack({
+          rowId: s.id,
+          ownerUid: u.uid,
+          title: s.title,
+          artist: p.name,
+          audioUrl: link ?? "",
+          audioFile,
+          genre: s.genre,
+          coverFile: opts.coverFile ?? null,
+          coverUrl: persistableOrNull(s.cover) ?? "",
+        });
+        setSongs((ss) => [
+          {
+            ...s,
+            audioUrl: s.videoUrl ? undefined : row.audioUrl,
+            videoUrl: s.videoUrl ? row.audioUrl : undefined,
+            cover: row.coverUrl || s.cover,
+            cloud: true,
+            createdAt: s.createdAt ?? Date.now(),
+          },
+          ...ss.filter((x) => x.id !== s.id),
+        ]);
+        return true;
+      } catch {
+        toast("No se pudo publicar el tema; inténtalo nuevamente", "error");
+        return false;
+      }
     },
     [toast, addTrack],
   );
@@ -1065,15 +1117,75 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     });
   }, [songs, comments]);
 
-  const voteDuel = useCallback(
-    (duelId: string, side: "a" | "b") => {
-      if (duelVotes[duelId]) return;
-      setDuelVotes((v) => ({ ...v, [duelId]: side }));
-      setKrones((k) => rewardDuelVote(k));
-      toast("+5 Krones · Voto en duelo", "krones");
-    },
-    [duelVotes, toast],
-  );
+  const duelSongs = songs.map((s) => ({
+    ...s,
+    artistId: s.artistId === ME_ID ? (user?.uid ?? ME_ID) : s.artistId,
+  }));
+  const duels = liveDuels(social.messages, duelSongs);
+  const arenaBusy = useRef(false);
+  const sendArena = async (event: ArenaEvent, to = "") => {
+    const uid = userRef.current?.uid;
+    if (!uid || arenaBusy.current) return false;
+    if (event.action === "vote") {
+      const d = duels.find((x) => x.id === event.requestId);
+      if (!d || d.voters[uid] || Date.now() >= d.endsAt) return false;
+    }
+    if (
+      event.action === "application" ||
+      event.action === "invitation" ||
+      event.action === "accept"
+    ) {
+      if (!songs.some((s) => s.id === event.songId && s.artistId === ME_ID)) return false;
+      if (event.action === "invitation" && (!to || to === uid)) return false;
+      if (event.action === "accept") {
+        const request = social.messages.find((m) => m.id === event.requestId);
+        if (!request || request.from === uid || duels.some((d) => d.id === event.requestId))
+          return false;
+        if (request.arena?.action !== "application" && request.arena?.action !== "invitation")
+          return false;
+        if (request.arena.action === "invitation" && request.to !== uid) return false;
+      }
+    }
+    arenaBusy.current = true;
+    try {
+      const key =
+        event.action === "vote"
+          ? `${event.requestId}:${uid}`
+          : event.action === "accept"
+            ? `accept:${event.requestId}`
+            : crypto.randomUUID();
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+      const id = `ar${Array.from(new Uint8Array(digest))
+        .map((n) => n.toString(16).padStart(2, "0"))
+        .join("")
+        .slice(0, 32)}`;
+      const saved = await createArenaEvent({
+        id,
+        kind: "arena",
+        arena: event,
+        from: uid,
+        to,
+        text: "",
+        time: nowLabel(),
+        createdAt: Date.now(),
+      });
+      if (userRef.current?.uid !== uid) return false;
+      setSocial((prev) => ({ ...prev, messages: [...prev.messages, saved] }));
+      if (event.action === "vote") {
+        setKrones((k) => rewardDuelVote(k));
+        toast("+5 Krones · Voto guardado", "krones");
+      } else toast(event.action === "accept" ? "Duelo iniciado · 24 horas" : "Postulación enviada");
+      return true;
+    } catch {
+      toast("No se pudo guardar; actualiza e inténtalo otra vez", "error");
+      return false;
+    } finally {
+      arenaBusy.current = false;
+    }
+  };
+  const voteDuel = (duelId: string, side: "a" | "b") => {
+    void sendArena({ action: "vote", requestId: duelId, side });
+  };
 
   const memberCount = (c: Clan) => c.memberIds.length + c.extraMembers;
 
@@ -1364,8 +1476,15 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     uploadImage,
     comments,
     addComment,
-    duelVotes,
+    duelVotes: duels.reduce<Record<string, "a" | "b">>((votes, d) => {
+      const choice = user ? d.voters[user.uid] : undefined;
+      if (choice) votes[d.id] = choice;
+      return votes;
+    }, {}),
     voteDuel,
+    duels,
+    arenaMessages: social.messages.filter((m) => m.kind === "arena"),
+    sendArena,
     clans: scoredClans,
     myClanId,
     joinClan,
@@ -1473,11 +1592,14 @@ function PlayerProvider({ children }: { children: ReactNode }) {
   /** Songs with a real link (audio, or the sound of a video) stream it; others use the demo beat. */
   const src = current?.audioUrl ?? current?.videoUrl;
   const fullLength = src && realDuration ? realDuration : (current?.duration ?? 0);
-  const offset = current && mode === "snippet" ? current.snippetStart : 0;
+  const isDemo = current?.mode === "Demo (Feedback)";
+  const offset = current && mode === "snippet" && !isDemo ? current.snippetStart : 0;
   const duration = current
-    ? mode === "snippet"
-      ? Math.max(1, Math.min(SNIPPET_SECONDS, fullLength - offset))
-      : fullLength
+    ? isDemo
+      ? Math.min(DEMO_SECONDS, fullLength)
+      : mode === "snippet"
+        ? Math.max(1, Math.min(SNIPPET_SECONDS, fullLength - offset))
+        : fullLength
     : 0;
 
   // Demo timer (only when there is no real media).

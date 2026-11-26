@@ -12,7 +12,7 @@ import {
 import { useState } from "react";
 
 import { formatCount, formatTime, ME_ID, type Song } from "@/lib/krona/data";
-import { EXTERNAL_LISTEN_REWARD, SNIPPET_SECONDS } from "@/lib/krona/rules";
+import { DEMO_SECONDS, EXTERNAL_LISTEN_REWARD } from "@/lib/krona/rules";
 import { commentCount } from "@/lib/krona/conversations";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
@@ -37,7 +37,11 @@ export function FeedCard({
   const isCurrent = player.songId === song.id;
   const snippetActive = isCurrent && player.mode === "snippet";
   const fullActive = isCurrent && player.mode === "full";
-  const progress = snippetActive ? player.position / SNIPPET_SECONDS : 0;
+  const isDemo = song.mode === "Demo (Feedback)";
+  const playbackMode = isDemo ? "snippet" : "full";
+  const active = isDemo ? snippetActive : fullActive;
+  const length = isDemo ? Math.min(DEMO_SECONDS, song.duration) : song.duration;
+  const progress = active ? player.position / (player.duration || length) : 0;
   const [burst, setBurst] = useState(0);
 
   const actions = [
@@ -179,11 +183,17 @@ export function FeedCard({
         <div className="glass flex items-center gap-3 rounded-2xl border border-border-strong p-2.5 pr-3.5">
           <button
             type="button"
-            onClick={() => player.play(song.id, "snippet")}
-            aria-label={snippetActive && player.playing ? "Pausar snippet" : "Reproducir snippet"}
+            onClick={() => player.play(song.id, playbackMode)}
+            aria-label={
+              active && player.playing
+                ? "Pausar tema"
+                : isDemo
+                  ? "Reproducir demo"
+                  : "Reproducir tema completo"
+            }
             className="pressable flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
           >
-            {snippetActive && player.playing ? (
+            {active && player.playing ? (
               <Pause className="size-4 fill-current" />
             ) : (
               <Play className="ml-0.5 size-4 fill-current" />
@@ -193,21 +203,21 @@ export function FeedCard({
             <Waveform
               seed={song.id}
               progress={progress}
-              active={snippetActive}
+              active={active}
               className="h-8"
               onSeek={(f) => {
-                if (!snippetActive) player.play(song.id, "snippet");
+                if (!active) player.play(song.id, playbackMode);
                 else player.seek(f);
               }}
             />
           </div>
           <span className="flex w-10 shrink-0 flex-col items-end text-[10px] font-bold text-foreground/70 tabular-nums">
-            {snippetActive && player.playing ? (
+            {active && player.playing ? (
               <EqBars />
             ) : (
-              <span className="text-primary">1 min</span>
+              <span className="text-primary">{isDemo ? "30s" : "Completo"}</span>
             )}
-            {formatTime(snippetActive ? player.position : SNIPPET_SECONDS)}
+            {formatTime(active ? player.position : length)}
           </span>
         </div>
 
@@ -225,7 +235,7 @@ export function FeedCard({
             Tema completo en {song.link.platform}
             <span className="text-xs font-bold">+{EXTERNAL_LISTEN_REWARD} Krones</span>
           </KButton>
-        ) : (
+        ) : !isDemo ? (
           <KButton
             variant={fullActive ? "glass" : "outline"}
             size="lg"
@@ -242,7 +252,7 @@ export function FeedCard({
               {formatTime(song.duration)}
             </span>
           </KButton>
-        )}
+        ) : null}
       </div>
     </article>
   );

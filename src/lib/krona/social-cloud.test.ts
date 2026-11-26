@@ -31,6 +31,7 @@ import {
   savePublicProfile,
   saveSharedLikes,
   saveSharedPlay,
+  createArenaEvent,
   type PublicProfile,
 } from "./social";
 
@@ -43,6 +44,50 @@ beforeEach(() => {
 });
 
 describe("Appwrite social", () => {
+  it("crea votos sin actualizar existentes y usa la fecha de Appwrite", async () => {
+    mocks.createRow.mockResolvedValue({ $createdAt: "2026-11-26T03:00:00.000Z" });
+    const saved = await createArenaEvent({
+      id: "vote",
+      kind: "arena",
+      arena: { action: "vote", requestId: "duel", side: "a" },
+      from: "u1",
+      to: "",
+      text: "",
+      time: "",
+      createdAt: 1,
+    });
+    expect(saved.createdAt).toBe(Date.parse("2026-11-26T03:00:00.000Z"));
+    expect(mocks.updateRow).not.toHaveBeenCalled();
+    expect(mocks.createRow.mock.calls[0]?.[0]?.permissions).toEqual([
+      "read(users)",
+      "read(user:u1)",
+    ]);
+    mocks.createRow.mockRejectedValue({ code: 409 });
+    await expect(createArenaEvent(saved)).rejects.toEqual({ code: 409 });
+  });
+  it("lee autor y fecha de permisos y datos de Appwrite, no del voto enviado", async () => {
+    mocks.listRows.mockImplementation(async (args: { tableId: string }) => ({
+      rows:
+        args.tableId === SOCIAL_TABLES.messages
+          ? [
+              {
+                $id: "vote",
+                $permissions: ['read("users")', 'read("user:u1")'],
+                $createdAt: "2026-11-26T03:00:00.000Z",
+                payload: JSON.stringify({
+                  kind: "arena",
+                  from: "fake",
+                  createdAt: 1,
+                  arena: { action: "vote", requestId: "duel", side: "a" },
+                }),
+              },
+            ]
+          : [],
+    }));
+    const result = await loadSocial();
+    expect(result.messages[0]?.from).toBe("u1");
+    expect(result.messages[0]?.createdAt).toBe(Date.parse("2026-11-26T03:00:00.000Z"));
+  });
   it("guarda mensajes del clan y comentarios en la tabla compartida existente", async () => {
     await saveSharedMessage({
       id: "clanmsg",

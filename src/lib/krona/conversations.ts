@@ -7,7 +7,7 @@ export function messageChat(
   uid: string,
   clanId: string | null,
 ): Pick<Chat, "id" | "kind" | "artistId" | "clanId"> | null {
-  if (message.kind === "comment") return null;
+  if (message.kind === "comment" || message.kind === "arena") return null;
   if (message.kind === "clan") {
     return clanId && message.clanId === clanId
       ? { id: `clan-${clanId}`, kind: "clan", clanId }

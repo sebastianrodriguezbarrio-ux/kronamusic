@@ -27,7 +27,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background md:h-[min(880px,calc(100dvh-48px))] md:max-w-[400px] md:rounded-[44px] md:border md:border-border-strong md:phone-shadow">
           <LoginScreen />
           <Toasts />
-          <div ref={setOverlay} className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto" />
+          <div
+            ref={setOverlay}
+            className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto"
+          />
         </div>
       </div>
     );
@@ -248,21 +251,23 @@ function MiniPlayer() {
               </span>
             </p>
           </div>
-          <div className="flex shrink-0 rounded-full bg-background p-0.5 text-[10px] font-bold">
-            {(["snippet", "full"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                className={cn(
-                  "h-6 rounded-full px-2 transition-colors",
-                  mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground",
-                )}
-              >
-                {m === "snippet" ? "30s" : "Completo"}
-              </button>
-            ))}
-          </div>
+          {s.mode !== "Demo (Feedback)" && (
+            <div className="flex shrink-0 rounded-full bg-background p-0.5 text-[10px] font-bold">
+              {(["snippet", "full"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMode(m)}
+                  className={cn(
+                    "h-6 rounded-full px-2 transition-colors",
+                    mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {m === "snippet" ? "30s" : "Completo"}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             onClick={toggle}

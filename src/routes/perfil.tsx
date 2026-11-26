@@ -29,7 +29,7 @@ import { achievementIcons } from "@/components/krona/achievements";
 import { RewardAdCard, VerifiedPromo } from "@/components/krona/premium";
 import { EqBars } from "@/components/krona/Waveform";
 import { Switch } from "@/components/ui/switch";
-import { DUELS, formatCount, ME_ID, type Tone } from "@/lib/krona/data";
+import { formatCount, ME_ID, type Tone } from "@/lib/krona/data";
 import { duelWins, publishedAgo, topSongs, type Streak } from "@/lib/krona/rules";
 import { useKrona, usePlayer, type Profile } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
@@ -96,7 +96,10 @@ function Perfil() {
     }
   }, []);
   const totalLikes = mySongs.reduce((n: number, s: { likes: number }) => n + s.likes, 0);
-  const wins = useMemo(() => duelWins(DUELS, new Set(mySongs.map((x) => x.id))), [mySongs]);
+  const wins = duelWins(
+    krona.duels.filter((d) => Date.now() >= d.endsAt),
+    new Set(mySongs.map((x) => x.id)),
+  );
   const achievements = useMemo(() => {
     const list: {
       id: string;

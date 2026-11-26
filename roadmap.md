@@ -1,4 +1,8 @@
 # Comunidad y rankings
+- [x] Arena: demos recortadas antes de subir (30 segundos máximo), Para Ti con lanzamientos completos; guardado confirmado antes de cerrar publicación.
+- [x] Duelos: postulaciones, invitaciones aceptadas, votos create-only y resultado a las 24 horas desde aceptación; logros conectados a duelos terminados.
+- [x] 71 pruebas; navegador con dos cuentas simuladas confirmó invitación, aceptación, voto tras recargar y subida de 30s desde audio de 65s; móvil/escritorio sin desbordamiento.
+- [ ] Verificar publicación y duelos contra Appwrite real (bloqueado: no hay sesión real disponible ni acceso para comprobar Row Security y ausencia de permisos generales Update/Delete). La UI funciona con eventos guardados; protección antifraude completa requiere validación de servidor.
 - [x] Mensajes de clan y comentarios compartidos comprobados entre dos cuentas y tras recargar; contador real y registro con nombre, @, descripción y foto elegida.
 - [x] Likes y reproducciones sincronizados en Appwrite; repetición y recarga verificadas con cuenta real, exclusión del autor cubierta por pruebas.
 - [x] Conexión preparada para publicaciones compartidas, directorio de perfiles, follows, likes y mensajes directos.

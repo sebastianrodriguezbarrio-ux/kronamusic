@@ -42,6 +42,8 @@ import { UrlField } from "./cloud";
 import { UploadAdBlock } from "./premium";
 import { Coin, FieldLabel, genreTone, inputClass, KButton, toneSoft } from "./ui";
 import type { Song } from "@/lib/krona/data";
+import { DEMO_SECONDS } from "@/lib/krona/arena";
+import { prepareDemo } from "@/lib/krona/demo-audio";
 
 const MODES: { value: UploadMode; hint: string }[] = [
   { value: "Lanzamiento", hint: "Entra al feed y rankings" },
@@ -74,6 +76,8 @@ export function StudioExpress() {
     file?: File | undefined;
   } | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const preparedDemo = useRef<Awaited<ReturnType<typeof prepareDemo>> | null>(null);
   const pending = useRef<Song | null>(null);
   const pendingCover = useRef<File | null>(null);
   const pendingAudio = useRef<File | null>(null);
@@ -99,7 +103,9 @@ export function StudioExpress() {
   const hasLink = isPersistableUrl(mediaUrl);
   const bars = useMemo(() => waveformFor(audio?.name ?? "demo", 64), [audio?.name]);
   const winStart = snippetStart / duration;
-  const winWidth = Math.min(1, SNIPPET_SECONDS / duration);
+  const isDemo = mode === "Demo (Feedback)";
+  const windowSeconds = isDemo ? DEMO_SECONDS : SNIPPET_SECONDS;
+  const winWidth = Math.min(1, windowSeconds / duration);
 
   useEffect(() => {
     if (!studioOpen) return;
@@ -133,13 +139,18 @@ export function StudioExpress() {
     pendingCover.current = null;
     const audioFile = pendingAudio.current;
     pendingAudio.current = null;
-    addSong(s, { coverFile: file, audioFile });
-    registerUpload();
-    toast(`¡"${s.title}" publicado en ${s.genre}!`);
-    setProgress(null);
-    setStudioOpen(false);
-    reset();
-    void navigate({ to: "/perfil" });
+    void addSong(s, { coverFile: file, audioFile }).then((ok) => {
+      setProgress(null);
+      if (!ok) {
+        setErrors(["No se pudo publicar. Tu tema sigue aquí para volver a intentarlo."]);
+        return;
+      }
+      registerUpload();
+      toast(`¡"${s.title}" publicado en ${s.genre}!`);
+      setStudioOpen(false);
+      reset();
+      void navigate({ to: "/perfil" });
+    });
   }, [progress]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const left = uploadsLeft(uploadQuota, verified);
@@ -174,12 +185,16 @@ export function StudioExpress() {
       setAudio({ name: file.name, duration: d, url, file });
       setSnippetStart(clampSnippetStart(d * 0.25, d));
     };
-    el.onerror = () => setAudio({ name: file.name, duration: 180, url, file });
+    el.onerror = () => {
+      setAudio(null);
+      setErrors(["No se pudo leer este archivo"]);
+      URL.revokeObjectURL(url);
+    };
     el.src = url;
     if (!title) setTitle(file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "));
   }
 
-  function publish() {
+  async function publish() {
     const errs = validateUpload(
       { hasAudio: !!audio || hasLink, media, title, genre, mode, boost },
       krones,
@@ -187,6 +202,26 @@ export function StudioExpress() {
     );
     setErrors(errs);
     if (errs.length || !genre) return;
+    preparedDemo.current = null;
+    if (isDemo) {
+      if (media === "video") {
+        setErrors(["Las demos son pruebas de audio de máximo 30 segundos"]);
+        return;
+      }
+      setPreparing(true);
+      try {
+        preparedDemo.current = await prepareDemo(
+          audio?.file,
+          hasLink ? mediaUrl.trim() : audio?.url,
+          snippetStart,
+        );
+      } catch {
+        setErrors(["No se pudo recortar la demo. Selecciona un archivo de audio del teléfono."]);
+        return;
+      } finally {
+        setPreparing(false);
+      }
+    }
     if (limitReached) {
       showAd({
         reason: "Subida extra",
@@ -214,21 +249,25 @@ export function StudioExpress() {
       comments: 0,
       shares: 0,
       plays: 0,
-      duration: Math.round(duration),
+      duration: preparedDemo.current?.duration ?? duration,
       bpm: genre === "Reggaetón" ? 95 : genre === "R&B" ? 72 : genre === "Rap" ? 90 : 142,
       mode,
       trend: 0,
-      snippetStart: Math.round(snippetStart),
+      snippetStart: isDemo ? 0 : Math.round(snippetStart),
       beatmaker: beatmaker || undefined,
       mix: mix || undefined,
       link: link ? { platform, url: link } : undefined,
       boosted: boost,
-      audioUrl: media === "audio" ? (hasLink ? mediaUrl.trim() : audio?.url) : undefined,
+      audioUrl:
+        media === "audio"
+          ? (preparedDemo.current?.url ?? (hasLink ? mediaUrl.trim() : audio?.url))
+          : undefined,
       videoUrl: media === "video" ? (hasLink ? mediaUrl.trim() : audio?.url) : undefined,
       createdLabel: "ahora",
     };
     pendingCover.current = coverFile;
-    pendingAudio.current = media === "audio" && !hasLink ? (audio?.file ?? null) : null;
+    pendingAudio.current =
+      preparedDemo.current?.file ?? (media === "audio" && !hasLink ? (audio?.file ?? null) : null);
     setProgress(0);
   }
 
@@ -391,7 +430,9 @@ export function StudioExpress() {
           <div className="mt-3">
             <UrlField
               key={media}
-              label={media === "video" ? "O pega el enlace del video" : "O pega el enlace del audio"}
+              label={
+                media === "video" ? "O pega el enlace del video" : "O pega el enlace del audio"
+              }
               kind={media}
               value={mediaUrl}
               onChange={setMediaUrl}
@@ -404,8 +445,8 @@ export function StudioExpress() {
             />
             <p className="mt-1.5 text-[11px] text-muted-foreground">
               {hasLink
-                ? "Con enlace, tu tema se guarda en la nube y suena el archivo real."
-                : "Los archivos del dispositivo solo se ven en esta sesión; usa un enlace para guardarlo en la nube."}
+                ? "Enlace de audio seleccionado."
+                : "Selecciona el archivo que quieres publicar."}
             </p>
           </div>
         </section>
@@ -456,49 +497,59 @@ export function StudioExpress() {
         </section>
 
         {/* Snippet trimmer */}
-        <section>
-          <div className="flex items-end justify-between">
-            <FieldLabel>Snippet de 30s</FieldLabel>
-            <span className="mb-1.5 font-display text-xs font-bold text-primary tabular-nums">
-              {formatTime(snippetStart)} – {formatTime(snippetStart + SNIPPET_SECONDS)}
-            </span>
-          </div>
-          <div className="relative rounded-2xl border border-border bg-card px-3 py-4">
-            <div className="flex h-14 items-center gap-[2px]">
-              {bars.map((v, i) => {
-                const f = i / bars.length;
-                const inWin = f >= winStart && f <= winStart + winWidth;
-                return (
-                  <span
-                    key={i}
-                    className={cn("flex-1 rounded-full", inWin ? "bg-primary" : "bg-foreground/20")}
-                    style={{ height: `${v * 100}%` }}
-                  />
-                );
-              })}
+        {mode !== "Lanzamiento" && (
+          <section>
+            <div className="flex items-end justify-between">
+              <FieldLabel>{isDemo ? "Demo de 30s" : "Fragmento para duelo"}</FieldLabel>
+              <span className="mb-1.5 font-display text-xs font-bold text-primary tabular-nums">
+                {formatTime(snippetStart)} –{" "}
+                {formatTime(Math.min(duration, snippetStart + windowSeconds))}
+              </span>
             </div>
-            <div
-              className="pointer-events-none absolute inset-y-2 rounded-xl border-2 border-primary glow"
-              style={{
-                left: `calc(0.75rem + ${winStart} * (100% - 1.5rem))`,
-                width: `calc(${winWidth} * (100% - 1.5rem))`,
-              }}
-            />
-            <input
-              type="range"
-              min={0}
-              max={Math.max(0, duration - SNIPPET_SECONDS)}
-              step={1}
-              value={snippetStart}
-              onChange={(e) => setSnippetStart(clampSnippetStart(Number(e.target.value), duration))}
-              aria-label="Inicio del snippet"
-              className="mt-3 w-full accent-primary"
-            />
-          </div>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">
-            Arrastra para elegir la parte que suena en el feed y los duelos.
-          </p>
-        </section>
+            <div className="relative rounded-2xl border border-border bg-card px-3 py-4">
+              <div className="flex h-14 items-center gap-[2px]">
+                {bars.map((v, i) => {
+                  const f = i / bars.length;
+                  const inWin = f >= winStart && f <= winStart + winWidth;
+                  return (
+                    <span
+                      key={i}
+                      className={cn(
+                        "flex-1 rounded-full",
+                        inWin ? "bg-primary" : "bg-foreground/20",
+                      )}
+                      style={{ height: `${v * 100}%` }}
+                    />
+                  );
+                })}
+              </div>
+              <div
+                className="pointer-events-none absolute inset-y-2 rounded-xl border-2 border-primary glow"
+                style={{
+                  left: `calc(0.75rem + ${winStart} * (100% - 1.5rem))`,
+                  width: `calc(${winWidth} * (100% - 1.5rem))`,
+                }}
+              />
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0, duration - windowSeconds)}
+                step={1}
+                value={snippetStart}
+                onChange={(e) =>
+                  setSnippetStart(
+                    Math.min(Number(e.target.value), Math.max(0, duration - windowSeconds)),
+                  )
+                }
+                aria-label="Inicio del snippet"
+                className="mt-3 w-full accent-primary"
+              />
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              {isDemo ? "30 segundos máximo" : "Fragmento de batalla"}
+            </p>
+          </section>
+        )}
 
         {/* Genre */}
         <section>
@@ -648,9 +699,20 @@ export function StudioExpress() {
       </div>
 
       <div className="shrink-0 border-t border-border px-4 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
-        <KButton size="lg" className="w-full" onClick={publish} disabled={uploading}>
+        <KButton
+          size="lg"
+          className="w-full"
+          onClick={() => void publish()}
+          disabled={uploading || preparing}
+        >
           {limitReached ? <Play className="size-4 fill-current" /> : <Upload className="size-4" />}
-          {limitReached ? "Ver anuncio y publicar" : "Publicar tema"}
+          {preparing
+            ? "Recortando demo…"
+            : limitReached
+              ? "Ver anuncio y publicar"
+              : isDemo
+                ? "Publicar demo"
+                : "Publicar tema"}
           {boost && (
             <span className="flex items-center gap-1 rounded-full bg-primary-foreground/15 px-2 py-0.5 text-xs">
               −{BOOST_COST} K
