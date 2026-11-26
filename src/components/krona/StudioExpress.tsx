@@ -44,6 +44,7 @@ import { Coin, FieldLabel, genreTone, inputClass, KButton, toneSoft } from "./ui
 import type { Song } from "@/lib/krona/data";
 import { DEMO_SECONDS } from "@/lib/krona/arena";
 import { prepareDemo } from "@/lib/krona/demo-audio";
+import { takeStudioPublication } from "@/lib/studio/session";
 
 const MODES: { value: UploadMode; hint: string }[] = [
   { value: "Lanzamiento", hint: "Entra al feed y rankings" },
@@ -110,6 +111,15 @@ export function StudioExpress() {
   useEffect(() => {
     if (!studioOpen) return;
     setErrors([]);
+    const draft = takeStudioPublication();
+    if (draft) {
+      reset();
+      onAudio(draft.file, 0);
+      setTitle(draft.title);
+      setGenre(draft.genre);
+      setMode(draft.mode);
+      setSnippetStart(0);
+    }
   }, [studioOpen]);
 
   // Losing Verified while video is selected falls back to audio.
@@ -174,7 +184,7 @@ export function StudioExpress() {
     setErrors([]);
   }
 
-  function onAudio(file: File | undefined) {
+  function onAudio(file: File | undefined, initialStart?: number) {
     if (!file) return;
     const url = URL.createObjectURL(file);
     const isVideo = media === "video";
@@ -183,7 +193,7 @@ export function StudioExpress() {
     el.onloadedmetadata = () => {
       const d = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 180;
       setAudio({ name: file.name, duration: d, url, file });
-      setSnippetStart(clampSnippetStart(d * 0.25, d));
+      setSnippetStart(initialStart ?? clampSnippetStart(d * 0.25, d));
     };
     el.onerror = () => {
       setAudio(null);

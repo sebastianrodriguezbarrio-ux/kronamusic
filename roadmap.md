@@ -1,4 +1,6 @@
 # Comunidad y rankings
+- [x] Estudio: cuatro pistas, grabación sincronizada con cuenta atrás, formas de onda, presets, mezcla por pista, exportación estéreo con nota estimada y envío a publicación; permisos al entrar. Comprobado con cuenta real temporal: beat + voz, WAV estéreo La, guardado tras recargar y envío a Demos; 77 pruebas aprobadas.
+- [ ] Comprobar permisos y grabación en APK físico (Sebastián confirmó que lo probará en su teléfono; no hay dispositivo Android conectado).
 - [x] Arena: demos recortadas antes de subir (30 segundos máximo), Para Ti con lanzamientos completos; guardado confirmado antes de cerrar publicación.
 - [x] Duelos: postulaciones, invitaciones aceptadas, votos create-only y resultado a las 24 horas desde aceptación; logros conectados a duelos terminados.
 - [x] 71 pruebas; navegador con dos cuentas simuladas confirmó invitación, aceptación, voto tras recargar y subida de 30s desde audio de 65s; móvil/escritorio sin desbordamiento.
