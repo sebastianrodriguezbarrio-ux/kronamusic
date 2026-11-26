@@ -1226,6 +1226,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       return false;
     if (event.action === "juez-comment" && !text.trim()) return false;
     if (
+      event.action === "juez-inject" &&
+      (!songs.some((s) => s.id === event.songId && s.artistId === ME_ID) || !(Number(text) >= 1))
+    )
+      return false;
+    if (
       event.action === "application" ||
       event.action === "invitation" ||
       event.action === "accept"
@@ -1271,8 +1276,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       if (event.action === "vote") {
         setKrones((k) => rewardDuelVote(k));
         toast("+5 Krones · Voto guardado", "krones");
-      } else if (event.action === "juez-like") toast("+2 ❤️ · Like enviado");
-      else if (event.action === "juez-comment") toast("+2 ❤️ · Comentario enviado");
+      } else if (event.action === "juez-like") toast("+2 💚 · Like enviado");
+      else if (event.action === "juez-comment") toast("+2 💚 · Comentario enviado");
+      else if (event.action === "juez-inject") toast(`${text} 💚 inyectados a tu tema`);
       else if (event.action === "juez-entry") toast("Tema inscrito en Juez por juez");
       else toast(event.action === "accept" ? "Duelo iniciado · 24 horas" : "Postulación enviada");
       return true;

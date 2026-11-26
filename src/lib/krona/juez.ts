@@ -23,8 +23,10 @@ export interface JuezBoard {
   /** songId -> uids who liked it */
   likes: Record<string, string[]>;
   comments: Record<string, JuezComment[]>;
-  /** uid -> hearts earned */
+  /** uid -> hearts available (earned minus injected) */
   hearts: Record<string, number>;
+  /** songId -> hearts injected by its owner */
+  injected: Record<string, number>;
 }
 
 function juezEvents(messages: readonly SharedMessage[]) {
@@ -51,9 +53,17 @@ export function juezBoard(messages: readonly SharedMessage[]): JuezBoard {
   const likes: Record<string, string[]> = {};
   const comments: Record<string, JuezComment[]> = {};
   const hearts: Record<string, number> = {};
+  const injected: Record<string, number> = {};
   const add = (uid: string, n: number) => (hearts[uid] = (hearts[uid] ?? 0) + n);
   for (const m of events) {
     const songId = m.arena!.songId!;
+    if (m.arena!.action === "juez-inject") {
+      const amount = Math.floor(Number(m.text));
+      if (!Number.isFinite(amount) || amount <= 0 || amount > (hearts[m.from] ?? 0)) continue;
+      add(m.from, -amount);
+      injected[songId] = (injected[songId] ?? 0) + amount;
+      continue;
+    }
     const owner = ownerOf.get(songId);
     if (!owner || owner === m.from) continue;
     if (m.arena!.action === "juez-like") {
@@ -70,5 +80,5 @@ export function juezBoard(messages: readonly SharedMessage[]): JuezBoard {
       add(m.from, JUEZ_COMMENTER_HEARTS);
     }
   }
-  return { entries, likes, comments, hearts };
+  return { entries, likes, comments, hearts, injected };
 }

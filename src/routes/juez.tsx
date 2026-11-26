@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Crown, Heart, MessageCircle, Pause, Play } from "lucide-react";
+import { Crown, Heart, Syringe, MessageCircle, Pause, Play } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { KButton, KAvatar, ScreenTitle, Sheet } from "@/components/krona/ui";
@@ -32,6 +32,10 @@ function Juez() {
   const [played, setPlayed] = useState<Set<string>>(new Set());
   const [commentFor, setCommentFor] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [injecting, setInjecting] = useState(false);
+  const [injectSong, setInjectSong] = useState<string | null>(null);
+  const [amount, setAmount] = useState(1);
+  const myHearts = board.hearts[uid] ?? 0;
   const mySongs = songs.filter((s) => s.artistId === ME_ID);
   const myEntry = board.entries.find((e) => e.uid === uid);
   const ownerId = (id: string) => (id === uid ? ME_ID : id);
@@ -45,15 +49,15 @@ function Juez() {
         </span>
       </ScreenTitle>
       <p className="text-xs text-muted-foreground">
-        Escucha un tema y dale like: el tema gana 1 ❤️ y tú ganas {JUEZ_LIKER_HEARTS} ❤️. Después
-        puedes dejar un comentario y ganas {JUEZ_COMMENTER_HEARTS} ❤️ más. Un like por tema.
+        Escucha un tema y dale like: el tema gana 1 💚 y tú ganas {JUEZ_LIKER_HEARTS} 💚. Después
+        puedes dejar un comentario y ganas {JUEZ_COMMENTER_HEARTS} 💚 más. Un like por tema.
       </p>
 
       <section className="mt-4 rounded-2xl border border-primary/40 bg-card p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-bold">Tus corazones</p>
-            <p className="font-display text-2xl font-black text-primary">{board.hearts[uid] ?? 0} ❤️</p>
+            <p className="font-display text-2xl font-black text-primary">{myHearts} 💚</p>
             <p className="truncate text-xs text-muted-foreground">
               {myEntry ? `Tu tema: ${song(myEntry.songId)?.title ?? "—"}` : "Aún no has inscrito un tema"}
             </p>
@@ -62,6 +66,14 @@ function Juez() {
             {myEntry ? "Cambiar tema" : "Subir tema"}
           </KButton>
         </div>
+        <KButton
+          variant="outline"
+          className="mt-3 w-full"
+          disabled={!mySongs.length || myHearts < 1}
+          onClick={() => { setInjectSong(mySongs[0]?.id ?? null); setAmount(Math.min(myHearts, 1)); setInjecting(true); }}
+        >
+          <Syringe className="size-4" /> Inyectar corazones a un tema
+        </KButton>
         {!mySongs.length && (
           <p className="mt-2 text-xs text-muted-foreground">Publica un tema con el botón Lanzamiento para participar.</p>
         )}
@@ -109,7 +121,7 @@ function Juez() {
                     </ProfileTap>
                   )}
                   <p className="mt-1 text-xs text-primary">
-                    {likers.length} ❤️ · {comments.length} comentarios
+                    {likers.length + (board.injected[e.songId] ?? 0)} 💚 · {comments.length} comentarios
                   </p>
                 </div>
                 {!mine && (
@@ -120,7 +132,7 @@ function Juez() {
                     onClick={() => void sendArena({ action: "juez-like", songId: s.id })}
                     aria-label="Dar like"
                   >
-                    <Heart className={cn("size-4", liked && "fill-current")} />
+                    <Heart className={cn("size-4 text-primary", liked && "fill-current")} />
                   </KButton>
                 )}
               </div>
@@ -138,7 +150,7 @@ function Juez() {
               )}
               {liked && !commented && (
                 <KButton size="sm" variant="ghost" className="mt-2" onClick={() => { setCommentFor(s.id); setText(""); }}>
-                  <MessageCircle className="size-4" /> Comentar (+{JUEZ_COMMENTER_HEARTS} ❤️)
+                  <MessageCircle className="size-4" /> Comentar (+{JUEZ_COMMENTER_HEARTS} 💚)
                 </KButton>
               )}
             </li>
@@ -159,6 +171,51 @@ function Juez() {
               >
                 <img src={s.cover} alt="" className="size-10 rounded-lg object-cover" />
                 <span className="truncate text-sm font-bold">{s.title}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+
+      <Sheet
+        open={injecting}
+        onClose={() => setInjecting(false)}
+        title="Inyectar corazones"
+        footer={
+          <KButton
+            size="lg"
+            className="w-full"
+            disabled={!injectSong || amount < 1 || amount > myHearts}
+            onClick={async () => {
+              if (injectSong && (await sendArena({ action: "juez-inject", songId: injectSong }, "", String(amount))))
+                setInjecting(false);
+            }}
+          >
+            Inyectar {amount} 💚
+          </KButton>
+        }
+      >
+        <p className="text-xs text-muted-foreground">Tienes {myHearts} 💚. Se restan de tu saldo al inyectarlos.</p>
+        <div className="mt-3 flex items-center justify-center gap-4">
+          <KButton size="sm" variant="outline" onClick={() => setAmount((n) => Math.max(1, n - 1))}>−</KButton>
+          <span className="font-display text-3xl font-black text-primary">{amount}</span>
+          <KButton size="sm" variant="outline" onClick={() => setAmount((n) => Math.min(myHearts, n + 1))}>+</KButton>
+          <KButton size="sm" variant="ghost" onClick={() => setAmount(myHearts)}>Todos</KButton>
+        </div>
+        <ul className="mt-4 space-y-2">
+          {mySongs.map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                className={cn(
+                  "pressable flex w-full items-center gap-3 rounded-2xl border bg-card p-3 text-left",
+                  injectSong === s.id ? "border-primary" : "border-border",
+                )}
+                onClick={() => setInjectSong(s.id)}
+              >
+                <img src={s.cover} alt="" className="size-10 rounded-lg object-cover" />
+                <span className="min-w-0 flex-1 truncate text-sm font-bold">{s.title}</span>
+                <span className="text-xs text-primary">{board.injected[s.id] ?? 0} 💚</span>
               </button>
             </li>
           ))}

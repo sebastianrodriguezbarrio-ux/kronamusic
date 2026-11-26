@@ -23,4 +23,9 @@ describe("Juez por juez", () => {
     expect(b.comments["sa"]?.map((c) => c.text)).toEqual(["fuego"]);
     expect(b.hearts).toEqual({ a: 1, b: 4 });
   });
+  it("injecting spends hearts onto your own track and never more than you have", () => {
+    const b = juezBoard([...base, ev("b", "juez-like", "sa"), ev("b", "juez-inject", "sx", "5"), ev("b", "juez-inject", "sx", "2")]);
+    expect(b.hearts["b"]).toBe(0);
+    expect(b.injected).toEqual({ sx: 2 });
+  });
 });
