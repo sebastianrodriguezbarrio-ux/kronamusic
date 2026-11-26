@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 import { FieldLabel, inputClass, KButton, Sheet } from "./ui";
 import { RegistrationFields } from "./RegistrationFields";
+import { TermsContent } from "./terms";
 
 const KIND_LABEL: Record<MediaKind, string> = { image: "Foto", audio: "Audio", video: "Video" };
 const KIND_ICON = { image: ImageIcon, audio: AudioLines, video: Video };
@@ -328,10 +329,13 @@ export function LoginScreen() {
   const [avatar, setAvatar] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [termsOpen, setTermsOpen] = useState(false);
 
-  async function submit() {
+  async function submit(accepted = false) {
     if (!email.trim() || !password) return setError("Escribe tu correo y contraseña");
     if (tab === "up" && !name.trim()) return setError("Escribe tu nombre artístico");
+    if (tab === "up" && !accepted) return setTermsOpen(true);
+    setTermsOpen(false);
     setBusy(true);
     setError(null);
     const err =
@@ -347,6 +351,23 @@ export function LoginScreen() {
       <div className="flex h-full items-center justify-center">
         <Loader2 className="size-8 animate-spin text-primary" />
       </div>
+    );
+
+  if (termsOpen)
+    return (
+        <div className="flex h-full flex-col bg-background">
+          <div className="no-scrollbar flex-1 overflow-y-auto px-6 pt-8 pb-4">
+            <TermsContent />
+          </div>
+          <div className="space-y-2 border-t border-border px-6 pt-3 pb-[max(env(safe-area-inset-bottom),1.75rem)]">
+            <KButton size="lg" className="w-full" onClick={() => void submit(true)}>
+              Acepto los términos y condiciones
+            </KButton>
+            <KButton variant="outline" size="lg" className="w-full" onClick={() => setTermsOpen(false)}>
+              Volver
+            </KButton>
+          </div>
+        </div>
     );
 
   return (

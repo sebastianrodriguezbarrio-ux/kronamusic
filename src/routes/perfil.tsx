@@ -753,6 +753,34 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
               onChange={(e) => setLink("instagram", e.target.value)}
             />
           </div>
+          <div>
+            <FieldLabel>TikTok</FieldLabel>
+            <input
+              className={inputClass}
+              placeholder="https://www.tiktok.com/@tuusuario"
+              value={draft.links.tiktok ?? ""}
+              onChange={(e) => setLink("tiktok", e.target.value)}
+            />
+          </div>
+          <div>
+            <FieldLabel>YouTube</FieldLabel>
+            <input
+              className={inputClass}
+              placeholder="https://www.youtube.com/@tucanal"
+              value={draft.links.youtube ?? ""}
+              onChange={(e) => setLink("youtube", e.target.value)}
+            />
+          </div>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="font-display text-xs font-bold text-primary">Legal</h3>
+          <a href="/terminos" className="flex items-center justify-between rounded-xl border border-border bg-card p-3 text-xs font-bold">
+            Términos y condiciones <ExternalLink className="size-4 text-muted-foreground" />
+          </a>
+          <a href="/privacidad" className="flex items-center justify-between rounded-xl border border-border bg-card p-3 text-xs font-bold">
+            Política de privacidad <ExternalLink className="size-4 text-muted-foreground" />
+          </a>
         </section>
 
         <section className="space-y-3">

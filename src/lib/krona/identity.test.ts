@@ -17,7 +17,7 @@ describe("Perfiles propios", () => {
       handle: "@sol",
       bio: "Mi música",
       city: "",
-      links: { bandlab: "", spotify: "", instagram: "", youtube: "" },
+      links: { bandlab: "", spotify: "", instagram: "", youtube: "", tiktok: "" },
     });
     expect(profile.avatar).toBeUndefined();
     expect(profile.banner).toBeUndefined();

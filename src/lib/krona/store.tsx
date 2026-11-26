@@ -98,7 +98,7 @@ export interface Profile {
   /** Custom avatar/banner chosen from the device (object URLs). */
   avatar?: string | undefined;
   banner?: string | undefined;
-  links: { bandlab: string; spotify: string; instagram: string; youtube: string };
+  links: { bandlab: string; spotify: string; instagram: string; youtube: string; tiktok: string };
   prefs: {
     duelNotifications: boolean;
     showInRankings: boolean;

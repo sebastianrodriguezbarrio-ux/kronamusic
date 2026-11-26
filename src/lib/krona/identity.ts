@@ -24,7 +24,7 @@ export function emptyProfile(name = "", bio = ""): Profile {
     handle: userHandle(name),
     bio: bio.trim(),
     city: "",
-    links: { bandlab: "", spotify: "", instagram: "", youtube: "" },
+    links: { bandlab: "", spotify: "", instagram: "", youtube: "", tiktok: "" },
     prefs: { duelNotifications: true, showInRankings: true, autoplay: false, demoAudio: true },
   };
 }
