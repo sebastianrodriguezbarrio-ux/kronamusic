@@ -48,3 +48,4 @@ use the editor.
 - Demo audio is decoded and cropped in the browser before upload; store only the resulting segment and its duration, while launch uploads keep the whole media file.
 - The studio route is an external BandLab launcher: lazy-load Capacitor AppLauncher on Android, declare BandLab package visibility in the APK workflow, and use its web studio in browsers; preserve existing local recording storage and upload flows without mounting the old recording engine.
 - Profiles open from any name/photo via the single ProfileViewerProvider in AppShell (social-ui.tsx); presence is the public profile's lastSeen republished every minute, so online status is approximate and never server-verified.
+- Weekly artist stats are stored as per-week counters in each listener's likes payload (pure helpers in rules.ts), so no new tables are needed.

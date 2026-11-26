@@ -224,7 +224,7 @@ export function ArtistProfileSheet({
         {"bio" in a && typeof a.bio === "string" && (
           <p className="text-sm text-muted-foreground">{a.bio}</p>
         )}
-        <SocialLinkChips links={artistLinks(a)} />
+        <SocialLinkChips links={artistLinks(a)} ownerId={a.id} />
         <div className="flex justify-around border-y border-border py-3 text-center">
           {[
             { v: theirSongs.length, l: "temas" },

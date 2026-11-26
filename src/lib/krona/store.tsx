@@ -24,7 +24,7 @@ import {
   type LiveDuel,
 } from "./arena";
 
-import { boostWaitMs, clanLikes, songMetrics, canCountPlay } from "./rules";
+import { boostWaitMs, clanLikes, songMetrics, canCountPlay, artistWeekStats, weekKey, type WeeklyStat } from "./rules";
 import {
   loadSocial,
   savePublicProfile,
@@ -32,6 +32,7 @@ import {
   saveSharedCollab,
   saveSharedLikes,
   saveSharedPlay,
+  saveWeeklyStat,
   saveSharedMessage,
   createArenaEvent,
   type SharedMessage,
@@ -203,6 +204,10 @@ interface KronaState {
   following: Set<string>;
   toggleFollow: (artistId: string) => Promise<void>;
   followers: Artist[];
+  /** Counts a profile visit, social link tap or new follow for the artist's weekly stats. */
+  recordProfileStat: (stat: "visits" | "taps" | "follows", artistUid: string) => void;
+  /** The signed-in artist's weekly stats; 0 = this week, 1 = last week. */
+  weekStats: (weeksAgo?: number) => Record<"plays" | "visits" | "taps" | "follows", number>;
   socialError: string | null;
   socialLoading: boolean;
   profile: Profile;
@@ -1483,6 +1488,19 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const followingBusy = useRef(false);
+  const recordProfileStat = useCallback(
+    (stat: Exclude<WeeklyStat, "plays">, artistUid: string) => {
+      const uid = userRef.current?.uid ?? null;
+      if (!uid || !CLOUD_ENABLED || socialReady !== uid || !canCountPlay(uid, artistUid)) return;
+      void saveWeeklyStat(uid, stat, artistUid)
+        .then((saved) => {
+          if (userRef.current?.uid !== uid) return;
+          setSocial((prev) => ({ ...prev, likes: [...prev.likes.filter((l) => l.id !== uid), saved] }));
+        })
+        .catch(() => undefined);
+    },
+    [socialReady],
+  );
   const toggleFollow = useCallback(
     async (artistId: string) => {
       if (artistId === ME_ID || artistId === user?.uid || followingBusy.current) return;
@@ -1504,7 +1522,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       try {
         await savePublicProfile(p);
         setFollowing(next);
-        if (added) window.__lovableEvents?.track?.("project.follow_added", {});
+        if (added) {
+          window.__lovableEvents?.track?.("project.follow_added", {});
+          recordProfileStat("follows", artistId);
+        }
         setSocial((prev) => ({
           ...prev,
           profiles: [...prev.profiles.filter((a) => a.id !== p.id), p],
@@ -1515,7 +1536,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         followingBusy.current = false;
       }
     },
-    [following, publicProfile, socialReady, user?.uid, toast],
+    [following, publicProfile, socialReady, user?.uid, toast, recordProfileStat],
   );
   const followers = registeredArtists.filter((a) => user && a.following.includes(user.uid));
   const recordPlay = useCallback(
@@ -1530,7 +1551,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         !canCountPlay(uid, target.artistId === ME_ID ? uid : target.artistId)
       )
         return;
-      void saveSharedPlay(uid, songId)
+      const owner = target.artistId === ME_ID ? uid : target.artistId;
+      void saveSharedPlay(uid, songId, owner)
         .then((saved) => {
           if (userRef.current?.uid !== uid) return;
           setSocial((prev) => ({
@@ -1542,6 +1564,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     },
     [song, socialReady, toast],
   );
+  const weekStats = (weeksAgo = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() - 7 * weeksAgo);
+    return user ? artistWeekStats(user.uid, weekKey(d), social.likes) : { plays: 0, visits: 0, taps: 0, follows: 0 };
+  };
   const scoredClans = clans.map((c) => ({ ...c, points: clanLikes(c.memberIds, songs) }));
 
   const value: KronaState = {
@@ -1589,6 +1616,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     following,
     toggleFollow,
     followers,
+    recordProfileStat,
+    weekStats,
     socialError,
     socialLoading: Boolean(CLOUD_ENABLED && user && socialReady !== user.uid && !socialError),
     profile,

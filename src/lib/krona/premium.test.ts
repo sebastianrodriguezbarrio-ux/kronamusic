@@ -105,3 +105,21 @@ describe("Free user limits", () => {
     expect(interleaveAds(items, true).some((e) => e.kind === "ad")).toBe(false);
   });
 });
+
+import { artistWeekStats, bumpWeekly, weekKey } from "./rules";
+describe("weekly stats for Verified", () => {
+  it("weeks start on Monday", () => {
+    expect(weekKey(new Date(2026, 10, 29))).toBe("2026-11-23");
+    expect(weekKey(new Date(2026, 10, 30))).toBe("2026-11-30");
+  });
+  it("counts this week's listens, visits and taps; zero for an empty week", () => {
+    let m = { id: "fan", songIds: [] as string[] };
+    m = bumpWeekly(m, "2026-11-23", "plays", "art");
+    m = bumpWeekly(m, "2026-11-23", "plays", "art");
+    m = bumpWeekly(m, "2026-11-23", "visits", "art");
+    m = bumpWeekly(m, "2026-11-23", "follows", "art");
+    m = bumpWeekly(m, "2026-11-23", "follows", "art");
+    expect(artistWeekStats("art", "2026-11-23", [m])).toEqual({ plays: 2, visits: 1, taps: 0, follows: 1 });
+    expect(artistWeekStats("art", "2026-11-30", [m])).toEqual({ plays: 0, visits: 0, taps: 0, follows: 0 });
+  });
+});

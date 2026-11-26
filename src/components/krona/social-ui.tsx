@@ -15,7 +15,8 @@ const ICONS: Record<SocialPlatform, LucideIcon> = {
   bandlab: AudioWaveform,
 };
 
-export function SocialLinkChips({ links, className }: { links?: Partial<Record<SocialPlatform, string>> | undefined; className?: string }) {
+export function SocialLinkChips({ links, className, ownerId }: { links?: Partial<Record<SocialPlatform, string>> | undefined; className?: string; ownerId?: string }) {
+  const { recordProfileStat } = useKrona();
   const list = socialLinks(links);
   if (!list.length) return null;
   return (
@@ -29,7 +30,10 @@ export function SocialLinkChips({ links, className }: { links?: Partial<Record<S
             target="_blank"
             rel="noreferrer noopener"
             aria-label={`Abrir ${l.label}`}
-            onClick={() => window.__lovableEvents?.track?.("project.social_link_clicked", { platform: l.platform })}
+            onClick={() => {
+              window.__lovableEvents?.track?.("project.social_link_clicked", { platform: l.platform });
+              if (ownerId) recordProfileStat("taps", ownerId);
+            }}
             className="pressable inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-bold hover:border-primary"
           >
             <Icon className="size-4 text-primary" /> {l.label}
@@ -69,7 +73,7 @@ export const useOpenProfile = () => useContext(Ctx);
 
 /** Mounted once in AppShell: tapping any name or photo opens that person's profile from anywhere. */
 export function ProfileViewerProvider({ children }: { children: ReactNode }) {
-  const { artist, user } = useKrona();
+  const { artist, user, recordProfileStat } = useKrona();
   const navigate = useNavigate();
   const [id, setId] = useState<string | null>(null);
   const open = useCallback(
@@ -78,9 +82,10 @@ export function ProfileViewerProvider({ children }: { children: ReactNode }) {
       else {
         setId(next);
         window.__lovableEvents?.track?.("project.profile_viewed", {});
+        recordProfileStat("visits", next);
       }
     },
-    [navigate, user?.uid],
+    [navigate, user?.uid, recordProfileStat],
   );
   return (
     <Ctx.Provider value={open}>

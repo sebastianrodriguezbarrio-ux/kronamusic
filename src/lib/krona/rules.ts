@@ -357,6 +357,48 @@ export interface ListenerMetrics {
   id: string;
   songIds: string[];
   plays?: Record<string, number>;
+  /** Per-week counters keyed by week (Monday date), then by artist uid. */
+  weekly?: Record<string, Partial<Record<WeeklyStat, Record<string, number>>>>;
+}
+
+/* ---------------- Estadísticas semanales (Verificado) ---------------- */
+export type WeeklyStat = "plays" | "visits" | "taps" | "follows";
+export const WEEKLY_STATS_KEEP = 4;
+
+/** Week key: the Monday (local date) that starts the week, e.g. "2026-11-23". */
+export function weekKey(date: Date): string {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return dayKey(d);
+}
+
+/** Adds one to a listener's weekly counter for an artist, keeping only recent weeks. */
+export function bumpWeekly(m: ListenerMetrics, week: string, stat: WeeklyStat, artistUid: string): ListenerMetrics {
+  const weeks = { ...(m.weekly ?? {}) };
+  const w = { ...(weeks[week] ?? {}) };
+  const counts = { ...(w[stat] ?? {}) };
+  if (stat === "follows" && counts[artistUid]) return m;
+  const prev = counts[artistUid] ?? 0;
+  counts[artistUid] = (Number.isSafeInteger(prev) && prev > 0 ? prev : 0) + 1;
+  w[stat] = counts;
+  weeks[week] = w;
+  const kept = Object.keys(weeks).sort().slice(-WEEKLY_STATS_KEEP);
+  return { ...m, weekly: Object.fromEntries(kept.map((k) => [k, weeks[k]!])) };
+}
+
+/** An artist's totals for one week from every listener's metrics (own activity excluded). */
+export function artistWeekStats(artistUid: string, week: string, entries: readonly ListenerMetrics[]) {
+  const total: Record<WeeklyStat, number> = { plays: 0, visits: 0, taps: 0, follows: 0 };
+  for (const e of entries) {
+    if (e.id === artistUid) continue;
+    const w = e.weekly?.[week];
+    if (!w) continue;
+    for (const k of Object.keys(total) as WeeklyStat[]) {
+      const n = w[k]?.[artistUid] ?? 0;
+      if (Number.isSafeInteger(n) && n > 0) total[k] += k === "follows" ? 1 : n;
+    }
+  }
+  return total;
 }
 
 export function canCountPlay(listenerUid: string | null, ownerId: string): boolean {
