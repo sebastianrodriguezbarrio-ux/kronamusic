@@ -31,6 +31,7 @@ use the editor.
 
 ## Project rules
 
+- Android loads the primary HTTPS domain directly and allows only exact official hosts inside the WebView; keep cleartext disabled to avoid browser handoffs and unencrypted navigation.
 - The whole app renders inside `AppShell` (phone frame, header, mini player, bottom nav) mounted in `__root.tsx`; sheets and modals portal into the frame's overlay element so they never escape the phone on desktop.
 - App state lives in the client-side `KronaProvider` with seeded mock data; profile, songs and media links additionally sync to Appwrite when signed in.
 - Business rules (rewards, costs, limits, upload validation) live as pure functions in `src/lib/krona/rules.ts` with tests beside them, so the UI never hardcodes those numbers.
