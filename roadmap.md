@@ -1,4 +1,6 @@
 # Comunidad y rankings
+- [x] Política de privacidad pública en /privacidad, accesible sin cuenta ni solicitud de permisos.
+- [x] Contacto de privacidad y eliminación añadido con el correo confirmado del propietario.
 - [x] AdMob conectado: unidad intersticial indicada y recompensada previamente guardada; consentimiento, +500 solo al completar, cinco por ventana de 24h y persistencia por cuenta. 92 pruebas aprobadas; flujo con cuenta y puente Android simulados verificado tras recargas, sin impresiones reales. Patrocinadores ficticios retirados.
 - [x] Unidad recompensada rectificada con la captura de AdMob del usuario; aplicación e intersticial coinciden con sus capturas. Límite de cinco recompensados por ventana de 24 horas conservado.
 - [ ] Comprobar anuncios en APK con AdMob (bloqueado: no hay teléfono Android conectado).

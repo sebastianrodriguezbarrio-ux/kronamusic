@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -13,6 +14,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { AppShell } from "@/components/krona/AppShell";
 import { KronaProvider } from "@/lib/krona/store";
+import { isPublicLegalPage } from "@/lib/krona/public-pages";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -139,6 +141,10 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+
+  // Public legal content must not mount account hydration or request device permissions.
+  if (isPublicLegalPage(pathname)) return <Outlet />;
 
   return (
     <QueryClientProvider client={queryClient}>
