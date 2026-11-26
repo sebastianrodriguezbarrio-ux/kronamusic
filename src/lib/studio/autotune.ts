@@ -40,25 +40,49 @@ export function detectPitch(buf: Float32Array, sampleRate: number): number {
   return sampleRate / bestLag;
 }
 
+const tuneCache = new WeakMap<Float32Array, Map<string, Float32Array>>();
+
 /**
- * Offline pitch correction by overlap-add resampling of grains.
- * strength 0..1 (1 = robotic/T-Pain, lower = natural).
+ * Offline pitch correction: decimated pitch detection, median-smoothed glide
+ * between notes (no clicks/octave jumps) and overlap-add grain resampling.
+ * strength 0..1 (1 = hard/robotic, lower = natural). Results are cached per input.
  */
 export function autotune(input: Float32Array, sampleRate: number, opts: { key?: number; scale?: Scale; strength?: number } = {}): Float32Array {
   const { key = 0, scale = "cromatica", strength = 1 } = opts;
-  const size = 2048, hop = 512;
+  const cacheKey = `${key}|${scale}|${strength}|${sampleRate}`;
+  const hit = tuneCache.get(input)?.get(cacheKey);
+  if (hit) return hit;
+  const size = 2048, hop = 512, dec = 4;
+  const frames = Math.max(0, Math.floor((input.length - size) / hop) + 1);
+  // 1) detect pitch on decimated frames (16x cheaper)
+  const small = new Float32Array(size / dec);
+  const raw = new Float32Array(frames);
+  for (let f = 0; f < frames; f++) {
+    const start = f * hop;
+    for (let i = 0; i < small.length; i++) small[i] = input[start + i * dec]!;
+    raw[f] = detectPitch(small, sampleRate / dec);
+  }
+  // 2) median filter removes octave glitches
+  const med = new Float32Array(frames);
+  for (let f = 0; f < frames; f++) {
+    const w: number[] = [];
+    for (let k = f - 2; k <= f + 2; k++) if (k >= 0 && k < frames && raw[k]! > 0) w.push(raw[k]!);
+    med[f] = raw[f]! > 0 && w.length ? w.sort((a, b) => a - b)[w.length >> 1]! : 0;
+  }
+  // 3) smooth the correction ratio (retune speed)
+  const speed = 0.25 + 0.7 * strength;
   const out = new Float32Array(input.length);
   const norm = new Float32Array(input.length);
   const win = new Float32Array(size);
   for (let i = 0; i < size; i++) win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (size - 1));
-  for (let start = 0; start + size < input.length; start += hop) {
+  let ratio = 1;
+  for (let f = 0; f < frames; f++) {
+    const start = f * hop;
+    const freq = med[f]!;
+    let targetRatio = 1;
+    if (freq > 0) targetRatio = 2 ** (Math.log2(snapFrequency(freq, key, scale) / freq) * strength);
+    ratio += (targetRatio - ratio) * (freq > 0 ? speed : 0.3);
     const frame = input.subarray(start, start + size);
-    const f = detectPitch(frame, sampleRate);
-    let ratio = 1;
-    if (f > 0) {
-      const target = snapFrequency(f, key, scale);
-      ratio = 2 ** (Math.log2(target / f) * strength);
-    }
     for (let i = 0; i < size; i++) {
       const pos = (i - size / 2) * ratio + size / 2;
       const p0 = Math.floor(pos);
@@ -69,6 +93,9 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
     }
   }
   for (let i = 0; i < out.length; i++) out[i] = norm[i]! > 1e-3 ? out[i]! / norm[i]! : input[i]!;
+  let m = tuneCache.get(input);
+  if (!m) { m = new Map(); tuneCache.set(input, m); }
+  m.set(cacheKey, out);
   return out;
 }
 
