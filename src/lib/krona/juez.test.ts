@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { juezBoard } from "./juez";
+import { juezBoard, withJuezBonus } from "./juez";
 import type { SharedMessage } from "./social";
 
 let t = 0;
@@ -27,5 +27,9 @@ describe("Juez por juez", () => {
     const b = juezBoard([...base, ev("b", "juez-like", "sa"), ev("b", "juez-inject", "sx", "5"), ev("b", "juez-inject", "sx", "2")]);
     expect(b.hearts["b"]).toBe(0);
     expect(b.injected).toEqual({ sx: 2 });
+  });
+  it("Juez likes and injected hearts add to track likes and Juez likes add plays", () => {
+    const b = juezBoard([...base, ev("b", "juez-like", "sa"), ev("a", "juez-inject", "sa", "1")]);
+    expect(withJuezBonus({ likes: 3, plays: 10 }, b, "sa")).toEqual({ likes: 5, plays: 11 });
   });
 });

@@ -1,3 +1,4 @@
+import { juezBoard, withJuezBonus } from "./juez";
 import {
   createContext,
   useCallback,
@@ -557,13 +558,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!CLOUD_ENABLED || !user) return;
+    const board = juezBoard(social.messages);
     setSongs((prev) =>
       prev.map((s) => ({
         ...s,
-        ...songMetrics(s.id, s.artistId === ME_ID ? user.uid : s.artistId, social.likes),
+        ...withJuezBonus(songMetrics(s.id, s.artistId === ME_ID ? user.uid : s.artistId, social.likes), board, s.id),
       })),
     );
-  }, [social.likes, user]);
+  }, [social.likes, social.messages, user]);
 
   useEffect(() => {
     if (!user) return;
@@ -626,14 +628,15 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     });
     setSongs((ss) => {
       const localById = new Map(ss.map((s) => [s.id, s]));
+      const board = juezBoard(social.messages);
       // Keep the local copy of songs published in this session (it holds all upload details).
       const fresh = remote.map((r) => {
         const l = localById.get(r.id);
         // Session uploads have no byline; remote rows always do.
-        const metrics = songMetrics(
+        const metrics = withJuezBonus(
+          songMetrics(r.id, r.artistId === ME_ID ? (myUid ?? ME_ID) : r.artistId, social.likes),
+          board,
           r.id,
-          r.artistId === ME_ID ? (myUid ?? ME_ID) : r.artistId,
-          social.likes,
         );
         return l && !l.byline
           ? { ...l, cloud: true, cover: r.cover, artistId: r.artistId, ...metrics }

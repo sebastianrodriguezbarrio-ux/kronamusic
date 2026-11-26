@@ -82,3 +82,14 @@ export function juezBoard(messages: readonly SharedMessage[]): JuezBoard {
   }
   return { entries, likes, comments, hearts, injected };
 }
+
+/** Juez likes and injected hearts count as track likes; each Juez like also counts as one play. */
+export function juezSongBonus(board: JuezBoard, songId: string) {
+  const likers = board.likes[songId]?.length ?? 0;
+  return { likes: likers + (board.injected[songId] ?? 0), plays: likers };
+}
+
+export function withJuezBonus(metrics: { likes: number; plays: number }, board: JuezBoard, songId: string) {
+  const b = juezSongBonus(board, songId);
+  return { likes: metrics.likes + b.likes, plays: metrics.plays + b.plays };
+}
