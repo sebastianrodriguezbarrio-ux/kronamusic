@@ -1,6 +1,7 @@
 import { APPWRITE_CONFIG, getAppwrite } from "@/lib/appwrite";
 import type { Models } from "appwrite";
 import type { Artist, Clan, CollabPost } from "./data";
+import type { ListenerMetrics } from "./rules";
 
 export interface PublicProfile extends Artist {
   following: string[];
@@ -11,7 +12,7 @@ export interface SocialSnapshot {
   profiles: PublicProfile[];
   clans: Clan[];
   collabs: CollabPost[];
-  likes: { id: string; songIds: string[] }[];
+  likes: ListenerMetrics[];
   messages: SharedMessage[];
 }
 export interface SharedMessage {
@@ -81,7 +82,7 @@ export async function loadSocial(): Promise<SocialSnapshot> {
     readRows<Clan>(SOCIAL_TABLES.clans),
     // A missing collabs table must not take the rest of the community offline.
     readRows<CollabPost>(SOCIAL_TABLES.collabs).catch(() => [] as CollabPost[]),
-    readRows<{ id: string; songIds: string[] }>(SOCIAL_TABLES.likes),
+    readRows<ListenerMetrics>(SOCIAL_TABLES.likes),
     readRows<SharedMessage>(SOCIAL_TABLES.messages),
   ]);
   return { profiles, clans, collabs: collabs.reverse(), likes, messages };
@@ -121,8 +122,55 @@ export const savePublicProfile = (p: PublicProfile) =>
 export const saveSharedClan = (c: Clan, uid: string) => writeRow(SOCIAL_TABLES.clans, c.id, c, uid);
 export const saveSharedCollab = (p: CollabPost, uid: string) =>
   writeRow(SOCIAL_TABLES.collabs, p.id, p, uid);
+// Serialize each account's writes and read the saved row so likes never erase plays (or vice versa).
+const metricsWrites = new Map<string, Promise<ListenerMetrics>>();
+function updateMetrics(uid: string, update: (current: ListenerMetrics) => ListenerMetrics) {
+  const previous = metricsWrites.get(uid);
+  const task = (previous ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => {
+      const h = await getAppwrite();
+      let current: ListenerMetrics = { id: uid, songIds: [], plays: {} };
+      try {
+        const row = await h.tablesDB.getRow({
+          databaseId: APPWRITE_CONFIG.databaseId,
+          tableId: SOCIAL_TABLES.likes,
+          rowId: uid,
+        });
+        const parsed = JSON.parse(String(row["payload"])) as ListenerMetrics;
+        current = {
+          id: uid,
+          songIds: Array.isArray(parsed.songIds) ? parsed.songIds : [],
+          plays: parsed.plays ?? {},
+        };
+      } catch (error) {
+        if ((error as { code?: number }).code !== 404) throw error;
+      }
+      const next = update(current);
+      await writeRow(SOCIAL_TABLES.likes, uid, next, uid);
+      return next;
+    });
+  metricsWrites.set(uid, task);
+  void task
+    .finally(() => {
+      if (metricsWrites.get(uid) === task) metricsWrites.delete(uid);
+    })
+    .catch(() => undefined);
+  return task;
+}
 export const saveSharedLikes = (uid: string, songIds: string[]) =>
-  writeRow(SOCIAL_TABLES.likes, uid, { id: uid, songIds }, uid);
+  updateMetrics(uid, (current) => ({ ...current, songIds }));
+export const saveSharedPlay = (uid: string, songId: string) =>
+  updateMetrics(uid, (current) => {
+    const previous = current.plays?.[songId] ?? 0;
+    return {
+      ...current,
+      plays: {
+        ...current.plays,
+        [songId]: (Number.isSafeInteger(previous) && previous > 0 ? previous : 0) + 1,
+      },
+    };
+  });
 // Appwrite only lets a browser grant read to itself or all users, so DMs are readable by signed-in
 // users and the app shows each person only the chats they take part in.
 export const saveSharedMessage = (m: SharedMessage) =>

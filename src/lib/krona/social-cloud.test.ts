@@ -1,7 +1,12 @@
 import { SOCIAL_TABLES } from "./social";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ listRows: vi.fn(), updateRow: vi.fn(), createRow: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  listRows: vi.fn(),
+  getRow: vi.fn(),
+  updateRow: vi.fn(),
+  createRow: vi.fn(),
+}));
 vi.mock("@/lib/appwrite", () => ({
   APPWRITE_CONFIG: { databaseId: "db" },
   getAppwrite: async () => ({
@@ -24,17 +29,36 @@ import {
   saveSharedMessage,
   saveSharedCollab,
   savePublicProfile,
+  saveSharedLikes,
+  saveSharedPlay,
   type PublicProfile,
 } from "./social";
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.listRows.mockResolvedValue({ rows: [] });
+  mocks.getRow.mockRejectedValue({ code: 404 });
   mocks.updateRow.mockRejectedValue({ code: 404 });
   mocks.createRow.mockResolvedValue({});
 });
 
 describe("Appwrite social", () => {
+  it("changing likes preserves saved repeated plays", async () => {
+    mocks.getRow.mockResolvedValue({
+      payload: JSON.stringify({ id: "u1", songIds: [], plays: { song: 3 } }),
+    });
+    const saved = await saveSharedLikes("u1", ["song"]);
+    expect(saved).toEqual({ id: "u1", songIds: ["song"], plays: { song: 3 } });
+  });
+  it("each repeated play increments the saved total and preserves likes", async () => {
+    let payload = JSON.stringify({ id: "u1", songIds: ["song"], plays: { song: 3 } });
+    mocks.getRow.mockImplementation(async () => ({ payload }));
+    mocks.updateRow.mockImplementation(async (args: { data: { payload: string } }) => {
+      payload = args.data.payload;
+    });
+    await Promise.all([saveSharedPlay("u1", "song"), saveSharedPlay("u1", "song")]);
+    expect(JSON.parse(payload)).toEqual({ id: "u1", songIds: ["song"], plays: { song: 5 } });
+  });
   it("publica colaboraciones legibles por usuarios y editables solo por el autor", async () => {
     await saveSharedCollab(
       {

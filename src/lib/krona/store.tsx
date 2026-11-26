@@ -13,13 +13,14 @@ import cover6 from "@/assets/cover-6.jpg";
 
 import { useKronaTracks } from "@/hooks/useKronaTracks";
 
-import { boostWaitMs, clanLikes } from "./rules";
+import { boostWaitMs, clanLikes, songMetrics, canCountPlay } from "./rules";
 import {
   loadSocial,
   savePublicProfile,
   saveSharedClan,
   saveSharedCollab,
   saveSharedLikes,
+  saveSharedPlay,
   saveSharedMessage,
   type PublicProfile,
   type SocialSnapshot,
@@ -146,6 +147,7 @@ interface KronaState {
   song: (id: string) => Song | undefined;
   liked: Set<string>;
   toggleLike: (songId: string) => void;
+  recordPlay: (songId: string) => void;
   /** Adds the song; with a session and a public media link it is also saved to Appwrite. */
   addSong: (song: Song, opts?: { coverFile?: File | null; audioFile?: File | null }) => void;
   removeSong: (songId: string) => Promise<boolean>;
@@ -251,7 +253,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!CLOUD_ENABLED) return;
     setChatsAccount(null);
-    if (!user) { setChats([]); return; }
+    if (!user) {
+      setChats([]);
+      return;
+    }
     let restoredChats: Chat[] = [];
     try {
       const saved = localStorage.getItem(`krona_chats_${user.uid}`);
@@ -262,7 +267,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, [user?.uid]);
   useEffect(() => {
     if (!user || chatsAccount !== user.uid) return;
-    try { localStorage.setItem(`krona_chats_${user.uid}`, JSON.stringify(chats)); } catch {}
+    try {
+      localStorage.setItem(`krona_chats_${user.uid}`, JSON.stringify(chats));
+    } catch {}
   }, [chats, chatsAccount, user?.uid]);
   const today = dayKey(new Date());
   const uploadQuota = rollQuota(uploadQuotaRaw, today);
@@ -353,7 +360,16 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       .then((cp) => {
         if (!alive) return;
         if (!cp) {
-          setProfile((p) => ({ ...p, name: user.name, handle: `@${user.uid.slice(-8)}`, bio: "", city: "", avatar: undefined, banner: undefined, links: { bandlab: "", spotify: "", instagram: "", youtube: "" } }));
+          setProfile((p) => ({
+            ...p,
+            name: user.name,
+            handle: `@${user.uid.slice(-8)}`,
+            bio: "",
+            city: "",
+            avatar: undefined,
+            banner: undefined,
+            links: { bandlab: "", spotify: "", instagram: "", youtube: "" },
+          }));
           setProfileReady(user.uid);
           return;
         }
@@ -489,7 +505,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setSongs((prev) =>
       prev.map((s) => ({
         ...s,
-        likes: social.likes.reduce((n, l) => n + Number(l.songIds.includes(s.id)), 0),
+        ...songMetrics(s.id, s.artistId === ME_ID ? user.uid : s.artistId, social.likes),
       })),
     );
   }, [social.likes, user]);
@@ -546,13 +562,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const fresh = remote.map((r) => {
         const l = localById.get(r.id);
         // Session uploads have no byline; remote rows always do.
-        const likes = social.likes.reduce(
-          (n, entry) => n + Number(entry.songIds.includes(r.id)),
-          0,
+        const metrics = songMetrics(
+          r.id,
+          r.artistId === ME_ID ? (myUid ?? ME_ID) : r.artistId,
+          social.likes,
         );
         return l && !l.byline
-          ? { ...l, cloud: true, cover: r.cover, artistId: r.artistId, likes }
-          : { ...r, likes, plays: l?.plays ?? r.plays };
+          ? { ...l, cloud: true, cover: r.cover, artistId: r.artistId, ...metrics }
+          : { ...r, ...metrics };
       });
       const ids = new Set(fresh.map((r) => r.id));
       return [...fresh, ...ss.filter((s) => !ids.has(s.id) && !s.cloud)];
@@ -825,11 +842,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       }
       liking.current = true;
       void saveSharedLikes(uid, [...next])
-        .then(() => {
+        .then((saved) => {
           setLiked(next);
           setSocial((prev) => ({
             ...prev,
-            likes: [...prev.likes.filter((l) => l.id !== uid), { id: uid, songIds: [...next] }],
+            likes: [...prev.likes.filter((l) => l.id !== uid), saved],
           }));
         })
         .catch(() => toast("No se pudo guardar el like", "error"))
@@ -1226,6 +1243,30 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     [following, publicProfile, socialReady, user?.uid, toast],
   );
   const followers = registeredArtists.filter((a) => user && a.following.includes(user.uid));
+  const recordPlay = useCallback(
+    (songId: string) => {
+      const uid = userRef.current?.uid ?? null;
+      const target = song(songId);
+      if (
+        !uid ||
+        !target ||
+        !CLOUD_ENABLED ||
+        socialReady !== uid ||
+        !canCountPlay(uid, target.artistId === ME_ID ? uid : target.artistId)
+      )
+        return;
+      void saveSharedPlay(uid, songId)
+        .then((saved) => {
+          if (userRef.current?.uid !== uid) return;
+          setSocial((prev) => ({
+            ...prev,
+            likes: [...prev.likes.filter((l) => l.id !== uid), saved],
+          }));
+        })
+        .catch(() => toast("No se pudo guardar la reproducción", "error"));
+    },
+    [song, socialReady, toast],
+  );
   const scoredClans = clans.map((c) => ({ ...c, points: clanLikes(c.memberIds, songs) }));
 
   const value: KronaState = {
@@ -1241,6 +1282,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     song,
     liked,
     toggleLike,
+    recordPlay,
     addSong,
     removeSong,
     boostSong,
@@ -1337,8 +1379,14 @@ interface PlayerState {
 const PlayerContext = (ctxStore.__kronaPlayerCtx ??= createContext<PlayerState | null>(null));
 
 function PlayerProvider({ children }: { children: ReactNode }) {
-  const { song, profile, toast } = useKrona();
+  const { song, profile, toast, recordPlay } = useKrona();
+  const recordPlayRef = useRef(recordPlay);
+  recordPlayRef.current = recordPlay;
+  const countedPlay = useRef(false);
   const [songId, setSongId] = useState<string | null>(null);
+  useEffect(() => {
+    countedPlay.current = false;
+  }, [songId]);
   const [mode, setModeState] = useState<PlayMode>("snippet");
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
@@ -1411,11 +1459,16 @@ function PlayerProvider({ children }: { children: ReactNode }) {
     };
     const onTime = () => {
       const pos = el.currentTime - offsetRef.current;
+      if (!el.paused && pos > 0 && !countedPlay.current && songId) {
+        countedPlay.current = true;
+        recordPlayRef.current(songId);
+      }
       if (pos >= durationRef.current) {
         el.pause();
         setPlaying(false);
         setPosition(0);
         startAt();
+        countedPlay.current = false;
         return;
       }
       setPosition(Math.max(0, pos));
@@ -1423,6 +1476,8 @@ function PlayerProvider({ children }: { children: ReactNode }) {
     const onEnded = () => {
       setPlaying(false);
       setPosition(0);
+      startAt();
+      countedPlay.current = false;
     };
     const onError = () => {
       setPlaying(false);

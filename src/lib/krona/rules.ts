@@ -332,3 +332,38 @@ export function clanLikes(
     return sum + Math.max(0, song.likes);
   }, 0);
 }
+
+export interface ListenerMetrics {
+  id: string;
+  songIds: string[];
+  plays?: Record<string, number>;
+}
+
+export function canCountPlay(listenerUid: string | null, ownerId: string): boolean {
+  return Boolean(listenerUid && listenerUid !== ownerId && !ownerId.startsWith("cloud:"));
+}
+
+export function songMetrics(songId: string, ownerUid: string, entries: readonly ListenerMetrics[]) {
+  return entries.reduce(
+    (total, entry) => {
+      const plays = entry.plays?.[songId] ?? 0;
+      return {
+        likes: total.likes + Number(entry.songIds.includes(songId)),
+        plays:
+          total.plays +
+          (entry.id !== ownerUid && Number.isSafeInteger(plays) && plays > 0 ? plays : 0),
+      };
+    },
+    { likes: 0, plays: 0 },
+  );
+}
+
+export function rankArtists<T extends { id: string }>(
+  artists: readonly T[],
+  songs: readonly { id: string; artistId: string; likes: number; plays: number }[],
+): T[] {
+  const totals = new Map(artists.map((a) => [a.id, clanLikes([a.id], songs)]));
+  return [...artists].sort(
+    (a, b) => (totals.get(b.id) ?? 0) - (totals.get(a.id) ?? 0) || a.id.localeCompare(b.id),
+  );
+}

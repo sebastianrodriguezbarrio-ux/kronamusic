@@ -16,7 +16,7 @@ import {
 } from "@/components/krona/ui";
 import { EqBars } from "@/components/krona/Waveform";
 import { formatCount, ME_ID, type Artist } from "@/lib/krona/data";
-import { clanLikes, GENRES } from "@/lib/krona/rules";
+import { clanLikes, GENRES, rankArtists } from "@/lib/krona/rules";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
@@ -58,12 +58,14 @@ function Rankings() {
 
   const topArtists = useMemo(
     () =>
-      artists
-        .filter((a) => a.role === "Artista")
-        .filter((a) => a.id !== ME_ID || profile.prefs.showInRankings)
-        .filter((a) => filter === "Todos" || a.genre === filter)
-        .sort((a, b) => b.votes - a.votes),
-    [artists, filter, profile.prefs.showInRankings],
+      rankArtists(
+        artists
+          .filter((a) => a.role === "Artista")
+          .filter((a) => a.id !== ME_ID || profile.prefs.showInRankings)
+          .filter((a) => filter === "Todos" || a.genre === filter),
+        songs,
+      ),
+    [artists, songs, filter, profile.prefs.showInRankings],
   );
   const topSongs = useMemo(
     () =>
@@ -140,12 +142,15 @@ function Rankings() {
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <span className="font-display text-sm font-bold tabular-nums">
-                      {formatCount(a.votes)}
+                      {formatCount(artistLikes.get(a.id) ?? 0)}
                     </span>
-                    <span className="text-[10px] text-muted-foreground">votos</span>
+                    <span className="text-[10px] text-muted-foreground">likes</span>
                     <span className="flex items-center gap-1 text-xs font-semibold tabular-nums text-primary">
-                      <Heart className="size-3 shrink-0" aria-hidden="true" />
-                      {formatCount(artistLikes.get(a.id) ?? 0)} likes
+                      <Play className="size-3 shrink-0" aria-hidden="true" />
+                      {formatCount(
+                        songs.filter((s) => s.artistId === a.id).reduce((n, s) => n + s.plays, 0),
+                      )}{" "}
+                      reprod.
                     </span>
                     <Trend value={a.trend} />
                   </div>
