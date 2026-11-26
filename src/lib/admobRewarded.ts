@@ -3,8 +3,8 @@ import { AD_REWARD_KRONES } from "./krona/rules";
 
 export const ADMOB_KRONA_CONFIG = {
   appId: "ca-app-pub-1734479041134442~6979476237",
-  // Existing rewarded unit saved in this project; the app ID with ~ is not an ad unit.
-  rewarded500KronoAdUnitId: "ca-app-pub-1734479041134442/8182992676",
+  // Rewarded unit confirmed in the user's AdMob creation screenshot.
+  rewarded500KronoAdUnitId: "ca-app-pub-1734479041134442/3369361687",
   interstitialAdUnitId: "ca-app-pub-1734479041134442/9719147617",
   useTestAdInDebug: !import.meta.env.PROD,
 };

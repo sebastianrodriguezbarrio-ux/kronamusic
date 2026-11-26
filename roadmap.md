@@ -1,6 +1,6 @@
 # Comunidad y rankings
 - [x] AdMob conectado: unidad intersticial indicada y recompensada previamente guardada; consentimiento, +500 solo al completar, cinco por ventana de 24h y persistencia por cuenta. 92 pruebas aprobadas; flujo con cuenta y puente Android simulados verificado tras recargas, sin impresiones reales. Patrocinadores ficticios retirados.
-- [ ] Confirmar unidad recompensada previamente guardada (bloqueado: el usuario envió el ID de aplicación con ~, no confirmó el ID de unidad con /).
+- [x] Unidad recompensada rectificada con la captura de AdMob del usuario; aplicación e intersticial coinciden con sus capturas. Límite de cinco recompensados por ventana de 24 horas conservado.
 - [ ] Comprobar anuncios en APK con AdMob (bloqueado: no hay teléfono Android conectado).
 - [x] Estudio interno reemplazado por «Abrir en BandLab»; pruebas de apertura Android con/sin instalación y navegación web con sesión simulada; grabaciones locales conservadas.
 - [x] Estudio: cuatro pistas, grabación sincronizada con cuenta atrás, formas de onda, presets, mezcla por pista, exportación estéreo con nota estimada y envío a publicación; permisos al entrar. Comprobado con cuenta real temporal: beat + voz, WAV estéreo La, guardado tras recargar y envío a Demos; 77 pruebas aprobadas.
