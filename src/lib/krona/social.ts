@@ -27,7 +27,7 @@ export interface SharedMessage {
 export const SOCIAL_TABLES = {
   profiles: "6b0783730013d763f4b9",
   clans: "6b0784d70036540c5c44",
-  collabs: "6b078467003b0be3addc",
+  collabs: "6b078467003b8be3addc",
   likes: "6b0785350006e2a2e0e6",
   messages: "6b0786f7003d656bec00",
 } as const;
