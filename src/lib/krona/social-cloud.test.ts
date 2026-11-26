@@ -1,3 +1,4 @@
+import { SOCIAL_TABLES } from "./social";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ listRows: vi.fn(), updateRow: vi.fn(), createRow: vi.fn() }));
@@ -49,7 +50,7 @@ describe("Appwrite social", () => {
     );
     expect(mocks.createRow).toHaveBeenCalledWith(
       expect.objectContaining({
-        tableId: "krona_collabs",
+        tableId: SOCIAL_TABLES.collabs,
         rowId: "p1",
         permissions: ["read(users)", "update(user:u1)", "delete(user:u1)"],
       }),
@@ -96,7 +97,7 @@ describe("Appwrite social", () => {
   });
   it("lee todos los perfiles, más allá de cien, sin confiar en un ID falsificado", async () => {
     mocks.listRows.mockImplementation(async (args: { tableId: string; queries: string[] }) => {
-      if (args.tableId !== "krona_profiles") return { rows: [] };
+      if (args.tableId !== SOCIAL_TABLES.profiles) return { rows: [] };
       if (args.queries.includes("cursor:u99"))
         return {
           rows: [

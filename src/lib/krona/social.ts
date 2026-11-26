@@ -25,11 +25,11 @@ export interface SharedMessage {
 
 // Each table has one required string column, payload. Never store email/session data here.
 export const SOCIAL_TABLES = {
-  profiles: "krona_profiles",
-  clans: "krona_clans",
-  collabs: "krona_collabs",
-  likes: "krona_likes",
-  messages: "krona_messages",
+  profiles: "6b0783730013d763f4b9",
+  clans: "6b0784d70036540c5c44",
+  collabs: "6b078467003b0be3addc",
+  likes: "6b0785350006e2a2e0e6",
+  messages: "6b0786f7003d656bec00",
 } as const;
 type Table = (typeof SOCIAL_TABLES)[keyof typeof SOCIAL_TABLES];
 
@@ -79,7 +79,8 @@ export async function loadSocial(): Promise<SocialSnapshot> {
   const [profiles, clans, collabs, likes, messages] = await Promise.all([
     readRows<PublicProfile>(SOCIAL_TABLES.profiles),
     readRows<Clan>(SOCIAL_TABLES.clans),
-    readRows<CollabPost>(SOCIAL_TABLES.collabs),
+    // A missing collabs table must not take the rest of the community offline.
+    readRows<CollabPost>(SOCIAL_TABLES.collabs).catch(() => [] as CollabPost[]),
     readRows<{ id: string; songIds: string[] }>(SOCIAL_TABLES.likes),
     readRows<SharedMessage>(SOCIAL_TABLES.messages),
   ]);
