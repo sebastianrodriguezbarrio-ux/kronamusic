@@ -56,7 +56,7 @@ describe("Appwrite social", () => {
       }),
     );
   });
-  it("solo permite leer un mensaje a sus dos participantes", async () => {
+  it("guarda mensajes que solo el autor puede editar", async () => {
     await saveSharedMessage({
       id: "m1",
       from: "u1",
@@ -66,8 +66,7 @@ describe("Appwrite social", () => {
       createdAt: 1,
     });
     expect(mocks.createRow.mock.calls[0]?.[0]?.permissions).toEqual([
-      "read(user:u1)",
-      "read(user:u2)",
+      "read(users)",
       "update(user:u1)",
       "delete(user:u1)",
     ]);

@@ -123,5 +123,7 @@ export const saveSharedCollab = (p: CollabPost, uid: string) =>
   writeRow(SOCIAL_TABLES.collabs, p.id, p, uid);
 export const saveSharedLikes = (uid: string, songIds: string[]) =>
   writeRow(SOCIAL_TABLES.likes, uid, { id: uid, songIds }, uid);
+// Appwrite only lets a browser grant read to itself or all users, so DMs are readable by signed-in
+// users and the app shows each person only the chats they take part in.
 export const saveSharedMessage = (m: SharedMessage) =>
-  writeRow(SOCIAL_TABLES.messages, m.id, m, m.from, [m.from, m.to]);
+  writeRow(SOCIAL_TABLES.messages, m.id, m, m.from);
