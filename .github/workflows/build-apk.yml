@@ -35,9 +35,17 @@ jobs:
 
       - name: Setup Capacitor and AdMob for Android
         run: |
-          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/app-launcher@8 @capacitor-community/admob@8
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/app-launcher@8 @capacitor-community/admob@8 @capacitor/local-notifications@8
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
+          mkdir -p android/app/src/main/res/drawable
+          cat > android/app/src/main/res/drawable/ic_stat_krona.xml <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="#FFFFFFFF" android:pathData="M4.5,9.5 h3.5 a1.5,1.5 0 0 1 1.5,1.5 v6.5 a1.5,1.5 0 0 1 -1.5,1.5 h-3.5 a1.5,1.5 0 0 1 -1.5,-1.5 v-6.5 a1.5,1.5 0 0 1 1.5,-1.5 z"/>
+            <path android:fillColor="#FFFFFFFF" android:pathData="M16,9.5 h3.5 a1.5,1.5 0 0 1 1.5,1.5 v6.5 a1.5,1.5 0 0 1 -1.5,1.5 h-3.5 a1.5,1.5 0 0 1 -1.5,-1.5 v-6.5 a1.5,1.5 0 0 1 1.5,-1.5 z"/>
+          </vector>
+          XML
+          sed -i 's/^          //' android/app/src/main/res/drawable/ic_stat_krona.xml
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f "$MANIFEST" ]; then
             node -e '

@@ -14,7 +14,7 @@ async function showSystem(body: string) {
       const { LocalNotifications } = await import("@capacitor/local-notifications");
       const perm = await LocalNotifications.checkPermissions();
       if (perm.display !== "granted") return;
-      await LocalNotifications.schedule({ notifications: [{ id: nextId++, title: "KRONA", body }] });
+      await LocalNotifications.schedule({ notifications: [{ id: nextId++, title: "KRONA", body, smallIcon: "ic_stat_krona", iconColor: "#B8FF00" }] });
       return;
     }
     if ("Notification" in window && Notification.permission === "granted" && document.hidden)
