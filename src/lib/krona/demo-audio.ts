@@ -1,7 +1,7 @@
-import { encodeWav } from "@/lib/studio/autotune";
+import { encodeMp3 } from "./audio-conversion";
 import { DEMO_SECONDS } from "./arena";
 
-/** Decode and upload only the chosen demo segment, never the original song. */
+/** Decode, crop and encode only the chosen demo segment; never upload the original song. */
 export async function prepareDemo(file: File | undefined, url: string | undefined, start: number) {
   const input =
     file ??
@@ -17,15 +17,10 @@ export async function prepareDemo(file: File | undefined, url: string | undefine
       Math.max(0, Math.min(start, decoded.duration - DEMO_SECONDS)) * decoded.sampleRate,
     );
     const length = Math.min(decoded.length - offset, DEMO_SECONDS * decoded.sampleRate);
-    const samples = new Float32Array(length);
-    for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
-      const data = decoded.getChannelData(channel);
-      for (let i = 0; i < length; i++)
-        samples[i] = (samples[i] ?? 0) + (data[offset + i] ?? 0) / decoded.numberOfChannels;
-    }
-    const output = new File([encodeWav(samples, decoded.sampleRate)], "demo.wav", {
-      type: "audio/wav",
-    });
+    const channels = Array.from({ length: Math.min(2, decoded.numberOfChannels) }, (_, channel) =>
+      decoded.getChannelData(channel).subarray(offset, offset + length),
+    );
+    const output = await encodeMp3(channels, decoded.sampleRate, "demo.mp3");
     return {
       file: output,
       url: URL.createObjectURL(output),
