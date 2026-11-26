@@ -12,6 +12,8 @@ import {
 import cover6 from "@/assets/cover-6.jpg";
 
 import { useKronaTracks } from "@/hooks/useKronaTracks";
+import { emptyProfile, registrationError, userHandle } from "./identity";
+import { commentCount, messageChat, sharedComments } from "./conversations";
 
 import { boostWaitMs, clanLikes, songMetrics, canCountPlay } from "./rules";
 import {
@@ -116,7 +118,13 @@ interface KronaState {
   authOpen: boolean;
   setAuthOpen: (open: boolean) => void;
   signIn: (email: string, password: string) => Promise<string | null>;
-  signUp: (email: string, password: string, name: string) => Promise<string | null>;
+  signUp: (
+    email: string,
+    password: string,
+    name: string,
+    bio: string,
+    avatar?: File | null,
+  ) => Promise<string | null>;
   signOut: () => Promise<void>;
   myMedia: MediaItem[];
   saveMediaLink: (item: Omit<MediaItem, "id" | "createdAt" | "ownerUid">) => Promise<boolean>;
@@ -155,7 +163,7 @@ interface KronaState {
   /** Uploads a photo to the cloud (or keeps it on the phone) and returns a permanent URL. */
   uploadImage: (file: File) => Promise<string>;
   comments: Comment[];
-  addComment: (songId: string, text: string, tags: string[]) => void;
+  addComment: (songId: string, text: string, tags: string[]) => Promise<boolean>;
   duelVotes: Record<string, "a" | "b">;
   voteDuel: (duelId: string, side: "a" | "b") => void;
   clans: Clan[];
@@ -167,7 +175,7 @@ interface KronaState {
   addCollab: (post: Omit<CollabPost, "id" | "authorId" | "time" | "replies">) => Promise<boolean>;
   chats: Chat[];
   typing: Record<string, boolean>;
-  sendMessage: (chatId: string, text: string) => void;
+  sendMessage: (chatId: string, text: string) => Promise<boolean>;
   markRead: (chatId: string) => void;
   openDirectChat: (artistId: string, opener?: string) => string;
   deleteChat: (chatId: string) => void;
@@ -206,7 +214,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   kronesRef.current = krones;
   const [songs, setSongs] = useState<Song[]>(CLOUD_ENABLED ? [] : SONGS);
   const [liked, setLiked] = useState<Set<string>>(() => new Set(["s3", "s7"]));
-  const [comments, setComments] = useState<Comment[]>(COMMENTS);
+  const [comments, setComments] = useState<Comment[]>(CLOUD_ENABLED ? [] : COMMENTS);
+  const legacyComments = useRef<Comment[]>([]);
   const [duelVotes, setDuelVotes] = useState<Record<string, "a" | "b">>({});
   const [clans, setClans] = useState<Clan[]>(CLOUD_ENABLED ? [] : CLANS);
   const [myClanId, setMyClanId] = useState<string | null>(null);
@@ -274,19 +283,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const today = dayKey(new Date());
   const uploadQuota = rollQuota(uploadQuotaRaw, today);
   const rewardAds = rollRewardAds(rewardAdsRaw, today);
-  const [profile, setProfile] = useState<Profile>({
-    name: "Kairo Vex",
-    handle: "@kairovex",
-    bio: "Trap desde la azotea. Medellín ⚡ Lima Ácida.",
-    city: "Medellín",
-    links: {
-      bandlab: "https://www.bandlab.com/kairovex",
-      spotify: "https://open.spotify.com",
-      instagram: "https://instagram.com/kairovex",
-      youtube: "",
-    },
-    prefs: { duelNotifications: true, showInRankings: true, autoplay: false, demoAudio: true },
-  });
+  const [profile, setProfile] = useState<Profile>(() => emptyProfile());
 
   const profileRef = useRef(profile);
   profileRef.current = profile;
@@ -298,7 +295,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const k = Number(window.localStorage.getItem("krona_krones"));
       if (Number.isFinite(k) && k > 0) setKrones(k);
       const raw = window.localStorage.getItem("krona_profile");
-      if (raw) setProfile((p) => ({ ...p, ...(JSON.parse(raw) as Partial<Profile>) }));
+      if (raw && !CLOUD_ENABLED)
+        setProfile((p) => ({ ...p, ...(JSON.parse(raw) as Partial<Profile>) }));
     } catch {
       /* ignore */
     }
@@ -360,28 +358,19 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       .then((cp) => {
         if (!alive) return;
         if (!cp) {
-          setProfile((p) => ({
-            ...p,
-            name: user.name,
-            handle: `@${user.uid.slice(-8)}`,
-            bio: "",
-            city: "",
-            avatar: undefined,
-            banner: undefined,
-            links: { bandlab: "", spotify: "", instagram: "", youtube: "" },
-          }));
+          setProfile(emptyProfile(user.name));
           setProfileReady(user.uid);
           return;
         }
-        setProfile((p) => ({
-          ...p,
-          name: cp.name || p.name,
-          handle: cp.handle || p.handle,
-          bio: cp.bio ?? p.bio,
-          city: cp.city || p.city,
-          avatar: cp.avatarUrl ?? p.avatar,
-          banner: cp.bannerUrl ?? p.banner,
-          links: { ...p.links, ...(cp.links as Partial<Profile["links"]> | undefined) },
+        setProfile(() => ({
+          ...emptyProfile(user.name),
+          name: cp.name || user.name,
+          handle: cp.handle || userHandle(cp.name || user.name),
+          bio: cp.bio ?? "",
+          city: cp.city ?? "",
+          avatar: cp.avatarUrl ?? undefined,
+          banner: cp.bannerUrl ?? undefined,
+          links: { ...emptyProfile().links, ...cp.links },
         }));
         setProfileReady(user.uid);
       })
@@ -400,6 +389,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setSocialError(null);
     setSocial({ profiles: [], clans: [], collabs: [], likes: [], messages: [] });
     if (!CLOUD_ENABLED || !user) return;
+    setComments([]);
     setFollowing(new Set());
     setLiked(new Set());
     setMyClanId(null);
@@ -512,12 +502,13 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!user) return;
-    const messages = social.messages.filter((m) => m.from === user.uid || m.to === user.uid);
+    const messages = social.messages.filter((m) => messageChat(m, user.uid, myClanId));
     setChats((prev) => {
       let next = [...prev];
       for (const m of messages.sort((a, b) => a.createdAt - b.createdAt)) {
-        const other = m.from === user.uid ? m.to : m.from;
-        const chatId = `dm-${other}`;
+        const target = messageChat(m, user.uid, myClanId);
+        if (!target) continue;
+        const chatId = target.id;
         const msg = {
           id: m.id,
           from: m.from === user.uid ? "me" : m.from,
@@ -538,9 +529,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
             )
           : [
               {
-                id: chatId,
-                kind: "direct",
-                artistId: other,
+                ...target,
                 unread: Number(m.from !== user.uid),
                 messages: [msg],
               },
@@ -549,6 +538,13 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
+  }, [social.messages, user, myClanId]);
+
+  useEffect(() => {
+    if (!CLOUD_ENABLED || !user) return;
+    const shared = sharedComments(social.messages, user.uid);
+    const ids = new Set(shared.map((c) => c.id));
+    setComments([...shared, ...legacyComments.current.filter((c) => !ids.has(c.id))]);
   }, [social.messages, user]);
 
   // Tracks saved in Appwrite, merged on top of the demo catalog.
@@ -590,10 +586,20 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const signUp = useCallback(
-    async (email: string, password: string, name: string) => {
+    async (email: string, password: string, name: string, bio: string, avatar?: File | null) => {
+      const error = registrationError(name, bio);
+      if (error) return error;
       try {
         const u = await signUpEmail(email, password, name);
-        const p = { ...profileRef.current, name: name.trim() || profileRef.current.name };
+        const p = emptyProfile(name, bio);
+        if (avatar) {
+          const { uploadCoverImage } = await import("@/lib/appwrite");
+          try {
+            p.avatar = await uploadCoverImage(avatar, u.uid);
+          } catch {
+            toast("Tu cuenta se creó, pero debes volver a subir la foto desde tu perfil", "error");
+          }
+        }
         setProfile(p);
         await saveProfile({
           name: p.name,
@@ -603,7 +609,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           avatarUrl: p.avatar ?? null,
           bannerUrl: p.banner ?? null,
           links: p.links,
-        }).catch(() => {});
+        }).catch(() =>
+          toast("Tu cuenta se creó, pero debes guardar tu perfil nuevamente", "error"),
+        );
         setUser(u);
         toast("Cuenta creada");
         return null;
@@ -960,13 +968,49 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     [user, toast],
   );
 
-  const addComment = useCallback((songId: string, text: string, tags: string[]) => {
-    setComments((c) => [
-      { id: `c${Date.now()}`, songId, authorId: ME_ID, text, tags, time: "ahora" },
-      ...c,
-    ]);
-    setSongs((ss) => ss.map((s) => (s.id === songId ? { ...s, comments: s.comments + 1 } : s)));
-  }, []);
+  const addComment = useCallback(
+    async (songId: string, text: string, tags: string[]) => {
+      if (!text.trim() && !tags.length) return false;
+      const uid = userRef.current?.uid;
+      const c = {
+        id: `c${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
+        songId,
+        authorId: ME_ID,
+        text: text.trim(),
+        tags,
+        time: nowLabel(),
+      };
+      if (!CLOUD_ENABLED) {
+        setComments((prev) => [c, ...prev]);
+        return true;
+      }
+      if (!uid) return false;
+      const shared = {
+        id: c.id,
+        kind: "comment" as const,
+        from: uid,
+        to: "",
+        songId,
+        text: c.text,
+        tags,
+        time: c.time,
+        createdAt: Date.now(),
+      };
+      try {
+        await saveSharedMessage(shared);
+        if (userRef.current?.uid !== uid) return false;
+        setSocial((prev) => ({
+          ...prev,
+          messages: [...prev.messages.filter((m) => m.id !== shared.id), shared],
+        }));
+        return true;
+      } catch {
+        toast("No se pudo enviar el comentario; inténtalo de nuevo", "error");
+        return false;
+      }
+    },
+    [toast],
+  );
   // Comments and promotions survive reloads on this phone.
   const commentsRestored = useRef(false);
   useEffect(() => {
@@ -974,6 +1018,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const raw = window.localStorage.getItem("krona_comments");
       if (raw) {
         const saved = JSON.parse(raw) as Comment[];
+        legacyComments.current = saved;
         const ids = new Set(saved.map((c) => c.id));
         setComments((c) => [...saved, ...c.filter((x) => !ids.has(x.id))]);
       }
@@ -983,7 +1028,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     commentsRestored.current = true;
   }, []);
   useEffect(() => {
-    if (!commentsRestored.current) return;
+    if (!commentsRestored.current || CLOUD_ENABLED) return;
     try {
       const mine = comments.filter((c) => c.authorId === ME_ID).slice(0, 300);
       window.localStorage.setItem("krona_comments", JSON.stringify(mine));
@@ -1006,10 +1051,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       let changed = false;
       const next = ss.map((s) => {
         const at = boosts[s.id];
-        const n = comments.filter((c) => c.songId === s.id).length;
+        const n = commentCount(comments, s.id);
         const patch: Partial<Song> = {};
         if (at && s.boostedAt !== at) patch.boostedAt = at;
-        if (n > s.comments) patch.comments = n;
+        if (s.comments !== n) patch.comments = n;
         if (Object.keys(patch).length) {
           changed = true;
           return { ...s, ...patch };
@@ -1018,7 +1063,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       });
       return changed ? next : ss;
     });
-  }, [songs.length, comments]);
+  }, [songs, comments]);
 
   const voteDuel = useCallback(
     (duelId: string, side: "a" | "b") => {
@@ -1137,9 +1182,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const sendMessage = useCallback(
-    (chatId: string, text: string) => {
-      if (!text.trim()) return;
+    async (chatId: string, text: string) => {
+      if (!text.trim()) return false;
       const chat = chats.find((c) => c.id === chatId);
+      if (!chat) return false;
+      if (chat.kind === "clan" && chat.clanId !== myClanId) {
+        toast("Debes pertenecer al clan para enviar mensajes", "error");
+        return false;
+      }
       const uid = userRef.current?.uid;
       const msg = {
         id: `m${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
@@ -1149,15 +1199,40 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       };
       const append = () =>
         setChats((cs) =>
-          cs.map((c) => (c.id === chatId ? { ...c, messages: [...c.messages, msg] } : c)),
+          cs.map((c) =>
+            c.id === chatId && !c.messages.some((m) => m.id === msg.id)
+              ? { ...c, messages: [...c.messages, msg] }
+              : c,
+          ),
         );
-      if (CLOUD_ENABLED && uid && chat?.kind === "direct" && chat.artistId) {
-        void saveSharedMessage({ ...msg, from: uid, to: chat.artistId, createdAt: Date.now() })
-          .then(append)
-          .catch(() => toast("No se pudo enviar el mensaje", "error"));
-      } else append();
+      if (!CLOUD_ENABLED) {
+        append();
+        return true;
+      }
+      if (!uid) return false;
+      const shared = {
+        ...msg,
+        from: uid,
+        to: chat.artistId ?? "",
+        kind: chat.kind,
+        ...(chat.kind === "clan" && chat.clanId ? { clanId: chat.clanId } : {}),
+        createdAt: Date.now(),
+      };
+      try {
+        await saveSharedMessage(shared);
+        if (userRef.current?.uid !== uid) return false;
+        append();
+        setSocial((prev) => ({
+          ...prev,
+          messages: [...prev.messages.filter((m) => m.id !== shared.id), shared],
+        }));
+        return true;
+      } catch {
+        toast("No se pudo enviar el mensaje; inténtalo de nuevo", "error");
+        return false;
+      }
     },
-    [chats, toast],
+    [chats, toast, myClanId],
   );
 
   const markRead = useCallback((chatId: string) => {

@@ -43,6 +43,42 @@ beforeEach(() => {
 });
 
 describe("Appwrite social", () => {
+  it("guarda mensajes del clan y comentarios en la tabla compartida existente", async () => {
+    await saveSharedMessage({
+      id: "clanmsg",
+      kind: "clan",
+      clanId: "clan1",
+      from: "u1",
+      to: "",
+      text: "Hola clan",
+      time: "12:00",
+      createdAt: 1,
+    });
+    await saveSharedMessage({
+      id: "comment",
+      kind: "comment",
+      songId: "song1",
+      from: "u1",
+      to: "",
+      text: "Buen tema",
+      tags: [],
+      time: "12:00",
+      createdAt: 2,
+    });
+    const rows = mocks.createRow.mock.calls.map((call) => call[0]);
+    expect(rows.map((row) => row.tableId)).toEqual([
+      SOCIAL_TABLES.messages,
+      SOCIAL_TABLES.messages,
+    ]);
+    expect(JSON.parse(rows[0]?.data.payload ?? "{}")).toMatchObject({
+      kind: "clan",
+      clanId: "clan1",
+    });
+    expect(JSON.parse(rows[1]?.data.payload ?? "{}")).toMatchObject({
+      kind: "comment",
+      songId: "song1",
+    });
+  });
   it("changing likes preserves saved repeated plays", async () => {
     mocks.getRow.mockResolvedValue({
       payload: JSON.stringify({ id: "u1", songIds: [], plays: { song: 3 } }),

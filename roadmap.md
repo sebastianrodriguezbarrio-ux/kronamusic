@@ -1,4 +1,5 @@
 # Comunidad y rankings
+- [x] Mensajes de clan y comentarios compartidos comprobados entre dos cuentas y tras recargar; contador real y registro con nombre, @, descripción y foto elegida.
 - [x] Likes y reproducciones sincronizados en Appwrite; repetición y recarga verificadas con cuenta real, exclusión del autor cubierta por pruebas.
 - [x] Conexión preparada para publicaciones compartidas, directorio de perfiles, follows, likes y mensajes directos.
 - [x] Perfiles con seguir, mensajes, canciones, clan y logros reales; seguidores y seguidos en mi perfil.

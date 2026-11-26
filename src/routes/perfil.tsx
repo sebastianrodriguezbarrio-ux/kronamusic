@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import banner from "@/assets/profile-banner.jpg";
 import {
   ClanBadge,
   Coin,
@@ -208,11 +207,11 @@ function Perfil() {
     <div className="no-scrollbar h-full overflow-y-auto pb-6">
       {/* Banner */}
       <div className="relative h-36">
-        <img
-          src={profile.banner ?? banner}
-          alt="Banner del perfil"
-          className="size-full object-cover"
-        />
+        {profile.banner ? (
+          <img src={profile.banner} alt="Banner del perfil" className="size-full object-cover" />
+        ) : (
+          <div className="size-full bg-elevated" />
+        )}
         <div className="bg-banner-fade absolute inset-0" />
         <input
           ref={bannerInput}
@@ -624,11 +623,15 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
         <section className="space-y-3">
           <h3 className="font-display text-xs font-bold text-primary">Foto y banner</h3>
           <div className="relative overflow-hidden rounded-2xl border border-border">
-            <img
-              src={draft.banner ?? banner}
-              alt="Vista previa del banner"
-              className="h-24 w-full object-cover"
-            />
+            {draft.banner ? (
+              <img
+                src={draft.banner}
+                alt="Vista previa del banner"
+                className="h-24 w-full object-cover"
+              />
+            ) : (
+              <div className="h-24 w-full bg-elevated" />
+            )}
             <input
               ref={bannerInput}
               type="file"

@@ -37,14 +37,16 @@ function Conversation() {
       </div>
     );
   }
-  return <ChatView chatId={chat.id} />;
+  return <ChatView chat={chat} />;
 }
 
-function ChatView({ chatId }: { chatId: string }) {
-  const { chats, artist, sendMessage, markRead, typing, clans } = useKrona();
-  const chat = chats.find((c) => c.id === chatId)!;
+function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
+  const { artist, sendMessage, markRead, typing, clans, myClanId } = useKrona();
+  const chatId = chat.id;
   const meta = useChatMeta(chat);
   const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const canSend = chat.kind !== "clan" || chat.clanId === myClanId;
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -155,16 +157,19 @@ function ChatView({ chatId }: { chatId: string }) {
 
       <form
         className="flex shrink-0 gap-2 border-t border-border px-3 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (!text.trim()) return;
-          sendMessage(chatId, text.trim());
-          setText("");
+          if (!text.trim() || busy || !canSend) return;
+          setBusy(true);
+          const saved = await sendMessage(chatId, text.trim());
+          setBusy(false);
+          if (saved) setText("");
         }}
       >
         <input
           className={cn(inputClass, "rounded-full")}
-          placeholder="Escribe un mensaje…"
+          placeholder={canSend ? "Escribe un mensaje…" : "Ya no perteneces a este clan"}
+          disabled={!canSend || busy}
           value={text}
           onChange={(e) => setText(e.target.value)}
           aria-label="Mensaje"
@@ -173,7 +178,7 @@ function ChatView({ chatId }: { chatId: string }) {
           type="submit"
           size="icon"
           className="size-11 shrink-0"
-          disabled={!text.trim()}
+          disabled={!text.trim() || busy || !canSend}
           aria-label="Enviar"
         >
           <SendHorizontal className="size-4" />

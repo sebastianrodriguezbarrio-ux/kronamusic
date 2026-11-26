@@ -17,6 +17,10 @@ export interface SocialSnapshot {
 }
 export interface SharedMessage {
   id: string;
+  kind?: "direct" | "clan" | "comment";
+  clanId?: string;
+  songId?: string;
+  tags?: string[];
   from: string;
   to: string;
   text: string;

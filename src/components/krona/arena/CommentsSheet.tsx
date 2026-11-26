@@ -11,21 +11,26 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
   const { comments, addComment, artist, song } = useKrona();
   const [text, setText] = useState("");
   const [tags, setTags] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
   const s = songId ? song(songId) : undefined;
   const list = comments.filter((c) => c.songId === songId);
 
-  function submit() {
-    if (!songId || (!text.trim() && tags.length === 0)) return;
-    addComment(songId, text.trim(), tags);
-    setText("");
-    setTags([]);
+  async function submit() {
+    if (busy || !songId || (!text.trim() && tags.length === 0)) return;
+    setBusy(true);
+    const saved = await addComment(songId, text.trim(), tags);
+    setBusy(false);
+    if (saved) {
+      setText("");
+      setTags([]);
+    }
   }
 
   return (
     <Sheet
       open={!!songId}
       onClose={onClose}
-      title={s ? `Feedback · ${s.title}` : "Feedback"}
+      title={`Comentarios (${list.length})${s ? ` · ${s.title}` : ""}`}
       tall
       footer={
         <div className="space-y-2.5">
@@ -53,7 +58,7 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
             className="flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              submit();
+              void submit();
             }}
           >
             <input
@@ -68,7 +73,7 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
               size="icon"
               className="size-11 shrink-0"
               aria-label="Enviar comentario"
-              disabled={!text.trim() && tags.length === 0}
+              disabled={busy || (!text.trim() && tags.length === 0)}
             >
               <SendHorizontal className="size-4" />
             </KButton>

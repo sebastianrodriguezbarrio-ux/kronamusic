@@ -20,6 +20,7 @@ import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
 import { FieldLabel, inputClass, KButton, Sheet } from "./ui";
+import { RegistrationFields } from "./RegistrationFields";
 
 const KIND_LABEL: Record<MediaKind, string> = { image: "Foto", audio: "Audio", video: "Video" };
 const KIND_ICON = { image: ImageIcon, audio: AudioLines, video: Video };
@@ -199,11 +200,13 @@ export function AccountCard() {
 }
 
 export function AuthSheet() {
-  const { authOpen, setAuthOpen, signIn, signUp, profile } = useKrona();
+  const { authOpen, setAuthOpen, signIn, signUp } = useKrona();
   const [tab, setTab] = useState<"in" | "up">("in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState(profile.name);
+  const [name, setName] = useState("");
+  const [bio, setBio] = useState("");
+  const [avatar, setAvatar] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -214,7 +217,10 @@ export function AuthSheet() {
     }
     setBusy(true);
     setError(null);
-    const err = tab === "in" ? await signIn(email, password) : await signUp(email, password, name);
+    const err =
+      tab === "in"
+        ? await signIn(email, password)
+        : await signUp(email, password, name, bio, avatar);
     setBusy(false);
     if (err) setError(err);
     else {
@@ -266,10 +272,14 @@ export function AuthSheet() {
           ))}
         </div>
         {tab === "up" && (
-          <label className="block">
-            <FieldLabel>Nombre artístico</FieldLabel>
-            <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
+          <RegistrationFields
+            name={name}
+            bio={bio}
+            avatar={avatar}
+            onName={setName}
+            onBio={setBio}
+            onAvatar={setAvatar}
+          />
         )}
         <label className="block">
           <FieldLabel>Correo</FieldLabel>
@@ -314,6 +324,8 @@ export function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [bio, setBio] = useState("");
+  const [avatar, setAvatar] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -322,7 +334,10 @@ export function LoginScreen() {
     if (tab === "up" && !name.trim()) return setError("Escribe tu nombre artístico");
     setBusy(true);
     setError(null);
-    const err = tab === "in" ? await signIn(email, password) : await signUp(email, password, name);
+    const err =
+      tab === "in"
+        ? await signIn(email, password)
+        : await signUp(email, password, name, bio, avatar);
     setBusy(false);
     if (err) setError(err);
   }
@@ -373,10 +388,14 @@ export function LoginScreen() {
           ))}
         </div>
         {tab === "up" && (
-          <label className="block">
-            <FieldLabel>Nombre artístico</FieldLabel>
-            <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
+          <RegistrationFields
+            name={name}
+            bio={bio}
+            avatar={avatar}
+            onName={setName}
+            onBio={setBio}
+            onAvatar={setAvatar}
+          />
         )}
         <label className="block">
           <FieldLabel>Correo</FieldLabel>

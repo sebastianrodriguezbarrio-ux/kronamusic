@@ -1,8 +1,19 @@
-import { ExternalLink, Heart, MessageCircle, Pause, Play, Plus, Rocket, Send, Check } from "lucide-react";
+import {
+  ExternalLink,
+  Heart,
+  MessageCircle,
+  Pause,
+  Play,
+  Plus,
+  Rocket,
+  Send,
+  Check,
+} from "lucide-react";
 import { useState } from "react";
 
 import { formatCount, formatTime, ME_ID, type Song } from "@/lib/krona/data";
 import { EXTERNAL_LISTEN_REWARD, SNIPPET_SECONDS } from "@/lib/krona/rules";
+import { commentCount } from "@/lib/krona/conversations";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +29,8 @@ export function FeedCard({
   onComments: () => void;
   onShare: () => void;
 }) {
-  const { artist, liked, toggleLike, following, toggleFollow, rewardExternalListen } = useKrona();
+  const { artist, liked, toggleLike, following, toggleFollow, rewardExternalListen, comments } =
+    useKrona();
   const player = usePlayer();
   const a = artist(song.artistId);
   const isLiked = liked.has(song.id);
@@ -42,7 +54,7 @@ export function FeedCard({
     },
     {
       key: "comments",
-      label: formatCount(song.comments),
+      label: formatCount(commentCount(comments, song.id)),
       aria: "Comentarios",
       icon: <MessageCircle className="size-6" />,
       onClick: onComments,
@@ -214,22 +226,22 @@ export function FeedCard({
             <span className="text-xs font-bold">+{EXTERNAL_LISTEN_REWARD} Krones</span>
           </KButton>
         ) : (
-        <KButton
-          variant={fullActive ? "glass" : "outline"}
-          size="lg"
-          className="glass w-full"
-          onClick={() => player.play(song.id, "full")}
-        >
-          {fullActive && player.playing ? (
-            <Pause className="size-4 fill-current" />
-          ) : (
-            <Play className="size-4 fill-current" />
-          )}
-          {fullActive && player.playing ? "Pausar tema completo" : "Reproducir tema completo"}
-          <span className="text-xs font-semibold text-muted-foreground">
-            {formatTime(song.duration)}
-          </span>
-        </KButton>
+          <KButton
+            variant={fullActive ? "glass" : "outline"}
+            size="lg"
+            className="glass w-full"
+            onClick={() => player.play(song.id, "full")}
+          >
+            {fullActive && player.playing ? (
+              <Pause className="size-4 fill-current" />
+            ) : (
+              <Play className="size-4 fill-current" />
+            )}
+            {fullActive && player.playing ? "Pausar tema completo" : "Reproducir tema completo"}
+            <span className="text-xs font-semibold text-muted-foreground">
+              {formatTime(song.duration)}
+            </span>
+          </KButton>
         )}
       </div>
     </article>
