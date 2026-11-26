@@ -24,7 +24,7 @@ import {
   type LiveDuel,
 } from "./arena";
 
-import { boostWaitMs, clanLikes, songMetrics, canCountPlay, artistWeekStats, weekKey, type WeeklyStat } from "./rules";
+import { boostWaitMs, clanLikes, songMetrics, canCountPlay, artistWeekStats, weekKey, artistDailyPlays, songListeners, type WeeklyStat } from "./rules";
 import {
   loadSocial,
   savePublicProfile,
@@ -207,6 +207,8 @@ interface KronaState {
   /** Counts a profile visit, social link tap or new follow for the artist's weekly stats. */
   recordProfileStat: (stat: "visits" | "taps" | "follows", artistUid: string) => void;
   /** The signed-in artist's weekly stats; 0 = this week, 1 = last week. */
+  /** Verified analytics: plays for the last 7 days and who listened to the artist's songs. */
+  analytics: () => { daily: { day: string; plays: number }[]; listeners: { id: string; plays: number }[] };
   weekStats: (weeksAgo?: number) => Record<"plays" | "visits" | "taps" | "follows", number>;
   socialError: string | null;
   socialLoading: boolean;
@@ -1569,6 +1571,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     d.setDate(d.getDate() - 7 * weeksAgo);
     return user ? artistWeekStats(user.uid, weekKey(d), social.likes) : { plays: 0, visits: 0, taps: 0, follows: 0 };
   };
+  const analytics = () => {
+    if (!user) return { daily: artistDailyPlays("", [], new Date()), listeners: [] };
+    const mine = songs.filter((s) => s.artistId === ME_ID || s.artistId === user.uid).map((s) => s.id);
+    return {
+      daily: artistDailyPlays(user.uid, social.likes, new Date()),
+      listeners: songListeners(user.uid, mine, social.likes),
+    };
+  };
   const scoredClans = clans.map((c) => ({ ...c, points: clanLikes(c.memberIds, songs) }));
 
   const value: KronaState = {
@@ -1618,6 +1628,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     followers,
     recordProfileStat,
     weekStats,
+    analytics,
     socialError,
     socialLoading: Boolean(CLOUD_ENABLED && user && socialReady !== user.uid && !socialError),
     profile,

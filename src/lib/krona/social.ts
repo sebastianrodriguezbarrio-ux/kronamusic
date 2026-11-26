@@ -1,7 +1,7 @@
 import { APPWRITE_CONFIG, getAppwrite } from "@/lib/appwrite";
 import type { Models } from "appwrite";
 import type { Artist, Clan, CollabPost } from "./data";
-import { bumpWeekly, weekKey, type ListenerMetrics, type WeeklyStat } from "./rules";
+import { bumpDaily, bumpWeekly, dayKey, weekKey, type ListenerMetrics, type WeeklyStat } from "./rules";
 import type { ArenaEvent } from "./arena";
 
 export interface PublicProfile extends Artist {
@@ -157,6 +157,7 @@ function updateMetrics(uid: string, update: (current: ListenerMetrics) => Listen
           songIds: Array.isArray(parsed.songIds) ? parsed.songIds : [],
           plays: parsed.plays ?? {},
           ...(parsed.weekly && typeof parsed.weekly === "object" ? { weekly: parsed.weekly } : {}),
+          ...(parsed.daily && typeof parsed.daily === "object" ? { daily: parsed.daily } : {}),
         };
       } catch (error) {
         if ((error as { code?: number }).code !== 404) throw error;
@@ -179,7 +180,9 @@ export const saveWeeklyStat = (uid: string, stat: WeeklyStat, artistUid: string)
   updateMetrics(uid, (current) => bumpWeekly(current, weekKey(new Date()), stat, artistUid));
 export const saveSharedPlay = (uid: string, songId: string, artistUid?: string) =>
   updateMetrics(uid, (c) => {
-    const current = artistUid ? bumpWeekly(c, weekKey(new Date()), "plays", artistUid) : c;
+    const current = artistUid
+      ? bumpDaily(bumpWeekly(c, weekKey(new Date()), "plays", artistUid), dayKey(new Date()), artistUid)
+      : c;
     const previous = current.plays?.[songId] ?? 0;
     return {
       ...current,

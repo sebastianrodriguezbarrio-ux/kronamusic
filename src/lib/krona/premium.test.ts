@@ -123,3 +123,26 @@ describe("weekly stats for Verified", () => {
     expect(artistWeekStats("art", "2026-11-30", [m])).toEqual({ plays: 0, visits: 0, taps: 0, follows: 0 });
   });
 });
+
+import { artistDailyPlays, bestAndWorstDay, bumpDaily, songListeners } from "./rules";
+describe("Verified analytics", () => {
+  it("finds the best and lowest day over the last 7 days", () => {
+    let m = { id: "fan", songIds: [] as string[] };
+    m = bumpDaily(m, "2026-11-24", "art");
+    m = bumpDaily(m, "2026-11-24", "art");
+    m = bumpDaily(m, "2026-11-25", "art");
+    const series = artistDailyPlays("art", [m], new Date(2026, 10, 26));
+    expect(series).toHaveLength(7);
+    const bw = bestAndWorstDay(series)!;
+    expect(bw.best).toEqual({ day: "2026-11-24", plays: 2 });
+    expect(bw.worst.plays).toBe(0);
+  });
+  it("lists who listened to the artist's songs", () => {
+    const entries = [
+      { id: "a", songIds: [], plays: { s1: 3 } },
+      { id: "b", songIds: [], plays: { other: 5 } },
+      { id: "art", songIds: [], plays: { s1: 9 } },
+    ];
+    expect(songListeners("art", ["s1"], entries)).toEqual([{ id: "a", plays: 3 }]);
+  });
+});

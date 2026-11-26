@@ -1,3 +1,7 @@
+import { BarChart3 } from "lucide-react";
+import { artistDayLabel } from "@/lib/krona/day-label";
+import { bestAndWorstDay } from "@/lib/krona/rules";
+import { formatCount } from "@/lib/krona/data";
 import {
   BadgeCheck,
   Ban,
@@ -154,6 +158,11 @@ export const VERIFIED_BENEFITS = [
     hint: "Ni en el scroll, ni al cambiar de pestaña, ni al subir",
   },
   { icon: Video, title: "Sube videos", hint: "Opción exclusiva además de audio" },
+  {
+    icon: BarChart3,
+    title: "Analíticas avanzadas",
+    hint: "Quién te escucha, tus mejores y peores días y tu semana",
+  },
 ] as const;
 
 export function VerifiedSheet() {
@@ -227,6 +236,8 @@ export function VerifiedSheet() {
             </li>
           ))}
         </ul>
+
+        {verified && <VerifiedAnalytics />}
 
         <p className="text-center text-[11px] text-muted-foreground">
           La insignia de Verificado solo se obtiene con la suscripción. No se puede ganar ni comprar
@@ -305,5 +316,80 @@ export function VerifiedPromo({ onOpen, className }: { onOpen?: () => void; clas
         {verified ? "Ver" : "Ver plan"}
       </span>
     </button>
+  );
+}
+
+const STAT_LABELS = [
+  { key: "plays", label: "Escuchas" },
+  { key: "visits", label: "Visitas al perfil" },
+  { key: "follows", label: "Nuevos seguidores" },
+  { key: "taps", label: "Toques en tus redes" },
+] as const;
+
+/** Verified-only analytics shown inside the membership sheet. */
+function VerifiedAnalytics() {
+  const { weekStats, analytics, artist } = useKrona();
+  const now = weekStats(0);
+  const last = weekStats(1);
+  const { daily, listeners } = analytics();
+  const bw = bestAndWorstDay(daily);
+  const max = Math.max(1, ...daily.map((d) => d.plays));
+  return (
+    <section className="space-y-3 rounded-2xl border border-primary/40 bg-card p-4">
+      <h3 className="font-display text-sm font-bold">Tus analíticas</h3>
+      <div>
+        <p className="text-xs font-semibold">Esta semana</p>
+        <p className="text-[11px] text-muted-foreground">De lunes a domingo · se reinicia cada lunes</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {STAT_LABELS.map((s) => (
+            <div key={s.key} className="rounded-xl border border-border p-3">
+              <p className="font-display text-xl font-bold text-primary">{formatCount(now[s.key])}</p>
+              <p className="text-xs font-semibold">{s.label}</p>
+              <p className="text-[11px] text-muted-foreground">Semana pasada: {formatCount(last[s.key])}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="text-xs font-semibold">Escuchas de los últimos 7 días</p>
+        <div className="mt-2 flex h-24 items-end gap-1.5">
+          {daily.map((d) => (
+            <div key={d.day} className="flex flex-1 flex-col items-center gap-1">
+              <span className="text-[10px] tabular-nums text-muted-foreground">{d.plays}</span>
+              <div className="w-full rounded-t bg-primary" style={{ height: `${Math.max(4, (d.plays / max) * 64)}px` }} />
+              <span className="text-[10px] text-muted-foreground">{artistDayLabel(d.day)}</span>
+            </div>
+          ))}
+        </div>
+        {bw && (
+          <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+            <p className="rounded-xl border border-border p-2">
+              📈 Mejor día: <b>{artistDayLabel(bw.best.day)}</b> · {bw.best.plays}
+            </p>
+            <p className="rounded-xl border border-border p-2">
+              📉 Día más bajo: <b>{artistDayLabel(bw.worst.day)}</b> · {bw.worst.plays}
+            </p>
+          </div>
+        )}
+      </div>
+      <div>
+        <p className="text-xs font-semibold">Quién escuchó tus temas</p>
+        {listeners.length === 0 ? (
+          <p className="mt-1 text-xs text-muted-foreground">Todavía nadie ha escuchado tus temas.</p>
+        ) : (
+          <ul className="mt-2 space-y-1.5">
+            {listeners.slice(0, 20).map((l) => {
+              const a = artist(l.id);
+              return (
+                <li key={l.id} className="flex items-center justify-between text-sm">
+                  <span className="truncate">{a?.name ?? "Oyente"}</span>
+                  <span className="text-xs text-muted-foreground">{l.plays} escuchas</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }

@@ -359,6 +359,8 @@ export interface ListenerMetrics {
   plays?: Record<string, number>;
   /** Per-week counters keyed by week (Monday date), then by artist uid. */
   weekly?: Record<string, Partial<Record<WeeklyStat, Record<string, number>>>>;
+  /** Plays per day (dayKey), then by artist uid; recent days only. */
+  daily?: Record<string, Record<string, number>>;
 }
 
 /* ---------------- Estadísticas semanales (Verificado) ---------------- */
@@ -384,6 +386,63 @@ export function bumpWeekly(m: ListenerMetrics, week: string, stat: WeeklyStat, a
   weeks[week] = w;
   const kept = Object.keys(weeks).sort().slice(-WEEKLY_STATS_KEEP);
   return { ...m, weekly: Object.fromEntries(kept.map((k) => [k, weeks[k]!])) };
+}
+
+export const DAILY_STATS_KEEP = 30;
+
+/** Adds one play to today's counter for an artist, keeping only recent days. */
+export function bumpDaily(m: ListenerMetrics, day: string, artistUid: string): ListenerMetrics {
+  const days = { ...(m.daily ?? {}) };
+  const counts = { ...(days[day] ?? {}) };
+  const prev = counts[artistUid] ?? 0;
+  counts[artistUid] = (Number.isSafeInteger(prev) && prev > 0 ? prev : 0) + 1;
+  days[day] = counts;
+  const kept = Object.keys(days).sort().slice(-DAILY_STATS_KEEP);
+  return { ...m, daily: Object.fromEntries(kept.map((k) => [k, days[k]!])) };
+}
+
+/** Plays per day for the last `n` days ending `now` (zeros included), oldest first. */
+export function artistDailyPlays(artistUid: string, entries: readonly ListenerMetrics[], now: Date, n = 7) {
+  const out: { day: string; plays: number }[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const day = dayKey(d);
+    let plays = 0;
+    for (const e of entries) {
+      if (e.id === artistUid) continue;
+      const v = e.daily?.[day]?.[artistUid] ?? 0;
+      if (Number.isSafeInteger(v) && v > 0) plays += v;
+    }
+    out.push({ day, plays });
+  }
+  return out;
+}
+
+/** Best and worst day of a series (first one wins ties). */
+export function bestAndWorstDay(series: readonly { day: string; plays: number }[]) {
+  if (!series.length) return null;
+  let best = series[0]!, worst = series[0]!;
+  for (const s of series) {
+    if (s.plays > best.plays) best = s;
+    if (s.plays < worst.plays) worst = s;
+  }
+  return { best, worst };
+}
+
+/** Who listened to an artist's songs and how many times, most plays first. */
+export function songListeners(artistUid: string, songIds: readonly string[], entries: readonly ListenerMetrics[]) {
+  const ids = new Set(songIds);
+  return entries
+    .filter((e) => e.id !== artistUid)
+    .map((e) => ({
+      id: e.id,
+      plays: Object.entries(e.plays ?? {}).reduce(
+        (n, [id, v]) => n + (ids.has(id) && Number.isSafeInteger(v) && v > 0 ? v : 0),
+        0,
+      ),
+    }))
+    .filter((x) => x.plays > 0)
+    .sort((a, b) => b.plays - a.plays);
 }
 
 /** An artist's totals for one week from every listener's metrics (own activity excluded). */

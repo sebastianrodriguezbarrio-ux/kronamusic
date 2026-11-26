@@ -318,7 +318,7 @@ function Perfil() {
         <div className="mt-4 grid grid-cols-3 gap-2">
           {[
             { v: formatCount(totalLikes), l: "likes" },
-            { v: verified ? formatCount(totalPlays) : "🔒", l: "reproducciones" },
+            { v: formatCount(totalPlays), l: "reproducciones" },
             { v: String(wins.length), l: "duelos ganados" },
           ].map((s) => (
             <div key={s.l} className="rounded-2xl border border-border bg-card py-3 text-center">
@@ -352,7 +352,6 @@ function Perfil() {
           title={peopleList === "seguidos" ? "Seguidos" : "Seguidores"}
           people={peopleList === "seguidos" ? followedArtists : krona.followers}
         />
-        <WeeklyStatsCard />
         <h2 className="mt-6 font-display text-sm font-bold">Logros</h2>
         <div className="no-scrollbar -mx-4 mt-3 flex gap-3 overflow-x-auto px-4">
           {achievements.map((a) => {
@@ -441,7 +440,7 @@ function Perfil() {
                   <div className="mt-1 flex items-center gap-2">
                     <GenreChip genre={s.genre} />
                     <span className="truncate text-[11px] text-muted-foreground">
-                      {verified ? `${formatCount(s.plays)} · ` : ""}{publishedAgo(s.createdAt, Date.now())}
+                      {formatCount(s.plays)} · {publishedAgo(s.createdAt, Date.now())}
                     </span>
                   </div>
                 </div>
@@ -844,42 +843,3 @@ function SongLine({ cover, title, sub }: { cover: string; title: string; sub: st
   );
 }
 
-const STAT_LABELS = [
-  { key: "plays", label: "Escuchas" },
-  { key: "visits", label: "Visitas al perfil" },
-  { key: "follows", label: "Nuevos seguidores" },
-  { key: "taps", label: "Toques en tus redes" },
-] as const;
-
-/** Weekly analytics, only for Verified; free users see a locked preview. */
-function WeeklyStatsCard() {
-  const { verified, weekStats } = useKrona();
-  if (!verified) {
-    return (
-      <section className="mt-6 rounded-2xl border border-border bg-card p-4">
-        <h2 className="font-display text-sm font-bold">Estadísticas de la semana 🔒</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Mira cuántos te escuchan, visitan tu perfil, te siguen y tocan tus redes cada semana. Exclusivo de Verificado.
-        </p>
-        <VerifiedPromo />
-      </section>
-    );
-  }
-  const now = weekStats(0);
-  const last = weekStats(1);
-  return (
-    <section className="mt-6 rounded-2xl border border-border bg-card p-4">
-      <h2 className="font-display text-sm font-bold">Estadísticas de la semana</h2>
-      <p className="text-xs text-muted-foreground">De lunes a domingo · se reinicia cada lunes</p>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        {STAT_LABELS.map((s) => (
-          <div key={s.key} className="rounded-xl border border-border p-3">
-            <p className="font-display text-xl font-bold text-primary">{formatCount(now[s.key])}</p>
-            <p className="text-xs font-semibold">{s.label}</p>
-            <p className="text-[11px] text-muted-foreground">Semana pasada: {formatCount(last[s.key])}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
