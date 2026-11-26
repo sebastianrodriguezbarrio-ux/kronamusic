@@ -4,7 +4,7 @@ import type { SharedMessage } from "./social";
 import { DEMO_SECONDS, DUEL_DURATION_MS } from "./rules";
 export { DEMO_SECONDS, DUEL_DURATION_MS } from "./rules";
 export interface ArenaEvent {
-  action: "application" | "invitation" | "accept" | "vote" | "track";
+  action: "application" | "invitation" | "accept" | "vote" | "track" | "juez-entry" | "juez-like" | "juez-comment";
   requestId?: string;
   songId?: string;
   side?: "a" | "b";

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ComunidadRouteImport } from './routes/comunidad'
 import { Route as EstudioRouteImport } from './routes/estudio'
+import { Route as JuezRouteImport } from './routes/juez'
 import { Route as PerfilRouteImport } from './routes/perfil'
 import { Route as PrivacidadRouteImport } from './routes/privacidad'
 import { Route as RankingsRouteImport } from './routes/rankings'
@@ -32,6 +33,11 @@ const ComunidadRoute = ComunidadRouteImport.update({
 const EstudioRoute = EstudioRouteImport.update({
   id: '/estudio',
   path: '/estudio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JuezRoute = JuezRouteImport.update({
+  id: '/juez',
+  path: '/juez',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PerfilRoute = PerfilRouteImport.update({
@@ -69,6 +75,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/comunidad': typeof ComunidadRoute
   '/estudio': typeof EstudioRoute
+  '/juez': typeof JuezRoute
   '/perfil': typeof PerfilRoute
   '/privacidad': typeof PrivacidadRoute
   '/rankings': typeof RankingsRoute
@@ -80,6 +87,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/comunidad': typeof ComunidadRoute
   '/estudio': typeof EstudioRoute
+  '/juez': typeof JuezRoute
   '/perfil': typeof PerfilRoute
   '/privacidad': typeof PrivacidadRoute
   '/rankings': typeof RankingsRoute
@@ -92,6 +100,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/comunidad': typeof ComunidadRoute
   '/estudio': typeof EstudioRoute
+  '/juez': typeof JuezRoute
   '/perfil': typeof PerfilRoute
   '/privacidad': typeof PrivacidadRoute
   '/rankings': typeof RankingsRoute
@@ -105,6 +114,7 @@ export interface FileRouteTypes {
     | '/'
     | '/comunidad'
     | '/estudio'
+    | '/juez'
     | '/perfil'
     | '/privacidad'
     | '/rankings'
@@ -116,6 +126,7 @@ export interface FileRouteTypes {
     | '/'
     | '/comunidad'
     | '/estudio'
+    | '/juez'
     | '/perfil'
     | '/privacidad'
     | '/rankings'
@@ -127,6 +138,7 @@ export interface FileRouteTypes {
     | '/'
     | '/comunidad'
     | '/estudio'
+    | '/juez'
     | '/perfil'
     | '/privacidad'
     | '/rankings'
@@ -139,6 +151,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ComunidadRoute: typeof ComunidadRoute
   EstudioRoute: typeof EstudioRoute
+  JuezRoute: typeof JuezRoute
   PerfilRoute: typeof PerfilRoute
   PrivacidadRoute: typeof PrivacidadRoute
   RankingsRoute: typeof RankingsRoute
@@ -168,6 +181,13 @@ declare module '@tanstack/react-router' {
       path: '/estudio'
       fullPath: '/estudio'
       preLoaderRoute: typeof EstudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/juez': {
+      id: '/juez'
+      path: '/juez'
+      fullPath: '/juez'
+      preLoaderRoute: typeof JuezRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/perfil': {
@@ -219,6 +239,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ComunidadRoute: ComunidadRoute,
   EstudioRoute: EstudioRoute,
+  JuezRoute: JuezRoute,
   PerfilRoute: PerfilRoute,
   PrivacidadRoute: PrivacidadRoute,
   RankingsRoute: RankingsRoute,

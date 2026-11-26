@@ -1,0 +1,197 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Crown, Heart, MessageCircle, Pause, Play } from "lucide-react";
+import { useMemo, useState } from "react";
+
+import { KButton, KAvatar, ScreenTitle, Sheet } from "@/components/krona/ui";
+import { ProfileTap } from "@/components/krona/social-ui";
+import { ME_ID } from "@/lib/krona/data";
+import { juezBoard, JUEZ_COMMENTER_HEARTS, JUEZ_LIKER_HEARTS } from "@/lib/krona/juez";
+import { useKrona, usePlayer } from "@/lib/krona/store";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/juez")({
+  head: () => ({
+    meta: [
+      { title: "Juez por juez · KRONA" },
+      { name: "description", content: "Sube tu tema, escucha y dale like a otros artistas y gana corazones en KRONA." },
+      { property: "og:title", content: "Juez por juez · KRONA" },
+      { property: "og:description", content: "Like por like entre artistas urbanos: escucha, reacciona y comenta." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Juez,
+});
+
+function Juez() {
+  const { arenaMessages, sendArena, songs, song, artist, user } = useKrona();
+  const player = usePlayer();
+  const board = useMemo(() => juezBoard(arenaMessages), [arenaMessages]);
+  const uid = user?.uid ?? ME_ID;
+  const [picking, setPicking] = useState(false);
+  const [played, setPlayed] = useState<Set<string>>(new Set());
+  const [commentFor, setCommentFor] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const mySongs = songs.filter((s) => s.artistId === ME_ID);
+  const myEntry = board.entries.find((e) => e.uid === uid);
+  const ownerId = (id: string) => (id === uid ? ME_ID : id);
+  const entries = board.entries.filter((e) => song(e.songId));
+
+  return (
+    <div className="px-4 pb-6">
+      <ScreenTitle>
+        <span className="inline-flex items-center gap-2">
+          <Crown className="size-6 text-primary" /> Juez por juez
+        </span>
+      </ScreenTitle>
+      <p className="text-xs text-muted-foreground">
+        Escucha un tema y dale like: el tema gana 1 ❤️ y tú ganas {JUEZ_LIKER_HEARTS} ❤️. Después
+        puedes dejar un comentario y ganas {JUEZ_COMMENTER_HEARTS} ❤️ más. Un like por tema.
+      </p>
+
+      <section className="mt-4 rounded-2xl border border-primary/40 bg-card p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-bold">Tus corazones</p>
+            <p className="font-display text-2xl font-black text-primary">{board.hearts[uid] ?? 0} ❤️</p>
+            <p className="truncate text-xs text-muted-foreground">
+              {myEntry ? `Tu tema: ${song(myEntry.songId)?.title ?? "—"}` : "Aún no has inscrito un tema"}
+            </p>
+          </div>
+          <KButton onClick={() => setPicking(true)} disabled={!mySongs.length}>
+            {myEntry ? "Cambiar tema" : "Subir tema"}
+          </KButton>
+        </div>
+        {!mySongs.length && (
+          <p className="mt-2 text-xs text-muted-foreground">Publica un tema con el botón Lanzamiento para participar.</p>
+        )}
+      </section>
+
+      <ul className="mt-4 space-y-3">
+        {entries.length === 0 && (
+          <li className="rounded-2xl border border-border bg-card p-4 text-center text-sm text-muted-foreground">
+            Todavía no hay temas. ¡Sé el primero en subir el tuyo!
+          </li>
+        )}
+        {entries.map((e) => {
+          const s = song(e.songId)!;
+          const a = artist(ownerId(e.uid));
+          const likers = board.likes[e.songId] ?? [];
+          const comments = board.comments[e.songId] ?? [];
+          const mine = e.uid === uid;
+          const liked = likers.includes(uid);
+          const commented = comments.some((c) => c.from === uid);
+          const active = player.songId === s.id;
+          return (
+            <li key={e.uid} className="rounded-2xl border border-border bg-card p-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  aria-label={active && player.playing ? "Pausar" : "Reproducir"}
+                  className="pressable relative size-14 shrink-0 overflow-hidden rounded-xl"
+                  onClick={() => {
+                    if (active) player.toggle();
+                    else player.play(s.id);
+                    setPlayed((p) => new Set(p).add(s.id));
+                  }}
+                >
+                  <img src={s.cover} alt="" className="size-full object-cover" />
+                  <span className="absolute inset-0 flex items-center justify-center bg-background/40">
+                    {active && player.playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
+                  </span>
+                </button>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-bold">{s.title}</p>
+                  {a && (
+                    <ProfileTap id={ownerId(e.uid)} label={a.name} className="mt-1">
+                      <KAvatar artist={a} size={20} />
+                      <span className="truncate text-xs text-muted-foreground">{a.name}</span>
+                    </ProfileTap>
+                  )}
+                  <p className="mt-1 text-xs text-primary">
+                    {likers.length} ❤️ · {comments.length} comentarios
+                  </p>
+                </div>
+                {!mine && (
+                  <KButton
+                    size="sm"
+                    variant={liked ? "outline" : "primary"}
+                    disabled={liked || !played.has(s.id)}
+                    onClick={() => void sendArena({ action: "juez-like", songId: s.id })}
+                    aria-label="Dar like"
+                  >
+                    <Heart className={cn("size-4", liked && "fill-current")} />
+                  </KButton>
+                )}
+              </div>
+              {!mine && !liked && !played.has(s.id) && (
+                <p className="mt-2 text-[11px] text-muted-foreground">Reprodúcelo para poder darle like.</p>
+              )}
+              {comments.length > 0 && (
+                <ul className="mt-2 space-y-1 border-t border-border pt-2">
+                  {comments.map((c) => (
+                    <li key={c.from} className="text-xs">
+                      <b>{artist(ownerId(c.from))?.name ?? "Artista"}:</b> {c.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {liked && !commented && (
+                <KButton size="sm" variant="ghost" className="mt-2" onClick={() => { setCommentFor(s.id); setText(""); }}>
+                  <MessageCircle className="size-4" /> Comentar (+{JUEZ_COMMENTER_HEARTS} ❤️)
+                </KButton>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <Sheet open={picking} onClose={() => setPicking(false)} title="Elige tu tema">
+        <ul className="space-y-2 pt-1">
+          {mySongs.map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                className="pressable flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left"
+                onClick={async () => {
+                  if (await sendArena({ action: "juez-entry", songId: s.id })) setPicking(false);
+                }}
+              >
+                <img src={s.cover} alt="" className="size-10 rounded-lg object-cover" />
+                <span className="truncate text-sm font-bold">{s.title}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+
+      <Sheet
+        open={commentFor !== null}
+        onClose={() => setCommentFor(null)}
+        title="Deja tu comentario"
+        footer={
+          <KButton
+            size="lg"
+            className="w-full"
+            disabled={!text.trim()}
+            onClick={async () => {
+              if (commentFor && (await sendArena({ action: "juez-comment", songId: commentFor }, "", text)))
+                setCommentFor(null);
+            }}
+          >
+            Enviar comentario
+          </KButton>
+        }
+      >
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={300}
+          rows={4}
+          placeholder="¿Qué te pareció el tema?"
+          className="w-full rounded-2xl border border-border bg-card p-3 text-sm"
+        />
+      </Sheet>
+    </div>
+  );
+}

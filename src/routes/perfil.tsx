@@ -1,3 +1,4 @@
+import { BarChart3 } from "lucide-react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Camera,
@@ -242,6 +243,17 @@ function Perfil() {
         >
           <Settings className="size-5" />
         </KButton>
+        {verified && (
+          <KButton
+            variant="glass"
+            size="sm"
+            className="absolute right-3 bottom-3"
+            aria-label="Ver mis analíticas"
+            onClick={() => krona.setVerifiedOpen(true)}
+          >
+            <BarChart3 className="size-4" /> Analíticas
+          </KButton>
+        )}
       </div>
 
       <div className="relative -mt-12 px-4">

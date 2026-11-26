@@ -1,5 +1,6 @@
+import { Notifications } from "./Notifications";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Flame, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X } from "lucide-react";
+import { Crown, Flame, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { formatCount, formatTime, ME_ID } from "@/lib/krona/data";
@@ -51,6 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Toasts />
         <StudioExpress />
         <VerifiedSheet />
+        <Notifications />
         <WalletSheet />
         <AdPlayer />
         <AuthSheet />
@@ -149,6 +151,7 @@ function BottomNav({ pathname }: { pathname: string }) {
   const tabs = [
     { to: "/", label: "Arena", icon: Flame },
     { to: "/rankings", label: "Rankings", icon: Trophy },
+    { to: "/juez", label: "Juez", icon: Crown },
     { to: "/comunidad", label: "Comunidad", icon: Users },
     { to: "/estudio", label: "Estudio", icon: Mic },
     { to: "/mensajes", label: "Mensajes", icon: MessageCircle },
@@ -157,12 +160,12 @@ function BottomNav({ pathname }: { pathname: string }) {
 
   return (
     <nav className="glass z-20 shrink-0 border-t border-border pb-[max(env(safe-area-inset-bottom),3rem)]">
-      <ul className="grid grid-cols-7">
+      <ul className="grid grid-cols-8">
         {tabs.map((t, i) => {
           const active = t.to === "/" ? pathname === "/" : pathname.startsWith(t.to);
           const Icon = t.icon;
           const plus =
-            i === 2 ? (
+            i === 3 ? (
               <li key="plus" className="flex items-center justify-center">
                 <button
                   type="button"

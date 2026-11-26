@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { juezBoard } from "./juez";
+import type { SharedMessage } from "./social";
+
+let t = 0;
+const ev = (from: string, action: string, songId: string, text = ""): SharedMessage => ({
+  id: `m${++t}`, kind: "arena", arena: { action: action as never, songId }, from, to: "", text, time: "", createdAt: t,
+});
+
+describe("Juez por juez", () => {
+  const base = [ev("a", "juez-entry", "sa"), ev("b", "juez-entry", "sb")];
+  it("a like gives the track 1 heart and the liker 2", () => {
+    const b = juezBoard([...base, ev("b", "juez-like", "sa")]);
+    expect(b.hearts).toEqual({ a: 1, b: 2 });
+  });
+  it("only one like per person per track and never your own", () => {
+    const b = juezBoard([...base, ev("b", "juez-like", "sa"), ev("b", "juez-like", "sa"), ev("a", "juez-like", "sa")]);
+    expect(b.likes["sa"]).toEqual(["b"]);
+    expect(b.hearts).toEqual({ a: 1, b: 2 });
+  });
+  it("comment only after liking, gives the commenter 2 hearts once", () => {
+    const b = juezBoard([...base, ev("b", "juez-comment", "sa", "antes"), ev("b", "juez-like", "sa"), ev("b", "juez-comment", "sa", "fuego"), ev("b", "juez-comment", "sa", "otra")]);
+    expect(b.comments["sa"]?.map((c) => c.text)).toEqual(["fuego"]);
+    expect(b.hearts).toEqual({ a: 1, b: 4 });
+  });
+});

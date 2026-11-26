@@ -187,7 +187,7 @@ interface KronaState {
   voteDuel: (duelId: string, side: "a" | "b") => void;
   arenaMessages: SharedMessage[];
   duels: LiveDuel[];
-  sendArena: (event: ArenaEvent, to?: string) => Promise<boolean>;
+  sendArena: (event: ArenaEvent, to?: string, text?: string) => Promise<boolean>;
   clans: Clan[];
   myClanId: string | null;
   joinClan: (clanId: string) => void;
@@ -1215,13 +1215,16 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }));
   const duels = liveDuels(social.messages, duelSongs);
   const arenaBusy = useRef(false);
-  const sendArena = async (event: ArenaEvent, to = "") => {
+  const sendArena = async (event: ArenaEvent, to = "", text = "") => {
     const uid = userRef.current?.uid;
     if (!uid || arenaBusy.current) return false;
     if (event.action === "vote") {
       const d = duels.find((x) => x.id === event.requestId);
       if (!d || d.voters[uid] || Date.now() >= d.endsAt) return false;
     }
+    if (event.action === "juez-entry" && !songs.some((s) => s.id === event.songId && s.artistId === ME_ID))
+      return false;
+    if (event.action === "juez-comment" && !text.trim()) return false;
     if (
       event.action === "application" ||
       event.action === "invitation" ||
@@ -1245,7 +1248,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           ? `${event.requestId}:${uid}`
           : event.action === "accept"
             ? `accept:${event.requestId}`
-            : crypto.randomUUID();
+            : event.action === "juez-like" || event.action === "juez-comment"
+              ? `${event.action}:${event.songId}:${uid}`
+              : crypto.randomUUID();
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
       const id = `ar${Array.from(new Uint8Array(digest))
         .map((n) => n.toString(16).padStart(2, "0"))
@@ -1257,7 +1262,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         arena: event,
         from: uid,
         to,
-        text: "",
+        text: text.trim().slice(0, 300),
         time: nowLabel(),
         createdAt: Date.now(),
       });
@@ -1266,7 +1271,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       if (event.action === "vote") {
         setKrones((k) => rewardDuelVote(k));
         toast("+5 Krones · Voto guardado", "krones");
-      } else toast(event.action === "accept" ? "Duelo iniciado · 24 horas" : "Postulación enviada");
+      } else if (event.action === "juez-like") toast("+2 ❤️ · Like enviado");
+      else if (event.action === "juez-comment") toast("+2 ❤️ · Comentario enviado");
+      else if (event.action === "juez-entry") toast("Tema inscrito en Juez por juez");
+      else toast(event.action === "accept" ? "Duelo iniciado · 24 horas" : "Postulación enviada");
       return true;
     } catch {
       toast("No se pudo guardar; actualiza e inténtalo otra vez", "error");
