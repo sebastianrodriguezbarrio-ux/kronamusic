@@ -30,7 +30,12 @@ describe("conversión de audio a MP3", () => {
       right[i] = Math.cos(i / 10) * 0.5;
     }
     const output = await encodeMp3([left, right], 44_100, "Prueba.wav");
-    const bytes = new Uint8Array(await output.arrayBuffer());
+    const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(output);
+    });
 
     expect(output.name).toBe("Prueba.mp3");
     expect(output.type).toBe("audio/mpeg");

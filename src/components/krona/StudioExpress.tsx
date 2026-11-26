@@ -43,6 +43,7 @@ import { Coin, FieldLabel, genreTone, inputClass, KButton, toneSoft } from "./ui
 import type { Song } from "@/lib/krona/data";
 import { DEMO_SECONDS } from "@/lib/krona/arena";
 import { prepareDemo } from "@/lib/krona/demo-audio";
+import { AUDIO_FILE_ACCEPT, convertAudioToMp3 } from "@/lib/krona/audio-conversion";
 import { takeStudioPublication } from "@/lib/studio/session";
 
 const MODES: { value: UploadMode; hint: string }[] = [
@@ -76,7 +77,7 @@ export function StudioExpress() {
     file?: File | undefined;
   } | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
-  const [preparing, setPreparing] = useState(false);
+  const [preparing, setPreparing] = useState<"demo" | "mp3" | null>(null);
   const preparedDemo = useRef<Awaited<ReturnType<typeof prepareDemo>> | null>(null);
   const pending = useRef<Song | null>(null);
   const pendingCover = useRef<File | null>(null);
@@ -212,12 +213,13 @@ export function StudioExpress() {
     setErrors(errs);
     if (errs.length || !genre) return;
     preparedDemo.current = null;
+    let publicationAudio = audio;
     if (isDemo) {
       if (media === "video") {
         setErrors(["Las demos son pruebas de audio de máximo 30 segundos"]);
         return;
       }
-      setPreparing(true);
+      setPreparing("demo");
       try {
         preparedDemo.current = await prepareDemo(
           audio?.file,
@@ -228,7 +230,29 @@ export function StudioExpress() {
         setErrors(["No se pudo recortar la demo. Selecciona un archivo de audio del teléfono."]);
         return;
       } finally {
-        setPreparing(false);
+        setPreparing(null);
+      }
+    } else if (media === "audio" && audio?.file && !hasLink) {
+      setPreparing("mp3");
+      try {
+        const mp3 = await convertAudioToMp3(audio.file);
+        if (mp3 !== audio.file) {
+          publicationAudio = {
+            ...audio,
+            name: mp3.name,
+            file: mp3,
+            url: URL.createObjectURL(mp3),
+          };
+          setAudio(publicationAudio);
+          if (audio.url) URL.revokeObjectURL(audio.url);
+        }
+      } catch {
+        setErrors([
+          "No se pudo convertir este archivo a MP3. Prueba con otro WAV, FLAC, MP4 o M4A.",
+        ]);
+        return;
+      } finally {
+        setPreparing(null);
       }
     }
     if (limitReached) {
@@ -238,15 +262,15 @@ export function StudioExpress() {
         finishLabel: "Desbloquear y publicar",
         onDone: () => {
           unlockExtraUpload();
-          startUpload();
+          startUpload(publicationAudio);
         },
       });
       return;
     }
-    startUpload();
+    startUpload(publicationAudio);
   }
 
-  function startUpload() {
+  function startUpload(selectedAudio: typeof audio = audio) {
     if (!genre) return;
     if (boost && !spend(BOOST_COST, "Impulso de tema")) return;
     pending.current = {
@@ -270,14 +294,15 @@ export function StudioExpress() {
       boosted: boost,
       audioUrl:
         media === "audio"
-          ? (preparedDemo.current?.url ?? (hasLink ? mediaUrl.trim() : audio?.url))
+          ? (preparedDemo.current?.url ?? (hasLink ? mediaUrl.trim() : selectedAudio?.url))
           : undefined,
-      videoUrl: media === "video" ? (hasLink ? mediaUrl.trim() : audio?.url) : undefined,
+      videoUrl: media === "video" ? (hasLink ? mediaUrl.trim() : selectedAudio?.url) : undefined,
       createdLabel: "ahora",
     };
     pendingCover.current = coverFile;
     pendingAudio.current =
-      preparedDemo.current?.file ?? (media === "audio" && !hasLink ? (audio?.file ?? null) : null);
+      preparedDemo.current?.file ??
+      (media === "audio" && !hasLink ? (selectedAudio?.file ?? null) : null);
     setProgress(0);
   }
 
@@ -391,7 +416,7 @@ export function StudioExpress() {
             key={media}
             ref={audioInput}
             type="file"
-            accept={media === "video" ? "video/*" : "audio/*,.mp3,.wav,.m4a,.aac,.ogg,.mp4"}
+            accept={media === "video" ? "video/*" : AUDIO_FILE_ACCEPT}
             className="hidden"
             aria-label={media === "video" ? "Archivo de video" : "Archivo de audio"}
             onChange={(e) => onAudio(e.target.files?.[0])}
@@ -433,7 +458,7 @@ export function StudioExpress() {
                   ? `Duración ${formatTime(audio.duration)} · Toca para cambiar`
                   : media === "video"
                     ? "MP4 o MOV · máx. 200 MB"
-                    : "MP3, WAV o M4A · máx. 50 MB"}
+                    : "MP3, WAV, FLAC, M4A o MP4 · se convierte a MP3"}
               </span>
             </span>
           </button>
@@ -713,16 +738,18 @@ export function StudioExpress() {
           size="lg"
           className="w-full"
           onClick={() => void publish()}
-          disabled={uploading || preparing}
+          disabled={uploading || preparing !== null}
         >
           {limitReached ? <Play className="size-4 fill-current" /> : <Upload className="size-4" />}
-          {preparing
+          {preparing === "demo"
             ? "Recortando demo…"
-            : limitReached
-              ? "Ver anuncio y publicar"
-              : isDemo
-                ? "Publicar demo"
-                : "Publicar tema"}
+            : preparing === "mp3"
+              ? "Convirtiendo a MP3…"
+              : limitReached
+                ? "Ver anuncio y publicar"
+                : isDemo
+                  ? "Publicar demo"
+                  : "Publicar tema"}
           {boost && (
             <span className="flex items-center gap-1 rounded-full bg-primary-foreground/15 px-2 py-0.5 text-xs">
               −{BOOST_COST} K
