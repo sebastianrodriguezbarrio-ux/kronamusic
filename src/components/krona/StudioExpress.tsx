@@ -233,7 +233,7 @@ export function StudioExpress() {
     }
     if (limitReached) {
       showAd({
-        kind: "rewarded",
+        kind: "interstitial",
         reason: "Subida extra",
         finishLabel: "Desbloquear y publicar",
         onDone: () => {

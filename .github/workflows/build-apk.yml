@@ -163,6 +163,33 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug
 
+      - name: Build signed AAB (Play Store)
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KRONA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KRONA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KRONA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KRONA_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/krona.jks"
+          else
+            echo "Sin llave en secrets: se crea una temporal (sirve para probar, NO para Play Store)."
+            KEYSTORE_PASSWORD=kronatemp; KEY_PASSWORD=kronatemp; KEY_ALIAS=krona
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/krona.jks" -alias krona -keyalg RSA -keysize 2048 -validity 10000 -storepass kronatemp -keypass kronatemp -dname "CN=KRONA"
+          fi
+          ./gradlew bundleRelease \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/krona.jks" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: krona-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
