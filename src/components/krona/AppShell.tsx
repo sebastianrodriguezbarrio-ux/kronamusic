@@ -1,4 +1,5 @@
 import { Notifications } from "./Notifications";
+import { WelcomeSheet } from "./WelcomeSheet";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Crown, Flame, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -53,6 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <StudioExpress />
         <VerifiedSheet />
         <Notifications />
+        <WelcomeSheet />
         <WalletSheet />
         <AdPlayer />
         <AuthSheet />
@@ -171,12 +173,12 @@ function BottomNav({ pathname }: { pathname: string }) {
                   type="button"
                   onClick={() => setStudioOpen(true)}
                   aria-label="Lanzamiento"
-                  className="pressable flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-bold text-primary"
+                  className="pressable flex h-16 w-full min-w-0 flex-col items-center justify-center gap-1 text-[9px] font-bold text-primary"
                 >
                   <span className="glow flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
                     <Plus className="size-5" strokeWidth={3} />
                   </span>
-                  Lanzamiento
+                  <span className="h-6 w-full overflow-hidden font-sans text-center text-[7px] leading-3">Lanzamiento</span>
                 </button>
               </li>
             ) : null;
@@ -185,8 +187,9 @@ function BottomNav({ pathname }: { pathname: string }) {
             <li key={t.to}>
               <Link
                 to={t.to}
+                aria-label={t.label}
                 className={cn(
-                  "pressable relative flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-bold",
+                  "pressable relative flex h-16 min-w-0 flex-col items-center justify-center gap-1 text-[9px] font-bold",
                   active ? "text-primary" : "text-muted-foreground",
                 )}
               >
@@ -212,7 +215,7 @@ function BottomNav({ pathname }: { pathname: string }) {
                     </span>
                   )}
                 </span>
-                {t.label}
+                <span className="flex h-6 w-full items-start justify-center overflow-hidden font-sans text-center text-[8px] leading-3">{t.label}</span>
               </Link>
             </li>,
           ];

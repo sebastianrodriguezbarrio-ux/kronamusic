@@ -1,11 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Search, X } from "lucide-react";
 
 import { CommentsSheet } from "@/components/krona/arena/CommentsSheet";
 import { Duels } from "@/components/krona/arena/Duels";
 import { FeedCard } from "@/components/krona/arena/FeedCard";
 import { ShareSheet } from "@/components/krona/arena/ShareSheet";
-import { Segmented } from "@/components/krona/ui";
+import { Segmented, KButton, inputClass } from "@/components/krona/ui";
+import { matchesSearch } from "@/lib/krona/discovery";
 import { sortFeed } from "@/lib/krona/rules";
 import { arenaFeed } from "@/lib/krona/arena";
 import { useKrona } from "@/lib/krona/store";
@@ -29,18 +31,34 @@ export const Route = createFileRoute("/")({
     ],
   }),
   component: Arena,
+  validateSearch: (search: Record<string, unknown>): { song?: string } => typeof search["song"] === "string" ? { song: search["song"] } : {},
 });
 
 function Arena() {
   const [tab, setTab] = useState<"para-ti" | "demos" | "duelos">("para-ti");
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<string | null>(null);
-  const { songs } = useKrona();
-  const feed = sortFeed(arenaFeed(songs, tab === "demos"), Date.now());
+  const { songs, artist } = useKrona();
+  const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const { song: sharedSong } = Route.useSearch();
+  const feedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const target = songs.find((s) => s.id === sharedSong);
+    if (target) { setTab(target.mode === "Demo (Feedback)" ? "demos" : "para-ti"); setQuery(""); }
+  }, [sharedSong, songs]);
+  useEffect(() => {
+    if (!sharedSong) return;
+    const target = Array.from(feedRef.current?.children ?? []).find((el) => el.getAttribute("data-song-id") === sharedSong);
+    target?.scrollIntoView({ block: "start" });
+  }, [tab, sharedSong, songs]);
+  const feed = sortFeed(arenaFeed(songs, tab === "demos"), Date.now()).filter((s) => matchesSearch(query, s.title, artist(s.artistId).name, artist(s.artistId).handle));
 
   return (
     <div className="flex h-full flex-col">
       <div className="shrink-0 px-4 pt-1 pb-3">
+        <div className="mb-2 flex items-center gap-2"><h1 className="min-w-0 flex-1 font-display text-lg font-bold">Arena</h1><KButton variant="ghost" size="iconSm" aria-label="Buscar temas o artistas" onClick={() => setSearching((v) => !v)}><Search className="size-4" /></KButton></div>
+        {searching && <div className="mb-2 flex gap-2"><input className={inputClass} aria-label="Buscar temas o artistas" placeholder="Tema, artista o @usuario" value={query} onChange={(e) => setQuery(e.target.value)} /><KButton variant="ghost" size="icon" aria-label="Borrar búsqueda" onClick={() => setQuery("")}><X className="size-4" /></KButton></div>}
         <Segmented
           value={tab}
           onChange={setTab}
@@ -53,14 +71,14 @@ function Arena() {
       </div>
       <div key={tab} className="animate-screen min-h-0 flex-1">
         {tab !== "duelos" ? (
-          <div className="no-scrollbar h-full snap-y snap-mandatory overflow-y-auto px-3">
+          <div ref={feedRef} className="no-scrollbar h-full snap-y snap-mandatory overflow-y-auto px-3">
             {!feed.length && (
               <p className="px-3 py-12 text-center text-sm text-muted-foreground">
-                {tab === "demos" ? "Todavía no hay demos" : "Todavía no hay lanzamientos"}
+                {query ? "No hay resultados" : tab === "demos" ? "Todavía no hay demos" : "Todavía no hay lanzamientos"}
               </p>
             )}
             {feed.map((item) => (
-              <div key={item.id} className="h-full snap-start pb-3">
+              <div key={item.id} data-song-id={item.id} className="h-full snap-start pb-3">
                 <FeedCard
                   song={item}
                   onComments={() => setCommentsFor(item.id)}

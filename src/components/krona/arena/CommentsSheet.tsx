@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 
 import { KAvatar, KButton, Sheet, inputClass } from "../ui";
 import { ProfileTap } from "../social-ui";
+import { SafetyActions } from "../SafetyActions";
 
 export function CommentsSheet({ songId, onClose }: { songId: string | null; onClose: () => void }) {
   const { comments, addComment, artist, song } = useKrona();
@@ -114,6 +115,7 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
                     </div>
                   )}
                 </div>
+                <SafetyActions id={c.id} owner={c.authorId} label={`Comentario de ${a.name}`} />
               </li>
             );
           })}

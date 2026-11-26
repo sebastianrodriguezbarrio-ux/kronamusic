@@ -35,7 +35,7 @@ jobs:
 
       - name: Setup Capacitor and AdMob for Android
         run: |
-          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/app-launcher@8 @capacitor-community/admob@8 @capacitor/local-notifications@8
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/app-launcher@8 @capacitor/share@8 @capacitor-community/admob@8 @capacitor/local-notifications@8
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
           mkdir -p android/app/src/main/res/drawable

@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 
 import { GenreChip, KAvatar, KButton, Verified } from "../ui";
 import { ProfileTap } from "../social-ui";
+import { SafetyActions } from "../SafetyActions";
 import { EqBars, Waveform } from "../Waveform";
 
 export function FeedCard({
@@ -96,6 +97,7 @@ export function FeedCard({
       )}
       <div className="bg-top-fade absolute inset-x-0 top-0 h-28" />
       <div className="bg-cover-fade absolute inset-0" />
+      <div className="absolute top-3 right-3 z-10"><SafetyActions id={song.id} owner={song.artistId} label={song.title} /></div>
 
       {/* Top badges */}
       <div className="absolute top-3 left-3 flex gap-1.5">

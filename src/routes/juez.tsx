@@ -8,6 +8,7 @@ import { ME_ID } from "@/lib/krona/data";
 import { juezBoard, JUEZ_COMMENTER_HEARTS, JUEZ_LIKER_HEARTS } from "@/lib/krona/juez";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
+import { SafetyActions } from "@/components/krona/SafetyActions";
 
 export const Route = createFileRoute("/juez")({
   head: () => ({
@@ -42,7 +43,7 @@ function Juez() {
   const entries = board.entries.filter((e) => song(e.songId));
 
   return (
-    <div className="px-4 pb-6">
+    <div className="no-scrollbar h-full overflow-y-auto px-4 pb-6">
       <ScreenTitle>
         <span className="inline-flex items-center gap-2">
           <Crown className="size-6 text-primary" /> Juez por juez
@@ -86,7 +87,8 @@ function Juez() {
           </li>
         )}
         {entries.map((e) => {
-          const s = song(e.songId)!;
+          const s = song(e.songId);
+          if (!s || !songs.some((item) => item.id === s.id)) return null;
           const a = artist(ownerId(e.uid));
           const likers = board.likes[e.songId] ?? [];
           const comments = board.comments[e.songId] ?? [];
@@ -96,6 +98,7 @@ function Juez() {
           const active = player.songId === s.id;
           return (
             <li key={e.uid} className="rounded-2xl border border-border bg-card p-3">
+              <div className="mb-2 flex justify-end"><SafetyActions id={s.id} owner={ownerId(e.uid)} label={s.title} /></div>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -143,7 +146,7 @@ function Juez() {
                 <ul className="mt-2 space-y-1 border-t border-border pt-2">
                   {comments.map((c) => (
                     <li key={c.from} className="text-xs">
-                      <b>{artist(ownerId(c.from))?.name ?? "Artista"}:</b> {c.text}
+                      <div className="flex items-center justify-between gap-2"><span><b>{artist(ownerId(c.from))?.name ?? "Artista"}:</b> {c.text}</span><SafetyActions id={`${s.id}:${c.from}`} owner={ownerId(c.from)} label="Comentario en Juez" /></div>
                     </li>
                   ))}
                 </ul>

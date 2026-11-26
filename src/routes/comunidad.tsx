@@ -28,6 +28,7 @@ import {
 import { CLAN_MAX_MEMBERS, GENRES, type Genre } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
+import { SafetyActions } from "@/components/krona/SafetyActions";
 
 export const Route = createFileRoute("/comunidad")({
   head: () => ({
@@ -423,6 +424,7 @@ function Colaboraciones() {
           const a = artist(p.authorId);
           return (
             <li key={p.id} className="animate-fade rounded-2xl border border-border bg-card p-4">
+              <div className="flex justify-end"><SafetyActions id={p.id} owner={p.authorId} label={`Publicación de ${a.name}`} /></div>
               <div className="flex items-center gap-3">
                 <KAvatar artist={a} size={40} />
                 <div className="min-w-0 flex-1">

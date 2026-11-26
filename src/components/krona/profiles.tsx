@@ -8,17 +8,14 @@ import { DUELS, formatCount, ME_ID, type Artist, type Tone } from "@/lib/krona/d
 import { duelWins, publishedAgo, topSongs } from "@/lib/krona/rules";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
+import { SafetyActions } from "./SafetyActions";
+import { matchesSearch } from "@/lib/krona/discovery";
 
 export function UserSearchSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { artists, socialError, socialLoading } = useKrona();
   const [q, setQ] = useState("");
   const term = q.trim().toLocaleLowerCase("es").replace(/^@/, "");
-  const results = artists.filter(
-    (a) =>
-      !term ||
-      a.name.toLocaleLowerCase("es").includes(term) ||
-      a.handle.toLocaleLowerCase("es").includes(term),
-  );
+  const results = artists.filter((a) => matchesSearch(term, a.name, a.handle));
   return (
     <PeopleSheet open={open} onClose={onClose} title="Buscar usuarios" people={results}>
       <div className="relative">
@@ -206,6 +203,7 @@ export function ArtistProfileSheet({
   return (
     <Sheet open onClose={onClose} title="Perfil">
       <div className="space-y-4 pt-1">
+        <div className="flex justify-end"><SafetyActions id={a.id} owner={a.id} label={a.name} /></div>
         <div className="flex items-center gap-3">
           <span className="relative shrink-0">
             <KAvatar artist={a} size={64} />

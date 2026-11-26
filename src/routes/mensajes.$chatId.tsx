@@ -8,12 +8,13 @@ import { artistOnline, OnlineDot, ProfileTap } from "@/components/krona/social-u
 import { CLAN_MAX_MEMBERS } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
+import { SafetyActions } from "@/components/krona/SafetyActions";
 
 export const Route = createFileRoute("/mensajes/$chatId")({
   head: () => ({
     meta: [
       { title: "Conversación · KRONA" },
-      { name: "description", content: "Conversación privada en KRONA." },
+      { name: "description", content: "Conversación entre artistas en KRONA." },
       { property: "og:title", content: "Conversación · KRONA" },
       { property: "og:description", content: "Chat entre artistas en KRONA." },
       { property: "og:type", content: "website" },
@@ -106,6 +107,7 @@ function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
             {subtitle}
           </p>
         </div>
+        {meta.person && <SafetyActions id={chat.id} owner={meta.person.id} label={`Chat con ${meta.title}`} />}
       </header>
 
       <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto px-3 py-4">
@@ -176,7 +178,7 @@ function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
       </div>
 
       <form
-        className="flex shrink-0 gap-2 border-t border-border px-3 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]"
+        className="flex shrink-0 gap-2 border-t border-border px-3 pt-3 pb-[max(env(safe-area-inset-bottom),3rem)]"
         onSubmit={async (e) => {
           e.preventDefault();
           if (!text.trim() || busy || !canSend) return;
