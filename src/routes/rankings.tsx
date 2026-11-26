@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Pause, Play } from "lucide-react";
+import { Heart, Pause, Play } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { ArtistProfileSheet } from "@/components/krona/profiles";
@@ -16,7 +16,7 @@ import {
 } from "@/components/krona/ui";
 import { EqBars } from "@/components/krona/Waveform";
 import { formatCount, ME_ID, type Artist } from "@/lib/krona/data";
-import { GENRES } from "@/lib/krona/rules";
+import { clanLikes, GENRES } from "@/lib/krona/rules";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
@@ -71,6 +71,10 @@ function Rankings() {
         .filter((s) => filter === "Todos" || s.genre === filter)
         .sort((a, b) => b.plays - a.plays),
     [songs, filter],
+  );
+  const artistLikes = useMemo(
+    () => new Map(artists.map((a) => [a.id, clanLikes([a.id], songs)])),
+    [artists, songs],
   );
 
   return (
@@ -139,6 +143,10 @@ function Rankings() {
                       {formatCount(a.votes)}
                     </span>
                     <span className="text-[10px] text-muted-foreground">votos</span>
+                    <span className="flex items-center gap-1 text-xs font-semibold tabular-nums text-primary">
+                      <Heart className="size-3 shrink-0" aria-hidden="true" />
+                      {formatCount(artistLikes.get(a.id) ?? 0)} likes
+                    </span>
                     <Trend value={a.trend} />
                   </div>
                 </li>
@@ -200,6 +208,10 @@ function Rankings() {
                           {formatCount(s.plays)}
                         </span>
                         <span className="text-[10px] text-muted-foreground">reprod.</span>
+                        <span className="flex items-center gap-1 text-xs font-semibold tabular-nums text-primary">
+                          <Heart className="size-3 shrink-0" aria-hidden="true" />
+                          {formatCount(s.likes)} likes
+                        </span>
                         <Trend value={s.trend} />
                       </div>
                     </button>

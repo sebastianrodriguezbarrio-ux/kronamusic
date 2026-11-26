@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BOOST_COST,
+  clanLikes,
   canJoinClan,
   clampSnippetStart,
   rewardDuelVote,
@@ -12,6 +13,18 @@ import {
 import { externalListenReward } from "./rules";
 
 describe("KRONA rules", () => {
+  it("sums an artist's song likes without including other artists", () => {
+    const songs = [
+      { id: "first", artistId: "artist-a", likes: 3 },
+      { id: "second", artistId: "artist-a", likes: 7 },
+      { id: "other", artistId: "artist-b", likes: 20 },
+    ];
+    expect(clanLikes(["artist-a"], songs)).toBe(10);
+    expect(clanLikes(["artist-a"], songs.map((song) =>
+      song.id === "first" ? { ...song, likes: 4 } : song,
+    ))).toBe(11);
+    expect(clanLikes(["artist-without-songs"], songs)).toBe(0);
+  });
   it("starts users with 450 Krones", () => {
     expect(STARTING_KRONES).toBe(450);
   });
