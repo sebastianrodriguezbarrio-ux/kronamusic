@@ -1,7 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { blockedIds, canContact, canViewProfile, filterBlocked, interactionBlocks, reportUrl } from "./safety";
+import { blockedIds, canContact, canViewProfile, effectiveFollowing, filterBlocked, interactionBlocks, reportUrl } from "./safety";
 
 describe("bloqueos por cuenta", () => {
+  it("el bloqueo elimina el seguimiento en ambos sentidos", () => {
+    const a = { id: "a", following: ["b", "c"], blockedUsers: ["b"] };
+    const b = { id: "b", following: ["a", "c"] };
+    expect(effectiveFollowing(a, [a, b])).toEqual(["c"]);
+    expect(effectiveFollowing(b, [a, b])).toEqual(["c"]);
+  });
+  it("desbloquear no recupera seguidores anteriores aunque estuvieran desconectados", () => {
+    const a = { id: "a", following: [], blockedUsers: [], followResetTokens: { b: "bloqueo-1" } };
+    const b = { id: "b", following: ["a"] };
+    expect(effectiveFollowing(b, [a, b])).toEqual([]);
+  });
+  it("permite volver a seguir expresamente tras desbloquear, pero un nuevo bloqueo lo elimina", () => {
+    const a = { id: "a", following: [], followResetTokens: { b: "bloqueo-1" } };
+    const b = { id: "b", following: ["a"], followAcknowledgements: { a: "bloqueo-1" } };
+    expect(effectiveFollowing(b, [a, b])).toEqual(["a"]);
+    expect(effectiveFollowing(b, [{ ...a, followResetTokens: { b: "bloqueo-2" } }, b])).toEqual([]);
+  });
   it("rechaza contactos bloqueados y permite los demás", () => {
     expect(canContact(new Set(["artista-b"]), "artista-b")).toBe(false);
     expect(canContact(new Set(["artista-b"]), "artista-c")).toBe(true);

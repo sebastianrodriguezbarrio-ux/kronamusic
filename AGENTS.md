@@ -52,6 +52,6 @@ use the editor.
 - Weekly artist stats are stored as per-week counters in each listener's likes payload (pure helpers in rules.ts), so no new tables are needed.
 - Juez por juez reuses create-only arena events (actions juez-entry/like/comment) with deterministic like/comment IDs, and hearts are derived by the pure juezBoard helper, so no new tables are needed and duplicates are rejected by Appwrite.
 - Notifications are derived client-side in one Notifications component (AppShell) from growth in followers, likes, unread messages and Juez reactions, using Capacitor LocalNotifications on Android; there is no server push, so they only fire while the app is running.
-- Safety prefs hydrate before publishing block IDs in public profiles for bilateral UI contact checks; songs stay public. SafetyActions emails reports without claiming delivery or isolation.
+- Safety prefs hydrate first; bilateral block/reset tokens invalidate follows without editing others' rows. Serialize profile writes; songs stay public. Reports use email, not isolation.
 - Song shares use the index route's validated song search parameter; discovery matching is shared and accent-insensitive to keep links and search consistent.
 - WelcomeSheet runs once per account inside the AppShell overlay; store imagery uses actual UI captures, never fabricated screens.

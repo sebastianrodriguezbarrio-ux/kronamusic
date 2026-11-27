@@ -1,4 +1,5 @@
 # Comunidad y rankings
+- [x] Comentarios en demos comprobados con envío y recarga; bloqueo elimina seguimiento mutuo y oculta Seguir hasta desbloquear, sin ocultar temas ni recuperar seguimientos antiguos. Navegador con dos cuentas simuladas; verificación real y APK pendiente por los bloqueos indicados abajo.
 - [x] Compartir con enlaces reales y selector nativo Android; búsqueda de temas/artistas sin distinguir acentos ni espacios duplicados.
 - [x] Denuncias por correo, bloqueo persistente por cuenta y bienvenida inicial; navegación móvil sin etiquetas solapadas.
 - [x] Ajustes con sección «Cuentas bloqueadas», desbloqueo directo y perfil/chat bloqueado como «Usuario no encontrado». 129 pruebas aprobadas; flujo de bloqueo, desbloqueo y recarga comprobado en navegador con cuenta y nube simuladas, sin errores.

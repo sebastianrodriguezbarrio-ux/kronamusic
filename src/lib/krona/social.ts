@@ -6,6 +6,8 @@ import type { ArenaEvent } from "./arena";
 
 export interface PublicProfile extends Artist {
   blockedUsers?: string[];
+  followResetTokens?: Record<string, string>;
+  followAcknowledgements?: Record<string, string>;
   following: string[];
   bio: string;
   streak: number;
@@ -132,8 +134,17 @@ async function writeRow(
   }
 }
 
-export const savePublicProfile = (p: PublicProfile) =>
-  writeRow(SOCIAL_TABLES.profiles, p.id, p, p.id);
+const profileWrites = new Map<string, Promise<void>>();
+export function savePublicProfile(p: PublicProfile): Promise<void> {
+  const task = (profileWrites.get(p.id) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => writeRow(SOCIAL_TABLES.profiles, p.id, p, p.id));
+  profileWrites.set(p.id, task);
+  void task.finally(() => {
+    if (profileWrites.get(p.id) === task) profileWrites.delete(p.id);
+  }).catch(() => undefined);
+  return task;
+}
 export const saveSharedClan = (c: Clan, uid: string) => writeRow(SOCIAL_TABLES.clans, c.id, c, uid);
 export const saveSharedCollab = (p: CollabPost, uid: string) =>
   writeRow(SOCIAL_TABLES.collabs, p.id, p, uid);

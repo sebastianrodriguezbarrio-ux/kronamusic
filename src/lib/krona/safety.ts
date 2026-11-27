@@ -12,6 +12,24 @@ export function canViewProfile(blocked: ReadonlySet<string>, target: string): bo
   return !blocked.has(target);
 }
 
+export interface FollowSafety {
+  id: string;
+  following: string[];
+  blockedUsers?: unknown;
+  followResetTokens?: Record<string, string>;
+  followAcknowledgements?: Record<string, string>;
+}
+
+/** A block invalidates old follows even if the other account is offline when unblocked. */
+export function effectiveFollowing(profile: FollowSafety, profiles: readonly FollowSafety[]): string[] {
+  const blocks = interactionBlocks(new Set(blockedIds(profile.blockedUsers)), profile.id, profiles);
+  return profile.following.filter((id) => {
+    if (blocks.has(id)) return false;
+    const reset = profiles.find((p) => p.id === id)?.followResetTokens?.[profile.id];
+    return !reset || profile.followAcknowledgements?.[id] === reset;
+  });
+}
+
 /** Mutual contact restrictions; public music must not use this filter. */
 export function interactionBlocks(
   own: ReadonlySet<string>,

@@ -6,6 +6,26 @@ import { ME_ID } from "./data";
 afterEach(cleanup);
 
 describe("bloqueo sin ocultar música pública", () => {
+  it("quita el seguimiento al bloquear y no permite seguir hasta desbloquear", async () => {
+    const { result } = renderHook(useKrona, { wrapper: KronaProvider });
+    await act(async () => { await result.current.toggleFollow("luna"); });
+    expect(result.current.following.has("luna")).toBe(true);
+    await act(async () => { expect(await result.current.toggleBlock("luna")).toBe(true); });
+    expect(result.current.following.has("luna")).toBe(false);
+    await act(async () => { await result.current.toggleFollow("luna"); });
+    expect(result.current.following.has("luna")).toBe(false);
+    await act(async () => { await result.current.toggleBlock("luna"); });
+    expect(result.current.following.has("luna")).toBe(false);
+    await act(async () => { await result.current.toggleFollow("luna"); });
+    expect(result.current.following.has("luna")).toBe(true);
+  });
+  it("guarda comentarios en demos y los devuelve junto al tema correcto", async () => {
+    const { result } = renderHook(useKrona, { wrapper: KronaProvider });
+    const demo = result.current.songs.find((s) => s.mode === "Demo (Feedback)");
+    if (!demo) throw new Error("La prueba necesita una demo");
+    await act(async () => { expect(await result.current.addComment(demo.id, "Buen flow en esta demo", [])).toBe(true); });
+    expect(result.current.comments.find((c) => c.text === "Buen flow en esta demo")).toMatchObject({ songId: demo.id, authorId: ME_ID });
+  });
   it("mantiene los temas y sus likes, escuchas y autor después de bloquear", async () => {
     const { result } = renderHook(useKrona, { wrapper: KronaProvider });
     const target = result.current.songs.find((s) => s.artistId !== ME_ID);

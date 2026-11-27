@@ -48,7 +48,7 @@ export function BlockedUsers() {
         <h3 id="blocked-accounts-title" className="font-display text-xs font-bold text-primary">Cuentas bloqueadas</h3>
         {blocked.size > 0 && <span className="rounded-full bg-elevated px-2 py-0.5 text-[11px] font-bold text-muted-foreground">{blocked.size}</span>}
       </div>
-      <p className="text-[11px] text-muted-foreground">Sus perfiles y contenidos se ocultan en tu cuenta.</p>
+      <p className="text-[11px] text-muted-foreground">Sin chats, comentarios ni seguimiento entre ambos. Los temas siguen públicos.</p>
       {!blocked.size ? (
         <p className="rounded-xl border border-border bg-card p-3 text-xs text-muted-foreground">No tienes cuentas bloqueadas.</p>
       ) : (

@@ -1,5 +1,5 @@
 import { juezBoard, withJuezBonus } from "./juez";
-import { canContact, filterBlocked, interactionBlocks, loadBlocked, saveBlocked } from "./safety";
+import { canContact, effectiveFollowing, filterBlocked, interactionBlocks, loadBlocked, saveBlocked } from "./safety";
 import {
   createContext,
   useCallback,
@@ -257,6 +257,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const [chatsAccount, setChatsAccount] = useState<string | null>(null);
   const [typing, setTyping] = useState<Record<string, boolean>>({});
   const [following, setFollowing] = useState<Set<string>>(() => new Set());
+  const [followResetTokens, setFollowResetTokens] = useState<Record<string, string>>({});
+  const [followAcknowledgements, setFollowAcknowledgements] = useState<Record<string, string>>({});
+  const followingBusy = useRef(false);
   const [social, setSocial] = useState<SocialSnapshot>({
     profiles: [],
     clans: [],
@@ -319,20 +322,6 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     }).catch(() => undefined);
     return () => { alive = false; };
   }, [user?.uid]);
-  const toggleBlock = useCallback(async (id: string) => {
-    const uid = userRef.current?.uid;
-    if (id === ME_ID || id === uid || blockBusy.current || !safetyReady) return false;
-    blockBusy.current = true;
-    const next = new Set(blocked);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    try {
-      if (CLOUD_ENABLED && uid) await saveBlocked([...next]);
-      if (CLOUD_ENABLED && userRef.current?.uid !== uid) return false;
-      setBlocked(next);
-      return true;
-    } catch { return false; }
-    finally { blockBusy.current = false; }
-  }, [blocked, safetyReady]);
   useEffect(() => {
     if (!CLOUD_ENABLED) return;
     setChatsAccount(null);
@@ -487,6 +476,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     if (!CLOUD_ENABLED || !user) return;
     setComments([]);
     setFollowing(new Set());
+    setFollowResetTokens({});
+    setFollowAcknowledgements({});
     setLiked(new Set());
     setMyClanId(null);
     let alive = true;
@@ -499,7 +490,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         setSocialError(null);
         if (!initialized) {
           const mine = next.profiles.find((p) => p.id === user.uid);
-          setFollowing(new Set(mine?.following ?? []));
+          setFollowing(new Set(mine ? effectiveFollowing(mine, next.profiles) : []));
+          setFollowResetTokens(mine?.followResetTokens ?? {});
+          setFollowAcknowledgements(mine?.followAcknowledgements ?? {});
           setMyClanId(mine?.clanId ?? null);
           setLiked(new Set(next.likes.find((l) => l.id === user.uid)?.songIds ?? []));
           initialized = true;
@@ -551,7 +544,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         tone: "lime",
         votes: 0,
         trend: 0,
-        following: [...followIds],
+        following: [...followIds].filter((id) => !interactionBlocked.has(id)),
+        followResetTokens,
+        followAcknowledgements,
         blockedUsers: [...blocked],
         streak,
         links: profile.links,
@@ -560,14 +555,52 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     },
     // presenceBeat republishes the profile every minute so others see us online.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, profile, following, myClanId, presenceBeat, blocked, safetyReady],
+    [user, profile, following, myClanId, presenceBeat, blocked, safetyReady, interactionBlocked, followResetTokens, followAcknowledgements],
   );
+
+  const toggleBlock = useCallback(async (id: string) => {
+    const uid = userRef.current?.uid;
+    if (id === ME_ID || id === uid || blockBusy.current || followingBusy.current || !safetyReady) return false;
+    const p = publicProfile();
+    if (CLOUD_ENABLED && (!p || socialReady !== uid)) return false;
+    blockBusy.current = true;
+    const next = new Set(blocked);
+    const blocking = !next.has(id);
+    if (blocking) next.add(id); else next.delete(id);
+    const nextFollowing = new Set(following);
+    if (blocking) nextFollowing.delete(id);
+    const resets = blocking ? { ...followResetTokens, [id]: crypto.randomUUID() } : followResetTokens;
+    const updated = p ? { ...p, blockedUsers: [...next], following: [...nextFollowing], followResetTokens: resets } : null;
+    try {
+      if (CLOUD_ENABLED && uid) {
+        await saveBlocked([...next]);
+        try { if (updated) await savePublicProfile(updated); }
+        catch (error) { await saveBlocked([...blocked]).catch(() => undefined); throw error; }
+      }
+      if (CLOUD_ENABLED && userRef.current?.uid !== uid) return false;
+      setBlocked(next);
+      setFollowing(nextFollowing);
+      setFollowResetTokens(resets);
+      if (updated) setSocial((prev) => ({ ...prev, profiles: [...prev.profiles.filter((a) => a.id !== updated.id), updated] }));
+      return true;
+    } catch { return false; }
+    finally { blockBusy.current = false; }
+  }, [blocked, safetyReady, publicProfile, socialReady, following, followResetTokens]);
+
+  // The other account can only edit its own row; invalidate and prune its old follows on refresh.
+  const safeFollowing = useMemo(() => new Set(effectiveFollowing({
+    id: user?.uid ?? ME_ID, following: [...following], blockedUsers: [...blocked], followAcknowledgements,
+  }, social.profiles)), [user?.uid, following, blocked, followAcknowledgements, social.profiles]);
+  useEffect(() => {
+    if (safeFollowing.size !== following.size) setFollowing(safeFollowing);
+  }, [safeFollowing, following]);
 
   useEffect(() => {
     if (!user || socialReady !== user.uid || profileReady !== user.uid) return;
     const p = publicProfile();
     if (!p) return;
     const timer = setTimeout(() => {
+      if (blockBusy.current || followingBusy.current) return;
       void savePublicProfile(p)
         .then(() => {
           setSocial((prev) => ({
@@ -934,7 +967,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const cancelAd = useCallback(() => setAd(null), []);
 
   const registeredArtists = useMemo(
-    () => social.profiles.map((p) => ({ ...p, id: p.id === user?.uid ? ME_ID : p.id })),
+    () => social.profiles.map((p) => ({ ...p, following: effectiveFollowing(p, social.profiles), id: p.id === user?.uid ? ME_ID : p.id })),
     [social.profiles, user?.uid],
   );
   const artistMap = useMemo(
@@ -1561,7 +1594,6 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     [chats, safetyReady, interactionBlocked],
   );
 
-  const followingBusy = useRef(false);
   const recordProfileStat = useCallback(
     (stat: Exclude<WeeklyStat, "plays">, artistUid: string) => {
       const uid = userRef.current?.uid ?? null;
@@ -1577,8 +1609,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
   const toggleFollow = useCallback(
     async (artistId: string) => {
-      if (artistId === ME_ID || artistId === user?.uid || followingBusy.current) return;
-      const next = new Set(following);
+      if (artistId === ME_ID || artistId === user?.uid || followingBusy.current || blockBusy.current || !safetyReady || !canContact(interactionBlocked, artistId)) return;
+      const next = new Set(safeFollowing);
       if (next.has(artistId)) next.delete(artistId);
       else next.add(artistId);
       const added = next.has(artistId);
@@ -1587,7 +1619,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         if (added) window.__lovableEvents?.track?.("project.follow_added", {});
         return;
       }
-      const p = publicProfile(next);
+      const reset = social.profiles.find((p) => p.id === artistId)?.followResetTokens?.[user?.uid ?? ""];
+      const acknowledgements = reset && added ? { ...followAcknowledgements, [artistId]: reset } : followAcknowledgements;
+      const rawProfile = publicProfile(next);
+      const p = rawProfile ? { ...rawProfile, followAcknowledgements: acknowledgements } : null;
       if (!p || socialReady !== p.id) {
         toast("No se pudo conectar seguidores", "error");
         return;
@@ -1596,6 +1631,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       try {
         await savePublicProfile(p);
         setFollowing(next);
+        setFollowAcknowledgements(acknowledgements);
         if (added) {
           window.__lovableEvents?.track?.("project.follow_added", {});
           recordProfileStat("follows", artistId);
@@ -1610,7 +1646,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         followingBusy.current = false;
       }
     },
-    [following, publicProfile, socialReady, user?.uid, toast, recordProfileStat],
+    [safeFollowing, publicProfile, socialReady, user?.uid, toast, recordProfileStat, safetyReady, interactionBlocked, social.profiles, followAcknowledgements],
   );
   const followers = registeredArtists.filter((a) => user && a.following.includes(user.uid));
   const recordPlay = useCallback(
@@ -1699,7 +1735,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     markRead,
     openDirectChat,
     deleteChat,
-    following,
+    following: safeFollowing,
     toggleFollow,
     followers,
     recordProfileStat,

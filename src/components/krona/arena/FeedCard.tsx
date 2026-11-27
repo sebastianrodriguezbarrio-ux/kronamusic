@@ -16,6 +16,7 @@ import { DEMO_SECONDS, EXTERNAL_LISTEN_REWARD } from "@/lib/krona/rules";
 import { commentCount } from "@/lib/krona/conversations";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
+import { canContact } from "@/lib/krona/safety";
 
 import { GenreChip, KAvatar, KButton, Verified } from "../ui";
 import { ProfileTap } from "../social-ui";
@@ -31,7 +32,7 @@ export function FeedCard({
   onComments: () => void;
   onShare: () => void;
 }) {
-  const { artist, liked, toggleLike, following, toggleFollow, rewardExternalListen, comments } =
+  const { artist, liked, toggleLike, following, toggleFollow, rewardExternalListen, comments, interactionBlocked, safetyReady, user } =
     useKrona();
   const player = usePlayer();
   const a = artist(song.artistId);
@@ -128,9 +129,11 @@ export function FeedCard({
                 <span className="truncate text-sm font-bold">{a.name}</span>
               </ProfileTap>
               {a.verified && <Verified />}
-              {song.artistId !== ME_ID && (
-                <button
+              {song.artistId !== ME_ID && song.artistId !== user?.uid && safetyReady && canContact(interactionBlocked, a.id) && (
+                <KButton
                   type="button"
+                  size="sm"
+                  variant={following.has(a.id) ? "ghost" : "primary"}
                   onClick={() => toggleFollow(a.id)}
                   className={cn(
                     "pressable flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-bold",
@@ -145,7 +148,7 @@ export function FeedCard({
                     <Plus className="size-3" strokeWidth={3} />
                   )}
                   {following.has(a.id) ? "Siguiendo" : "Seguir"}
-                </button>
+                </KButton>
               )}
             </div>
             <h2 className="font-display text-[26px] leading-[1.05] font-bold tracking-tight">

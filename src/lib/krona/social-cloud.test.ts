@@ -44,6 +44,24 @@ beforeEach(() => {
 });
 
 describe("Appwrite social", () => {
+  it("serializa publicaciones del perfil para que un seguimiento antiguo no reemplace el bloqueo", async () => {
+    const profile = {
+      id: "u1", name: "Artista", handle: "@artista", bio: "", city: "Caracas",
+      genre: "Trap", role: "Artista", tone: "lime", votes: 0, trend: 0, streak: 0,
+      following: ["u2"],
+    } satisfies PublicProfile;
+    const saved: unknown[] = [];
+    mocks.updateRow.mockImplementation(async (args: { data: { payload: string } }) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      saved.push(JSON.parse(args.data.payload));
+    });
+    await Promise.all([
+      savePublicProfile(profile),
+      savePublicProfile({ ...profile, following: [], blockedUsers: ["u2"], followResetTokens: { u2: "bloqueo" } }),
+    ]);
+    expect(saved).toHaveLength(2);
+    expect(saved.at(-1)).toMatchObject({ following: [], blockedUsers: ["u2"], followResetTokens: { u2: "bloqueo" } });
+  });
   it("crea votos sin actualizar existentes y usa la fecha de Appwrite", async () => {
     mocks.createRow.mockResolvedValue({ $createdAt: "2026-11-26T03:00:00.000Z" });
     const saved = await createArenaEvent({
