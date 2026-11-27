@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ME_ID } from "@/lib/krona/data";
 import { juezBoard } from "@/lib/krona/juez";
-import { notificationsFor, type NotifyCounts } from "@/lib/krona/notify-rules";
+import { notificationEvents, notificationIcons, NATIVE_NOTIFICATION_COLOR, type NotificationKind, type NotifyCounts } from "@/lib/krona/notify-rules";
 import { useKrona } from "@/lib/krona/store";
 
 const SETTLE_MS = 8000;
 let nextId = 1;
 
-async function showSystem(body: string) {
+async function showSystem(body: string, kind: NotificationKind) {
   try {
     const { Capacitor } = await import("@capacitor/core");
     if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("LocalNotifications")) {
       const { LocalNotifications } = await import("@capacitor/local-notifications");
       const perm = await LocalNotifications.checkPermissions();
       if (perm.display !== "granted") return;
-      await LocalNotifications.schedule({ notifications: [{ id: nextId++, title: "KRONA", body, smallIcon: "ic_stat_krona", iconColor: "#B8FF00" }] });
+      await LocalNotifications.schedule({ notifications: [{ id: nextId++, title: "KRONA", body, smallIcon: notificationIcons[kind], iconColor: NATIVE_NOTIFICATION_COLOR }] });
       return;
     }
     if ("Notification" in window && Notification.permission === "granted" && document.hidden)
-      new Notification("KRONA", { body, icon: "/icon-512.png" });
+      new Notification("KRONA", { body, icon: `/notification-${kind}.svg` });
   } catch {
     /* notifications are best-effort */
   }
@@ -79,11 +79,11 @@ export function Notifications() {
     } catch {
       prev = counts;
     }
-    const texts = notificationsFor(prev, counts);
+    const events = notificationEvents(prev, counts);
     localStorage.setItem(key, JSON.stringify(counts));
-    for (const body of texts) {
-      toast(body);
-      void showSystem(body);
+    for (const { body, kind } of events) {
+      toast(body, kind);
+      void showSystem(body, kind);
     }
   }, [counts, uid, toast, ready]);
   return null;

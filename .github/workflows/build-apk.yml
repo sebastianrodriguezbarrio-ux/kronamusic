@@ -39,6 +39,7 @@ jobs:
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
           mkdir -p android/app/src/main/res/drawable
+          cp public/android-notifications/*.xml android/app/src/main/res/drawable/
           cat > android/app/src/main/res/drawable/ic_stat_krona.xml <<'XML'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
             <path android:fillColor="#FFFFFFFF" android:pathData="M4.5,9.5 h3.5 a1.5,1.5 0 0 1 1.5,1.5 v6.5 a1.5,1.5 0 0 1 -1.5,1.5 h-3.5 a1.5,1.5 0 0 1 -1.5,-1.5 v-6.5 a1.5,1.5 0 0 1 1.5,-1.5 z"/>

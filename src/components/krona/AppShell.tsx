@@ -1,7 +1,7 @@
 import { Notifications } from "./Notifications";
 import { WelcomeSheet } from "./WelcomeSheet";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Crown, Flame, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X } from "lucide-react";
+import { Crown, Flame, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X, Heart, Headphones } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { formatCount, formatTime, ME_ID } from "@/lib/krona/data";
@@ -323,6 +323,9 @@ function Toasts() {
           )}
         >
           {t.kind === "krones" && <Coin />}
+          {t.kind === "message" && <MessageCircle className="size-4 shrink-0 text-primary" />}
+          {t.kind === "like" && <Heart className="size-4 shrink-0 fill-current text-primary" />}
+          {t.kind === "follow" && <Headphones className="size-4 shrink-0 text-primary" />}
           {t.text}
         </div>
       ))}

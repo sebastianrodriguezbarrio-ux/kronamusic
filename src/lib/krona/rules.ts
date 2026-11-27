@@ -4,6 +4,61 @@ export const GENRES = ["Trap", "Reggaetón", "R&B", "Rap", "Drill"] as const;
 export type Genre = (typeof GENRES)[number];
 
 export const DUEL_VOTE_REWARD = 5;
+export const JUEZ_UPLOAD_COST = 2_000;
+export const JUEZ_OWNER_LIKE_REWARD = 10;
+export const WEEKLY_CLAN_MEMBER_REWARD = 5_000;
+
+export interface ClanLikeEvent {
+  id: string;
+  from: string;
+  createdAt: number;
+  kind?: string;
+  arena?: { action: string; songId?: string; clanId?: string; memberIds?: string[] };
+}
+
+/** Closed UTC Monday–Sunday weeks only; stable tie-break by clan id. */
+export function clanWeekKey(timestamp: number): string {
+  const d = new Date(timestamp);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+export function weeklyClanWinners(events: readonly ClanLikeEvent[], now: number) {
+  const weeks = new Map<string, Map<string, { clanId: string; points: number; memberIds: string[] }>>();
+  const seen = new Set<string>();
+  for (const m of [...events].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))) {
+    const e = m.arena;
+    if (m.kind !== "arena" || !e || !["clan-like", "juez-like"].includes(e.action) || !e.songId || !e.clanId || !e.memberIds?.length) continue;
+    const week = clanWeekKey(m.createdAt);
+    if (week >= clanWeekKey(now)) continue;
+    const key = `${m.from}:${e.songId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const clans = weeks.get(week) ?? new Map();
+    const previous = clans.get(e.clanId);
+    clans.set(e.clanId, { clanId: e.clanId, points: (previous?.points ?? 0) + 1, memberIds: [...new Set(e.memberIds)] });
+    weeks.set(week, clans);
+  }
+  return [...weeks].map(([week, clans]) => {
+    const winner = [...clans.values()].sort((a, b) => b.points - a.points || a.clanId.localeCompare(b.clanId))[0];
+    return winner ? { week, ...winner } : null;
+  }).filter((w) => w !== null);
+}
+
+export interface EconomyReceipt { id: string; amount: number }
+export interface EconomyLedger { balance: number; claimed: string[]; revision: number }
+
+/** Reconciliation is idempotent across polling, removal, replacement and reloads. */
+export function settleEconomy(ledger: EconomyLedger, receipts: readonly EconomyReceipt[]): EconomyLedger {
+  const claimed = new Set(ledger.claimed);
+  let balance = ledger.balance;
+  for (const receipt of receipts) {
+    if (claimed.has(receipt.id)) continue;
+    claimed.add(receipt.id);
+    balance += receipt.amount;
+  }
+  return { balance, claimed: [...claimed], revision: ledger.revision + (claimed.size > ledger.claimed.length ? 1 : 0) };
+}
 export const BOOST_COST = 100;
 /** A promotion lasts this long; after it the song can be promoted again. */
 export const BOOST_COOLDOWN_MS = 5 * 60 * 60 * 1000;

@@ -1,4 +1,6 @@
-import { juezBoard, withJuezBonus } from "./juez";
+import { economyReceipts, juezBoard, withJuezBonus } from "./juez";
+import { cacheEconomy, loadEconomy, saveEconomy } from "./economy";
+import { JUEZ_UPLOAD_COST, settleEconomy, type EconomyLedger } from "./rules";
 import { canContact, effectiveFollowing, filterBlocked, interactionBlocks, loadBlocked, saveBlocked } from "./safety";
 import {
   createContext,
@@ -113,7 +115,7 @@ export interface Profile {
 export interface Toast {
   id: number;
   text: string;
-  kind: "success" | "krones" | "error" | "info";
+  kind: "success" | "krones" | "error" | "info" | "message" | "like" | "follow";
 }
 
 export interface AdRequest {
@@ -242,10 +244,18 @@ function nowLabel() {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+async function arenaEventId(key: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return `ar${Array.from(new Uint8Array(digest)).map((n) => n.toString(16).padStart(2, "0")).join("").slice(0, 32)}`;
+}
+
 export function KronaProvider({ children }: { children: ReactNode }) {
   const [krones, setKrones] = useState(STARTING_KRONES);
   const kronesRef = useRef(krones);
   kronesRef.current = krones;
+  const economyRef = useRef<EconomyLedger>({ balance: STARTING_KRONES, claimed: [], revision: 0 });
+  const [economyAccount, setEconomyAccount] = useState<string | null>(null);
+  const economyDirty = useRef(false);
   const [songs, setSongs] = useState<Song[]>(CLOUD_ENABLED ? [] : SONGS);
   const [liked, setLiked] = useState<Set<string>>(() => new Set(["s3", "s7"]));
   const [comments, setComments] = useState<Comment[]>(CLOUD_ENABLED ? [] : COMMENTS);
@@ -355,8 +365,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const restored = useRef(false);
   useEffect(() => {
     try {
-      const k = Number(window.localStorage.getItem("krona_krones"));
-      if (Number.isFinite(k) && k > 0) setKrones(k);
+      const savedKrones = window.localStorage.getItem("krona_krones");
+      const k = Number(savedKrones);
+      if (!CLOUD_ENABLED && savedKrones !== null && Number.isFinite(k) && k >= 0) setKrones(k);
       const raw = window.localStorage.getItem("krona_profile");
       if (raw && !CLOUD_ENABLED)
         setProfile((p) => ({ ...p, ...(JSON.parse(raw) as Partial<Profile>) }));
@@ -366,7 +377,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     restored.current = true;
   }, []);
   useEffect(() => {
-    if (!restored.current) return;
+    if (!restored.current || CLOUD_ENABLED) return;
     try {
       window.localStorage.setItem("krona_krones", String(krones));
     } catch {
@@ -392,6 +403,40 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setToasts((t) => [...t.slice(-2), { id, text, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2400);
   }, []);
+
+  const persistEconomy = useCallback((uid: string, ledger: EconomyLedger) => {
+    cacheEconomy(uid, ledger);
+    economyDirty.current = true;
+    void saveEconomy(uid, ledger).then(() => {
+      if (userRef.current?.uid === uid && economyRef.current.revision === ledger.revision) economyDirty.current = false;
+    }).catch(() => { /* Account-scoped backup retries below. */ });
+  }, []);
+
+  useEffect(() => {
+    setEconomyAccount(null);
+    if (!user || !CLOUD_ENABLED) return;
+    let alive = true;
+    const uid = user.uid;
+    void loadEconomy(uid).then((ledger) => {
+      if (!alive) return;
+      economyRef.current = ledger;
+      kronesRef.current = ledger.balance;
+      setKrones(ledger.balance);
+      setEconomyAccount(uid);
+      persistEconomy(uid, ledger);
+    }).catch(() => { if (alive) toast("No se pudo comprobar tu saldo; vuelve a entrar", "error"); });
+    const timer = setInterval(() => {
+      if (economyDirty.current && userRef.current?.uid === uid) persistEconomy(uid, economyRef.current);
+    }, 15000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [user?.uid, persistEconomy, toast]);
+
+  useEffect(() => {
+    if (!user || economyAccount !== user.uid || economyRef.current.balance === krones) return;
+    const ledger = { ...economyRef.current, balance: krones, revision: economyRef.current.revision + 1 };
+    economyRef.current = ledger;
+    persistEconomy(user.uid, ledger);
+  }, [krones, economyAccount, user?.uid, persistEconomy]);
 
   useEffect(() => {
     setRewardAdsAccount(null);
@@ -514,6 +559,18 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, [user?.uid]);
 
   const [presenceBeat, setPresenceBeat] = useState(0);
+  useEffect(() => {
+    if (!user || economyAccount !== user.uid || socialReady !== user.uid) return;
+    const previous = { ...economyRef.current, balance: kronesRef.current };
+    const next = settleEconomy(previous, economyReceipts(social.messages, user.uid, Date.now()));
+    if (next.revision === previous.revision) return;
+    economyRef.current = next;
+    kronesRef.current = next.balance;
+    setKrones(next.balance);
+    persistEconomy(user.uid, next);
+    const gained = next.balance - previous.balance;
+    if (gained > 0) toast(`+${gained.toLocaleString("es")} KRONES · Likes y premios de clan`, "krones");
+  }, [social.messages, socialReady, economyAccount, user?.uid, presenceBeat, persistEconomy, toast]);
   useEffect(() => {
     if (!user) return;
     const id = setInterval(() => {
@@ -862,6 +919,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const spend = useCallback(
     (amount: number, reason: string) => {
+      if (CLOUD_ENABLED && (!userRef.current || economyAccount !== userRef.current.uid)) {
+        toast("Espera a que se compruebe tu saldo", "info");
+        return false;
+      }
       const res = spendKrones(kronesRef.current, amount);
       if (!res.ok) {
         toast("No tienes Krones suficientes", "error");
@@ -872,7 +933,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       toast(`−${amount} Krones · ${reason}`, "krones");
       return true;
     },
-    [toast],
+    [toast, economyAccount],
   );
 
   const setVerified = useCallback(
@@ -1043,19 +1104,30 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       }
       liking.current = true;
       void saveSharedLikes(uid, [...next])
-        .then((saved) => {
+        .then(async (saved) => {
+          if (userRef.current?.uid !== uid) return;
           setLiked(next);
           setSocial((prev) => ({
             ...prev,
             likes: [...prev.likes.filter((l) => l.id !== uid), saved],
           }));
+          if (next.has(songId)) {
+            const owner = song(songId)?.artistId;
+            const profile = social.profiles.find((p) => p.id === owner);
+            if (profile?.clanId && owner !== uid && owner !== ME_ID) {
+              try {
+                const event = await createArenaEvent({ id: await arenaEventId(`clan-like:${songId}:${uid}`), kind: "arena", from: uid, to: "", text: "", time: nowLabel(), createdAt: Date.now(), arena: { action: "clan-like", songId, clanId: profile.clanId, memberIds: social.profiles.filter((p) => p.clanId === profile.clanId).map((p) => p.id) } });
+                if (userRef.current?.uid === uid) setSocial((prev) => ({ ...prev, messages: [...prev.messages, event] }));
+              } catch { /* Existing deterministic like receipts are never replaced. */ }
+            }
+          }
         })
         .catch(() => toast("No se pudo guardar el like", "error"))
         .finally(() => {
           liking.current = false;
         });
     },
-    [liked, toast],
+    [liked, toast, song, social.profiles],
   );
 
   const addSong = useCallback(
@@ -1310,6 +1382,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     }
     if (event.action === "juez-entry" && !songs.some((s) => s.id === event.songId && s.artistId === ME_ID))
       return false;
+    const board = juezBoard(social.messages);
+    const currentEntry = board.entries.find((e) => e.uid === uid);
+    if (event.action === "juez-entry" && currentEntry?.songId === event.songId) return false;
+    if (event.action === "juez-remove" && currentEntry?.songId !== event.songId) return false;
+    if (event.action === "juez-like" && (!board.entries.some((e) => e.songId === event.songId && e.uid !== uid) || board.likes[event.songId ?? ""]?.includes(uid))) return false;
     if (event.action === "juez-comment" && (!text.trim() || !safetyReady || !canContact(interactionBlocked, song(event.songId ?? "")?.artistId))) return false;
     if (
       event.action === "juez-inject" &&
@@ -1333,6 +1410,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       }
     }
     arenaBusy.current = true;
+    const charged = event.action === "juez-entry";
+    if (charged && !spend(JUEZ_UPLOAD_COST, "Publicación en Juez")) { arenaBusy.current = false; return false; }
     try {
       const key =
         event.action === "vote"
@@ -1342,15 +1421,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
             : event.action === "juez-like" || event.action === "juez-comment"
               ? `${event.action}:${event.songId}:${uid}`
               : crypto.randomUUID();
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
-      const id = `ar${Array.from(new Uint8Array(digest))
-        .map((n) => n.toString(16).padStart(2, "0"))
-        .join("")
-        .slice(0, 32)}`;
+      const id = await arenaEventId(key);
+      const owner = board.entries.find((e) => e.songId === event.songId)?.uid;
+      const clanId = social.profiles.find((p) => p.id === owner)?.clanId;
+      const payload: ArenaEvent = { ...event, ...(charged ? { cost: JUEZ_UPLOAD_COST } : {}), ...(event.action === "juez-like" && clanId ? { clanId, memberIds: social.profiles.filter((p) => p.clanId === clanId).map((p) => p.id) } : {}) };
       const saved = await createArenaEvent({
         id,
         kind: "arena",
-        arena: event,
+        arena: payload,
         from: uid,
         to,
         text: text.trim().slice(0, 300),
@@ -1358,6 +1436,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         createdAt: Date.now(),
       });
       if (userRef.current?.uid !== uid) return false;
+      if (charged) {
+        const ledger = { balance: kronesRef.current, claimed: [...economyRef.current.claimed, `entry:${id}`], revision: economyRef.current.revision + 1 };
+        economyRef.current = ledger;
+        persistEconomy(uid, ledger);
+      }
       setSocial((prev) => ({ ...prev, messages: [...prev.messages, saved] }));
       if (event.action === "vote") {
         setKrones((k) => rewardDuelVote(k));
@@ -1366,9 +1449,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       else if (event.action === "juez-comment") toast("+2 💚 · Comentario enviado");
       else if (event.action === "juez-inject") toast(`${text} 💚 inyectados a tu tema`);
       else if (event.action === "juez-entry") toast("Tema inscrito en Juez por juez");
+      else if (event.action === "juez-remove") toast("Tema retirado de Juez; sigue publicado en Arena", "info");
       else toast(event.action === "accept" ? "Duelo iniciado · 24 horas" : "Postulación enviada");
       return true;
     } catch {
+      if (charged && userRef.current?.uid === uid) setKrones((k) => k + JUEZ_UPLOAD_COST);
       toast("No se pudo guardar; actualiza e inténtalo otra vez", "error");
       return false;
     } finally {

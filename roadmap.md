@@ -1,4 +1,6 @@
 # Comunidad y rankings
+- [x] Juez: publicación/cambio por 2.000 KRONES, retiro del apartado y +10 por like al dueño; premio semanal de clan de 5.000 por integrante; iconos diferenciados de notificación. 155 pruebas y flujo de dos cuentas simuladas: saldo, recarga, cambio, retirada y devolución por error.
+- [ ] Comprobar los nuevos premios con cuentas reales y los iconos en una APK nueva (bloqueado: no hay sesión real ni dispositivo Android conectado). Los premios se acreditan al entrar; no hay cobro ni premios verificados por servidor.
 - [x] Comentarios en demos comprobados con envío y recarga; bloqueo elimina seguimiento mutuo y oculta Seguir hasta desbloquear, sin ocultar temas ni recuperar seguimientos antiguos. Navegador con dos cuentas simuladas; verificación real y APK pendiente por los bloqueos indicados abajo.
 - [x] Compartir con enlaces reales y selector nativo Android; búsqueda de temas/artistas sin distinguir acentos ni espacios duplicados.
 - [x] Denuncias por correo, bloqueo persistente por cuenta y bienvenida inicial; navegación móvil sin etiquetas solapadas.

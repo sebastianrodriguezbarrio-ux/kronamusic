@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Crown, Heart, Syringe, MessageCircle, Pause, Play } from "lucide-react";
+import { Crown, Heart, Syringe, MessageCircle, Pause, Play, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { KButton, KAvatar, ScreenTitle, Sheet } from "@/components/krona/ui";
@@ -9,6 +9,7 @@ import { juezBoard, JUEZ_COMMENTER_HEARTS, JUEZ_LIKER_HEARTS } from "@/lib/krona
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 import { SafetyActions } from "@/components/krona/SafetyActions";
+import { JUEZ_UPLOAD_COST, JUEZ_OWNER_LIKE_REWARD } from "@/lib/krona/rules";
 
 export const Route = createFileRoute("/juez")({
   head: () => ({
@@ -25,7 +26,7 @@ export const Route = createFileRoute("/juez")({
 });
 
 function Juez() {
-  const { arenaMessages, sendArena, songs, song, artist, user, interactionBlocked, safetyReady } = useKrona();
+  const { arenaMessages, sendArena, songs, song, artist, user, interactionBlocked, safetyReady, krones } = useKrona();
   const player = usePlayer();
   const board = useMemo(() => juezBoard(arenaMessages), [arenaMessages]);
   const uid = user?.uid ?? ME_ID;
@@ -36,6 +37,8 @@ function Juez() {
   const [injecting, setInjecting] = useState(false);
   const [injectSong, setInjectSong] = useState<string | null>(null);
   const [amount, setAmount] = useState(1);
+  const [removing, setRemoving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const myHearts = board.hearts[uid] ?? 0;
   const mySongs = songs.filter((s) => s.artistId === ME_ID);
   const myEntry = board.entries.find((e) => e.uid === uid);
@@ -54,7 +57,7 @@ function Juez() {
         puedes dejar un comentario y ganas {JUEZ_COMMENTER_HEARTS} 💚 más. Un like por tema.
       </p>
 
-      <section className="mt-4 rounded-2xl border border-primary/40 bg-card p-4">
+      <section className="mt-4 border-y border-primary/40 py-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-bold">Tus corazones</p>
@@ -63,10 +66,15 @@ function Juez() {
               {myEntry ? `Tu tema: ${song(myEntry.songId)?.title ?? "—"}` : "Aún no has inscrito un tema"}
             </p>
           </div>
-          <KButton onClick={() => setPicking(true)} disabled={!mySongs.length}>
+          <KButton onClick={() => setPicking(true)} disabled={!mySongs.length || busy}>
             {myEntry ? "Cambiar tema" : "Subir tema"}
           </KButton>
         </div>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">Cada publicación: {JUEZ_UPLOAD_COST.toLocaleString("es")} KRONES</p>
+          {myEntry && <KButton variant="ghost" size="iconSm" aria-label="Eliminar tema de Juez" title="Eliminar tema de Juez" disabled={busy} onClick={() => setRemoving(true)}><Trash2 className="size-4" /></KButton>}
+        </div>
+        <p className="mt-1 text-xs text-primary">+{JUEZ_OWNER_LIKE_REWARD} KRONES al dueño por cada like</p>
         <KButton
           variant="outline"
           className="mt-3 w-full"
@@ -131,7 +139,7 @@ function Juez() {
                 {!mine && (
                   <KButton
                     size="sm"
-                    variant={liked ? "outline" : "primary"}
+                    variant="outline"
                     disabled={liked || !played.has(s.id)}
                     onClick={() => void sendArena({ action: "juez-like", songId: s.id })}
                     aria-label="Dar like"
@@ -163,22 +171,35 @@ function Juez() {
       </ul>
 
       <Sheet open={picking} onClose={() => setPicking(false)} title="Elige tu tema">
+        <p className="mb-3 text-xs text-muted-foreground">Publicar o cambiar cuesta {JUEZ_UPLOAD_COST.toLocaleString("es")} KRONES. Tu saldo: {krones.toLocaleString("es")} KRONES.</p>
         <ul className="space-y-2 pt-1">
           {mySongs.map((s) => (
             <li key={s.id}>
-              <button
-                type="button"
-                className="pressable flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left"
+              <KButton
+                variant="outline"
+                className="h-auto w-full justify-start p-3 text-left"
+                disabled={busy || krones < JUEZ_UPLOAD_COST || myEntry?.songId === s.id}
                 onClick={async () => {
-                  if (await sendArena({ action: "juez-entry", songId: s.id })) setPicking(false);
+                  setBusy(true);
+                  try { if (await sendArena({ action: "juez-entry", songId: s.id })) setPicking(false); }
+                  finally { setBusy(false); }
                 }}
               >
                 <img src={s.cover} alt="" className="size-10 rounded-lg object-cover" />
                 <span className="truncate text-sm font-bold">{s.title}</span>
-              </button>
+              </KButton>
             </li>
           ))}
         </ul>
+      </Sheet>
+
+      <Sheet open={removing} onClose={() => setRemoving(false)} title="Eliminar tema de Juez" footer={<KButton className="w-full" disabled={busy} onClick={async () => {
+        if (!myEntry) return;
+        setBusy(true);
+        try { if (await sendArena({ action: "juez-remove", songId: myEntry.songId })) setRemoving(false); }
+        finally { setBusy(false); }
+      }}><Trash2 className="size-4" /> Eliminar de Juez</KButton>}>
+        <p className="text-sm text-muted-foreground">El tema seguirá en Arena. No se devuelven los KRONES de la publicación.</p>
       </Sheet>
 
       <Sheet

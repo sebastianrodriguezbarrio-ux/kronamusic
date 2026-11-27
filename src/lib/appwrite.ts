@@ -221,11 +221,12 @@ export async function getUserPrefs(): Promise<Record<string, unknown>> {
 
 /** Merges `patch` into the signed-in user's prefs (Appwrite replaces the whole object). */
 let prefsWrite: Promise<void> = Promise.resolve();
-export function mergeUserPrefs(patch: Record<string, unknown>): Promise<void> {
+export function mergeUserPrefs(patch: Record<string, unknown>, expectedUid?: string): Promise<void> {
   const next = prefsWrite
     .catch(() => {})
     .then(async () => {
       const h = await getAppwrite();
+      if (expectedUid && (await h.account.get()).$id !== expectedUid) throw new Error("Account changed");
       const current = (await h.account.getPrefs()) as Record<string, unknown>;
       await h.account.updatePrefs({ prefs: { ...current, ...patch } as Models.Preferences });
     });
