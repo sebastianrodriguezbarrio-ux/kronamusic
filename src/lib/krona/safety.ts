@@ -12,6 +12,15 @@ export function canViewProfile(blocked: ReadonlySet<string>, target: string): bo
   return !blocked.has(target);
 }
 
+/** Keeps only the items whose author is not blocked; one filter for every screen. */
+export function filterBlocked<T>(
+  blocked: ReadonlySet<string>,
+  items: readonly T[],
+  ownerOf: (item: T) => string | undefined,
+): T[] {
+  return items.filter((item) => !blocked.has(ownerOf(item) ?? ""));
+}
+
 export async function loadBlocked(): Promise<string[]> {
   const prefs = await getUserPrefs();
   return blockedIds(prefs["blockedUsers"]);

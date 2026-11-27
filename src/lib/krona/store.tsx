@@ -1,5 +1,5 @@
 import { juezBoard, withJuezBonus } from "./juez";
-import { canContact, loadBlocked, saveBlocked } from "./safety";
+import { canContact, filterBlocked, loadBlocked, saveBlocked } from "./safety";
 import {
   createContext,
   useCallback,
@@ -579,7 +579,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setClans(
       social.clans.map((c) => {
         const memberIds = social.profiles
-          .filter((p) => p.id !== user.uid && p.clanId === c.id)
+          .filter((p) => p.id !== user.uid && p.clanId === c.id && !blocked.has(p.id))
           .map((p) => p.id);
         if (myClanId === c.id) memberIds.push(ME_ID);
         return { ...c, memberIds, extraMembers: 0 };
@@ -588,7 +588,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setCollabs(
       social.collabs.map((p) => ({ ...p, authorId: p.authorId === user.uid ? ME_ID : p.authorId })),
     );
-  }, [social.clans, social.profiles, social.collabs, myClanId, user]);
+  }, [social.clans, social.profiles, social.collabs, myClanId, user, blocked]);
 
   useEffect(() => {
     if (!CLOUD_ENABLED || !user) return;
@@ -923,6 +923,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const finishAd = useCallback(() => setAd(null), []);
   const cancelAd = useCallback(() => setAd(null), []);
 
+  const visibleSongs = useMemo(() => filterBlocked(blocked, songs, (s) => s.artistId), [songs, blocked]);
   const registeredArtists = useMemo(
     () => social.profiles.map((p) => ({ ...p, id: p.id === user?.uid ? ME_ID : p.id })),
     [social.profiles, user?.uid],
@@ -946,8 +947,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           verified,
         } as Artist;
       if (a) return a;
-      if (id.startsWith("cloud:") || songs.some((s) => s.artistId === id && s.byline)) {
-        const by = songs.find((s) => s.artistId === id)?.byline;
+      if (id.startsWith("cloud:") || visibleSongs.some((s) => s.artistId === id && s.byline)) {
+        const by = visibleSongs.find((s) => s.artistId === id)?.byline;
         return {
           id,
           name: by?.name ?? "Artista KRONA",
@@ -973,10 +974,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         trend: 0,
       };
     },
-    [artistMap, profile, myClanId, verified, songs],
+    [artistMap, profile, myClanId, verified, visibleSongs],
   );
 
-  const song = useCallback((id: string) => songs.find((s) => s.id === id), [songs]);
+  // One blocked-person filter for the whole app: every screen reads songs through this.
+  const song = useCallback((id: string) => visibleSongs.find((s) => s.id === id), [visibleSongs]);
 
   const liking = useRef(false);
   const toggleLike = useCallback(
@@ -1246,7 +1248,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     });
   }, [songs, comments]);
 
-  const duelSongs = songs.map((s) => ({
+  const duelSongs = visibleSongs.map((s) => ({
     ...s,
     artistId: s.artistId === ME_ID ? (user?.uid ?? ME_ID) : s.artistId,
   }));
@@ -1595,7 +1597,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     },
     [following, publicProfile, socialReady, user?.uid, toast, recordProfileStat],
   );
-  const followers = registeredArtists.filter((a) => user && a.following.includes(user.uid));
+  const followers = filterBlocked(
+    blocked,
+    registeredArtists.filter((a) => user && a.following.includes(user.uid)),
+    (a) => a.id,
+  );
   const recordPlay = useCallback(
     (songId: string) => {
       const uid = userRef.current?.uid ?? null;
@@ -1628,13 +1634,13 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   };
   const analytics = () => {
     if (!user) return { daily: artistDailyPlays("", [], new Date()), listeners: [] };
-    const mine = songs.filter((s) => s.artistId === ME_ID || s.artistId === user.uid).map((s) => s.id);
+    const mine = visibleSongs.filter((s) => s.artistId === ME_ID || s.artistId === user.uid).map((s) => s.id);
     return {
       daily: artistDailyPlays(user.uid, social.likes, new Date()),
       listeners: songListeners(user.uid, mine, social.likes),
     };
   };
-  const scoredClans = clans.map((c) => ({ ...c, points: clanLikes(c.memberIds, songs) }));
+  const scoredClans = clans.map((c) => ({ ...c, points: clanLikes(c.memberIds, visibleSongs) }));
 
   const value: KronaState = {
     blocked,
@@ -1648,7 +1654,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       ? [artist(ME_ID), ...registeredArtists.filter((a) => a.id !== ME_ID && !blocked.has(a.id))]
       : ARTISTS.filter((a) => !blocked.has(a.id)),
     artist,
-    songs: songs.filter((s) => !blocked.has(s.artistId)),
+    songs: visibleSongs,
     song,
     liked,
     toggleLike,
