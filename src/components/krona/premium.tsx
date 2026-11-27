@@ -168,7 +168,7 @@ export const VERIFIED_BENEFITS = [
 ] as const;
 
 export function VerifiedSheet() {
-  const { verifiedOpen, setVerifiedOpen, verified, setVerified } = useKrona();
+  const { verifiedOpen, setVerifiedOpen, verified, toast } = useKrona();
   return (
     <Sheet
       open={verifiedOpen}
@@ -189,10 +189,7 @@ export function VerifiedSheet() {
           <KButton
             size="lg"
             className="w-full"
-            onClick={() => {
-              setVerified(true);
-              setVerifiedOpen(false);
-            }}
+            onClick={() => toast("Las opciones de compra se activan pronto", "info")}
           >
             <Crown className="size-4" /> Suscribirme por {VERIFIED_PRICE_LABEL}/mes
           </KButton>
@@ -239,7 +236,11 @@ export function VerifiedSheet() {
           ))}
         </ul>
 
-        {verified && <VerifiedAnalytics />}
+        {!verified && (
+          <p className="rounded-2xl border border-primary/40 bg-primary/5 p-3 text-center text-xs font-bold text-primary">
+            Las opciones de compra se activan pronto
+          </p>
+        )}
 
         <p className="text-center text-[11px] text-muted-foreground">
           La insignia de Verificado solo se obtiene con la suscripción. No se puede ganar ni comprar
@@ -329,7 +330,7 @@ const STAT_LABELS = [
 ] as const;
 
 /** Verified-only analytics shown inside the membership sheet. */
-function VerifiedAnalytics() {
+export function VerifiedAnalytics() {
   const { weekStats, analytics, artist } = useKrona();
   const now = weekStats(0);
   const last = weekStats(1);
@@ -401,7 +402,7 @@ function VerifiedAnalytics() {
 export function KronesShop() {
   const { toast } = useKrona();
   return (
-    <section className="rounded-3xl border border-border bg-card p-4">
+    <section>
       <div className="flex items-center gap-2">
         <Coins className="size-5 text-primary" />
         <h2 className="font-display text-lg font-black">Tienda de Krones</h2>
@@ -409,12 +410,13 @@ export function KronesShop() {
       <p className="mt-1 text-xs text-muted-foreground">
         Combos para impulsar tus temas. Los combos grandes traen Krones de regalo.
       </p>
+      <p className="mt-2 text-xs font-bold text-primary">Las opciones de compra se activan pronto</p>
       <div className="mt-3 grid grid-cols-2 gap-2">
         {KRONES_PACKS.map((p) => (
           <button
             key={p.id}
             type="button"
-            onClick={() => toast("Los pagos de la tienda se activan muy pronto", "info")}
+            onClick={() => toast("Las opciones de compra se activan pronto", "info")}
             className={cn(
               "pressable relative flex flex-col items-start rounded-2xl border bg-elevated p-3 text-left",
               p.tag ? "border-primary/60" : "border-border",

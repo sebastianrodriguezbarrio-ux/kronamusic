@@ -9,6 +9,7 @@ import {
   Play,
   Rocket,
   Settings,
+  ShoppingBag,
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -29,7 +30,7 @@ import {
 import { PeopleSheet } from "@/components/krona/profiles";
 import { SocialLinkChips } from "@/components/krona/social-ui";
 import { achievementIcons } from "@/components/krona/achievements";
-import { KronesShop, RewardAdCard, VerifiedPromo } from "@/components/krona/premium";
+import { KronesShop, RewardAdCard, VerifiedAnalytics, VerifiedPromo } from "@/components/krona/premium";
 import { EqBars } from "@/components/krona/Waveform";
 import { Switch } from "@/components/ui/switch";
 import { formatCount, ME_ID, type Tone } from "@/lib/krona/data";
@@ -61,6 +62,8 @@ const PROMO_PACKS = [
 ];
 
 function Perfil() {
+  const [shopOpen, setShopOpen] = useState(false);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const krona = useKrona();
   const {
     artist,
@@ -244,17 +247,27 @@ function Perfil() {
         >
           <Settings className="size-5" />
         </KButton>
-        {verified && (
-          <KButton
-            variant="glass"
-            size="sm"
-            className="absolute right-3 bottom-3"
-            aria-label="Ver mis analíticas"
-            onClick={() => krona.setVerifiedOpen(true)}
-          >
-            <BarChart3 className="size-4" /> Analíticas
+        <div className="absolute right-3 bottom-3 flex gap-2">
+          <KButton variant="glass" size="sm" aria-label="Abrir tienda de Krones" onClick={() => setShopOpen(true)}>
+            <ShoppingBag className="size-4" /> Tienda
           </KButton>
-        )}
+          {verified && (
+            <KButton
+              variant="glass"
+              size="sm"
+              aria-label="Ver mis analíticas"
+              onClick={() => setAnalyticsOpen(true)}
+            >
+              <BarChart3 className="size-4" /> Analíticas
+            </KButton>
+          )}
+        </div>
+        <Sheet open={shopOpen} onClose={() => setShopOpen(false)} title="Tienda de Krones">
+          <KronesShop />
+        </Sheet>
+        <Sheet open={analyticsOpen} onClose={() => setAnalyticsOpen(false)} title="Tus analíticas" tall>
+          <VerifiedAnalytics />
+        </Sheet>
       </div>
 
       <div className="relative -mt-12 px-4">
@@ -326,7 +339,6 @@ function Perfil() {
         <div className="mt-4 space-y-2">
           <VerifiedPromo />
           <RewardAdCard />
-          <KronesShop />
         </div>
 
         <div className="mt-4 grid grid-cols-3 gap-2">
