@@ -1,4 +1,6 @@
 # Comunidad y rankings
+- [x] Modo lectura sin conexión: barra no bloqueante, datos por cuenta, navegación libre y acciones rechazadas sin cambiar saldo; 182 pruebas y navegador móvil/escritorio con cuenta simulada, sin errores. Revalidación de sesión al reconectar cubierta por pruebas.
+- [ ] Comprobar el worker generado y el arranque offline publicado/APK (bloqueado: todavía no existe dist/client/sw.js en el entorno de vista previa ni hay teléfono conectado; requiere publicar y una primera apertura con internet para guardar interfaz y cuenta).
 - [x] Reconexión automática: cierra el aviso sin recargar la pantalla montada; la pantalla local de Android comprueba alcance y vuelve a la URL anterior.
 - [x] Pantalla local sin conexión para Android y aviso al perder internet dentro de la app; botón Reintentar y recuperación sin cerrar sesión.
 - [ ] Comprobar arranque sin internet en una APK nueva (bloqueado: no hay dispositivo Android conectado).

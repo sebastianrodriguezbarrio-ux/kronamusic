@@ -1,3 +1,5 @@
+import { hasConnection, useConnection, CONNECTION_REQUIRED } from "./connectivity";
+import { readOfflineSnapshot, writeOfflineSnapshot, clearOfflineSnapshot, type OfflineSnapshot } from "./offline-cache";
 import { economyReceipts, juezBoard, withJuezBonus } from "./juez";
 import { cacheEconomy, loadEconomy, saveEconomy } from "./economy";
 import { JUEZ_UPLOAD_COST, settleEconomy, type EconomyLedger } from "./rules";
@@ -132,6 +134,7 @@ export interface AdRequest {
 const CLOUD_ENABLED = import.meta.env.MODE !== "test";
 
 interface KronaState {
+  requireNetwork: () => boolean;
   blocked: Set<string>;
   interactionBlocked: Set<string>;
   safetyReady: boolean;
@@ -250,6 +253,11 @@ async function arenaEventId(key: string): Promise<string> {
 }
 
 export function KronaProvider({ children }: { children: ReactNode }) {
+  const online = useConnection();
+  const [offlineSession, setOfflineSession] = useState(false);
+  const offlineSessionRef = useRef(false);
+  offlineSessionRef.current = offlineSession;
+  const networkReady = online && !offlineSession;
   const [krones, setKrones] = useState(STARTING_KRONES);
   const kronesRef = useRef(krones);
   kronesRef.current = krones;
@@ -321,6 +329,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
   const blockBusy = useRef(false);
   useEffect(() => {
+    if (!networkReady || !hasConnection()) return;
     setBlocked(new Set());
     setSafetyAccount(null);
     if (!user || !CLOUD_ENABLED) return;
@@ -331,7 +340,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       setSafetyAccount(user.uid);
     }).catch(() => undefined);
     return () => { alive = false; };
-  }, [user?.uid]);
+  }, [user?.uid, networkReady]);
   useEffect(() => {
     if (!CLOUD_ENABLED) return;
     setChatsAccount(null);
@@ -404,7 +413,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2400);
   }, []);
 
+  const requireNetwork = useCallback(() => {
+    if (hasConnection() && !offlineSessionRef.current) return true;
+    toast(hasConnection() ? "Espera a que se compruebe tu sesión" : CONNECTION_REQUIRED, "info");
+    return false;
+  }, [toast]);
+
   const persistEconomy = useCallback((uid: string, ledger: EconomyLedger) => {
+    if (!hasConnection() || offlineSessionRef.current) return;
     cacheEconomy(uid, ledger);
     economyDirty.current = true;
     void saveEconomy(uid, ledger).then(() => {
@@ -413,6 +429,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!networkReady || !hasConnection()) return;
     setEconomyAccount(null);
     if (!user || !CLOUD_ENABLED) return;
     let alive = true;
@@ -429,16 +446,17 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       if (economyDirty.current && userRef.current?.uid === uid) persistEconomy(uid, economyRef.current);
     }, 15000);
     return () => { alive = false; clearInterval(timer); };
-  }, [user?.uid, persistEconomy, toast]);
+  }, [user?.uid, persistEconomy, toast, networkReady]);
 
   useEffect(() => {
-    if (!user || economyAccount !== user.uid || economyRef.current.balance === krones) return;
+    if (!networkReady || !hasConnection() || !user || economyAccount !== user.uid || economyRef.current.balance === krones) return;
     const ledger = { ...economyRef.current, balance: krones, revision: economyRef.current.revision + 1 };
     economyRef.current = ledger;
     persistEconomy(user.uid, ledger);
-  }, [krones, economyAccount, user?.uid, persistEconomy]);
+  }, [krones, economyAccount, user?.uid, persistEconomy, networkReady]);
 
   useEffect(() => {
+    if (!networkReady || !hasConnection()) return;
     setRewardAdsAccount(null);
     rewardAdsRef.current = emptyAdLedger();
     setRewardAds(rewardAdsRef.current);
@@ -458,26 +476,60 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [user?.uid, toast]);
+  }, [user?.uid, toast, networkReady]);
 
   /* ---------- Appwrite: auth, profile, tracks, media ---------- */
 
-  const { tracks, addTrack, removeTrack } = useKronaTracks({ enabled: CLOUD_ENABLED });
+  const { tracks, loading: tracksLoading, addTrack, removeTrack } = useKronaTracks({ enabled: CLOUD_ENABLED && networkReady });
 
   useEffect(() => {
     if (!CLOUD_ENABLED) return;
     let alive = true;
+    if (!hasConnection()) {
+      if (!userRef.current) {
+        const saved = readOfflineSnapshot();
+        if (saved) {
+          offlineSessionRef.current = true;
+          setOfflineSession(true);
+          setUser({ ...saved.user, email: null });
+          setProfile(saved.profile);
+          setProfileReady(saved.user.uid);
+          setSongs(saved.songs);
+          setSocial(saved.social);
+          setSocialReady(saved.user.uid);
+          const mine = saved.social.profiles.find((p) => p.id === saved.user.uid);
+          setFollowing(new Set(mine ? effectiveFollowing(mine, saved.social.profiles) : []));
+          setFollowResetTokens(mine?.followResetTokens ?? {});
+          setFollowAcknowledgements(mine?.followAcknowledgements ?? {});
+          setMyClanId(mine?.clanId ?? null);
+          setLiked(new Set(saved.social.likes.find((l) => l.id === saved.user.uid)?.songIds ?? []));
+          setBlocked(new Set(saved.blocked));
+          setSafetyAccount(saved.user.uid);
+          setMyMedia(saved.media);
+          setKrones(saved.krones);
+          setVerifiedState(saved.verified);
+        }
+      }
+      setAuthReady(true);
+      return;
+    }
+    // Cached identity only grants reading. Validate the real account before enabling writes.
     loadCurrentUser()
-      .then((u) => alive && setUser(u))
+      .then((u) => {
+        if (!alive || !hasConnection()) return;
+        if (!u) clearOfflineSnapshot();
+        setUser(u);
+        offlineSessionRef.current = false;
+        setOfflineSession(false);
+      })
       .catch(() => {})
       .finally(() => alive && setAuthReady(true));
-    return () => {
-      alive = false;
-    };
-  }, []);
+    return () => { alive = false; };
+  }, [online]);
 
   // Load the signed-in user's saved profile and media links.
   useEffect(() => {
+    if (!networkReady || !hasConnection()) return;
     if (!user) {
       setProfileReady(null);
       setMyMedia([]);
@@ -511,10 +563,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [user, toast]);
+  }, [user, toast, networkReady]);
 
   // Public directory is separate from private account preferences. Hydrate before publishing.
   useEffect(() => {
+    if (!networkReady || !hasConnection()) return;
     setSocialReady(null);
     setSocialError(null);
     setSocial({ profiles: [], clans: [], collabs: [], likes: [], messages: [] });
@@ -528,6 +581,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     let alive = true;
     let initialized = false;
     const refresh = async () => {
+      if (!hasConnection()) return;
       try {
         const next = await loadSocial();
         if (!alive) return;
@@ -556,11 +610,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       alive = false;
       clearInterval(timer);
     };
-  }, [user?.uid]);
+  }, [user?.uid, networkReady]);
 
   const [presenceBeat, setPresenceBeat] = useState(0);
   useEffect(() => {
-    if (!user || economyAccount !== user.uid || socialReady !== user.uid) return;
+    if (!networkReady || !hasConnection() || !user || economyAccount !== user.uid || socialReady !== user.uid) return;
     const previous = { ...economyRef.current, balance: kronesRef.current };
     const next = settleEconomy(previous, economyReceipts(social.messages, user.uid, Date.now()));
     if (next.revision === previous.revision) return;
@@ -570,7 +624,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     persistEconomy(user.uid, next);
     const gained = next.balance - previous.balance;
     if (gained > 0) toast(`+${gained.toLocaleString("es")} KRONES · Likes y premios de clan`, "krones");
-  }, [social.messages, socialReady, economyAccount, user?.uid, presenceBeat, persistEconomy, toast]);
+  }, [social.messages, socialReady, economyAccount, user?.uid, presenceBeat, persistEconomy, toast, networkReady]);
   useEffect(() => {
     if (!user) return;
     const id = setInterval(() => {
@@ -616,6 +670,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const toggleBlock = useCallback(async (id: string) => {
+    if (!requireNetwork()) return false;
     const uid = userRef.current?.uid;
     if (id === ME_ID || id === uid || blockBusy.current || followingBusy.current || !safetyReady) return false;
     const p = publicProfile();
@@ -653,11 +708,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, [safeFollowing, following]);
 
   useEffect(() => {
-    if (!user || socialReady !== user.uid || profileReady !== user.uid) return;
+    if (!networkReady || !hasConnection() || !user || socialReady !== user.uid || profileReady !== user.uid) return;
     const p = publicProfile();
     if (!p) return;
     const timer = setTimeout(() => {
-      if (blockBusy.current || followingBusy.current) return;
+      if (!hasConnection() || offlineSessionRef.current || blockBusy.current || followingBusy.current) return;
       void savePublicProfile(p)
         .then(() => {
           setSocial((prev) => ({
@@ -672,7 +727,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         );
     }, 400);
     return () => clearTimeout(timer);
-  }, [publicProfile, socialReady, profileReady, user]);
+  }, [publicProfile, socialReady, profileReady, user, networkReady]);
 
   useEffect(() => {
     if (!CLOUD_ENABLED || !user) return;
@@ -750,7 +805,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   // Tracks saved in Appwrite, merged on top of the demo catalog.
   useEffect(() => {
-    if (!CLOUD_ENABLED) return;
+    if (!CLOUD_ENABLED || !networkReady || !hasConnection() || tracksLoading) return;
     const myUid = user?.uid ?? null;
     const remote = tracks.map((t) => {
       const s = trackToSong(t, myUid, cover6, ME_ID);
@@ -779,10 +834,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const ids = new Set(fresh.map((r) => r.id));
       return [...fresh, ...ss.filter((s) => !ids.has(s.id) && !s.cloud)];
     });
-  }, [tracks, user?.uid, social.likes, social.messages]);
+  }, [tracks, user?.uid, social.likes, social.messages, networkReady, tracksLoading]);
 
   const signIn = useCallback(
     async (email: string, password: string) => {
+      if (!requireNetwork()) return CONNECTION_REQUIRED;
       try {
         setUser(await signInEmail(email, password));
         toast("Sesión iniciada");
@@ -796,6 +852,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(
     async (email: string, password: string, name: string, bio: string, avatar?: File | null) => {
+      if (!requireNetwork()) return CONNECTION_REQUIRED;
       const error = registrationError(name, bio);
       if (error) return error;
       try {
@@ -832,13 +889,17 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    if (!requireNetwork()) return;
+    clearOfflineSnapshot();
     await signOutCloud().catch(() => {});
+    clearOfflineSnapshot();
     setUser(null);
     toast("Sesión cerrada", "info");
   }, [toast]);
 
   const saveMediaLink = useCallback(
     async (item: Omit<MediaItem, "id" | "createdAt" | "ownerUid">) => {
+      if (!requireNetwork()) return false;
       const u = userRef.current;
       if (!u) {
         setAuthOpen(true);
@@ -862,6 +923,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const removeMediaLink = useCallback(
     async (id: string) => {
+      if (!requireNetwork()) return;
       try {
         setMyMedia(await deleteMedia(id));
         toast("Enlace eliminado", "info");
@@ -874,6 +936,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback(
     (p: Profile) => {
+      if (!requireNetwork()) return;
       setProfile(p);
       const u = userRef.current;
       if (!u) return;
@@ -892,6 +955,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const earn = useCallback(
     (amount: number, reason: string) => {
+      if (!requireNetwork()) return;
       setKrones((k) => k + amount);
       toast(`+${amount} Krones · ${reason}`, "krones");
     },
@@ -902,6 +966,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const externalToday = useRef<{ day: string; total: number }>({ day: "", total: 0 });
   const rewardExternalListen = useCallback(
     (songId: string) => {
+      if (!requireNetwork()) return;
       const day = new Date().toDateString();
       if (externalToday.current.day !== day) externalToday.current = { day, total: 0 };
       const amount = externalListenReward(
@@ -919,6 +984,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const spend = useCallback(
     (amount: number, reason: string) => {
+      if (!requireNetwork()) return false;
       if (CLOUD_ENABLED && (!userRef.current || economyAccount !== userRef.current.uid)) {
         toast("Espera a que se compruebe tu saldo", "info");
         return false;
@@ -938,6 +1004,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const setVerified = useCallback(
     (v: boolean) => {
+      if (!requireNetwork()) return;
       setVerifiedState(v);
       if (!v) {
         toast("Verificado desactivado", "info");
@@ -955,6 +1022,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const registerUpload = useCallback(() => {
+    if (!requireNetwork()) return;
     setUploadQuota((q) => {
       const r = rollQuota(q, dayKey(new Date()));
       return { ...r, used: r.used + 1 };
@@ -962,6 +1030,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const unlockExtraUpload = useCallback(() => {
+    if (!requireNetwork()) return;
     setUploadQuota((q) => {
       const r = rollQuota(q, dayKey(new Date()));
       return { ...r, extra: r.extra + 1 };
@@ -970,12 +1039,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   const claimRewardAd = useCallback(() => {
+    if (!requireNetwork()) return;
     setKrones((k) => k + AD_REWARD_KRONES);
     toast(`+${AD_REWARD_KRONES} Krones · Anuncio visto`, "krones");
   }, [toast]);
 
   const showAd = useCallback(
     (req: AdRequest) => {
+      if (!requireNetwork()) return;
       if (verified || adBusy.current) return;
       const uid = userRef.current?.uid;
       const rewarded = req.kind === "rewarded";
@@ -1086,6 +1157,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const liking = useRef(false);
   const toggleLike = useCallback(
     (songId: string) => {
+      if (!requireNetwork()) return;
       if (liking.current) return;
       const next = new Set(liked);
       if (next.has(songId)) next.delete(songId);
@@ -1132,6 +1204,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const addSong = useCallback(
     async (s: Song, opts: { coverFile?: File | null; audioFile?: File | null } = {}) => {
+      if (!requireNetwork()) return false;
       if (!CLOUD_ENABLED) {
         setSongs((ss) => [{ ...s, createdAt: s.createdAt ?? Date.now() }, ...ss]);
         return true;
@@ -1198,6 +1271,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const removeSong = useCallback(
     async (songId: string) => {
+      if (!requireNetwork()) return false;
       const target = songs.find((s) => s.id === songId);
       if (!target) return false;
       if (target.cloud) {
@@ -1247,6 +1321,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const uploadImage = useCallback(
     async (file: File) => {
+      if (!requireNetwork()) throw new Error(CONNECTION_REQUIRED);
       if (CLOUD_ENABLED && user) {
         try {
           const { uploadCoverImage } = await import("@/lib/appwrite");
@@ -1267,6 +1342,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const addComment = useCallback(
     async (songId: string, text: string, tags: string[]) => {
+      if (!requireNetwork()) return false;
       if (!text.trim() && !tags.length) return false;
       const target = song(songId);
       if (!safetyReady || !canContact(interactionBlocked, target?.artistId)) {
@@ -1374,6 +1450,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const duels = liveDuels(social.messages, duelSongs);
   const arenaBusy = useRef(false);
   const sendArena = async (event: ArenaEvent, to = "", text = "") => {
+    if (!requireNetwork()) return false;
     const uid = userRef.current?.uid;
     if (!uid || arenaBusy.current) return false;
     if (event.action === "vote") {
@@ -1468,6 +1545,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const joinClan = useCallback(
     (clanId: string) => {
+      if (!requireNetwork()) return;
       const target = clans.find((c) => c.id === clanId);
       if (!target) return;
       if (!canJoinClan(memberCount(target))) {
@@ -1488,6 +1566,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const leaveClan = useCallback(() => {
+    if (!requireNetwork()) return;
     setClans((cs) =>
       cs.map((c) =>
         c.id === myClanId ? { ...c, memberIds: c.memberIds.filter((m) => m !== ME_ID) } : c,
@@ -1499,6 +1578,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const createClan = useCallback(
     (data: Pick<Clan, "name" | "badge" | "tone" | "focus" | "motto">) => {
+      if (!requireNetwork()) return;
       const id = `clan-${Date.now()}`;
       const uid = userRef.current?.uid;
       if (CLOUD_ENABLED && uid) {
@@ -1542,6 +1622,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const addCollab = useCallback(
     async (post: Omit<CollabPost, "id" | "authorId" | "time" | "replies">) => {
+      if (!requireNetwork()) return false;
       if (!post.text.trim()) return false;
       const uid = userRef.current?.uid;
       if (CLOUD_ENABLED && (!uid || socialReady !== uid)) {
@@ -1572,6 +1653,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const sendMessage = useCallback(
     async (chatId: string, text: string) => {
+      if (!requireNetwork()) return false;
       if (!text.trim()) return false;
       const chat = chats.find((c) => c.id === chatId);
       if (!chat) return false;
@@ -1682,7 +1764,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const recordProfileStat = useCallback(
     (stat: Exclude<WeeklyStat, "plays">, artistUid: string) => {
       const uid = userRef.current?.uid ?? null;
-      if (!uid || !CLOUD_ENABLED || socialReady !== uid || !canCountPlay(uid, artistUid)) return;
+      if (!hasConnection() || offlineSessionRef.current || !uid || !CLOUD_ENABLED || socialReady !== uid || !canCountPlay(uid, artistUid)) return;
       void saveWeeklyStat(uid, stat, artistUid)
         .then((saved) => {
           if (userRef.current?.uid !== uid) return;
@@ -1694,6 +1776,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
   const toggleFollow = useCallback(
     async (artistId: string) => {
+      if (!requireNetwork()) return;
       if (artistId === ME_ID || artistId === user?.uid || followingBusy.current || blockBusy.current || !safetyReady || !canContact(interactionBlocked, artistId)) return;
       const next = new Set(safeFollowing);
       if (next.has(artistId)) next.delete(artistId);
@@ -1739,6 +1822,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const uid = userRef.current?.uid ?? null;
       const target = song(songId);
       if (
+        !hasConnection() ||
+        offlineSessionRef.current ||
         !uid ||
         !target ||
         !CLOUD_ENABLED ||
@@ -1774,7 +1859,26 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   };
   const scoredClans = clans.map((c) => ({ ...c, points: clanLikes(c.memberIds, songs) }));
 
+  const offlineCopy = useRef<OfflineSnapshot | null>(null);
+  useEffect(() => {
+    offlineCopy.current = null;
+    if (!CLOUD_ENABLED || !networkReady || !hasConnection() || tracksLoading || !user || profileReady !== user.uid || socialReady !== user.uid || economyAccount !== user.uid || !safetyReady) return;
+    offlineCopy.current = {
+      version: 1, user: { uid: user.uid, name: user.name }, profile, songs, social, media: myMedia,
+      blocked: [...blocked], krones, verified,
+    };
+  }, [networkReady, tracksLoading, user, profileReady, socialReady, economyAccount, safetyReady, profile, songs, social, myMedia, blocked, krones, verified]);
+  // Stable interval: frequent presence refreshes must not indefinitely postpone the local copy.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const copy = offlineCopy.current;
+      if (copy && hasConnection() && !offlineSessionRef.current && userRef.current?.uid === copy.user.uid) writeOfflineSnapshot(copy);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, []);
+
   const value: KronaState = {
+    requireNetwork,
     blocked,
     interactionBlocked,
     safetyReady,
@@ -1900,6 +2004,14 @@ const PlayerContext = (ctxStore.__kronaPlayerCtx ??= createContext<PlayerState |
 
 function PlayerProvider({ children }: { children: ReactNode }) {
   const { song, profile, toast, recordPlay } = useKrona();
+  const online = useConnection();
+  const canPlay = (id: string | null) => {
+    const target = id ? song(id) : undefined;
+    const url = target?.audioUrl ?? target?.videoUrl;
+    if (hasConnection() || !url || /^(?:blob:|data:)/.test(url)) return true;
+    toast("No se puede reproducir este tema sin conexión", "info");
+    return false;
+  };
   const recordPlayRef = useRef(recordPlay);
   recordPlayRef.current = recordPlay;
   const countedPlay = useRef(false);
@@ -1927,6 +2039,13 @@ function PlayerProvider({ children }: { children: ReactNode }) {
         ? Math.max(1, Math.min(SNIPPET_SECONDS, fullLength - offset))
         : fullLength
     : 0;
+
+  useEffect(() => {
+    if (!online && src && !/^(?:blob:|data:)/.test(src)) {
+      audio.current?.pause();
+      setPlaying(false);
+    }
+  }, [online, src]);
 
   // Demo timer (only when there is no real media).
   useEffect(() => {
@@ -2036,6 +2155,7 @@ function PlayerProvider({ children }: { children: ReactNode }) {
 
   const play = useCallback(
     (id: string, m: PlayMode = "snippet") => {
+      if (!canPlay(id)) return;
       if (id === songId && m === mode) {
         setPlaying((p) => !p);
         return;
@@ -2045,7 +2165,7 @@ function PlayerProvider({ children }: { children: ReactNode }) {
       setPosition(0);
       setPlaying(true);
     },
-    [songId, mode],
+    [songId, mode, song, toast],
   );
 
   const seek = (f: number) => {
@@ -2061,8 +2181,9 @@ function PlayerProvider({ children }: { children: ReactNode }) {
     position,
     duration,
     play,
-    toggle: () => setPlaying((p) => !p),
+    toggle: () => { if (!playing && !canPlay(songId)) return; setPlaying((p) => !p); },
     setMode: (m) => {
+      if (!canPlay(songId)) return;
       if (m === mode) return;
       setModeState(m);
       setPosition(0);

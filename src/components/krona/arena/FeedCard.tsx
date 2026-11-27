@@ -10,6 +10,7 @@ import {
   Check,
 } from "lucide-react";
 import { useState } from "react";
+import { useConnection } from "@/lib/krona/connectivity";
 
 import { formatCount, formatTime, ME_ID, type Song } from "@/lib/krona/data";
 import { DEMO_SECONDS, EXTERNAL_LISTEN_REWARD } from "@/lib/krona/rules";
@@ -32,9 +33,10 @@ export function FeedCard({
   onComments: () => void;
   onShare: () => void;
 }) {
-  const { artist, liked, toggleLike, following, toggleFollow, rewardExternalListen, comments, interactionBlocked, safetyReady, user } =
+  const { artist, liked, toggleLike, following, toggleFollow, rewardExternalListen, comments, interactionBlocked, safetyReady, user, requireNetwork } =
     useKrona();
   const player = usePlayer();
+  const online = useConnection();
   const a = artist(song.artistId);
   const isLiked = liked.has(song.id);
   const isCurrent = player.songId === song.id;
@@ -77,7 +79,7 @@ export function FeedCard({
 
   return (
     <article className="relative h-full overflow-hidden rounded-[28px] border border-border bg-card">
-      {song.videoUrl ? (
+      {song.videoUrl && online ? (
         <video
           src={song.videoUrl}
           poster={song.cover}
@@ -235,6 +237,7 @@ export function FeedCard({
             size="lg"
             className="w-full"
             onClick={() => {
+              if (!requireNetwork()) return;
               window.open(song.link?.url, "_blank", "noopener,noreferrer");
               rewardExternalListen(song.id);
             }}

@@ -1,0 +1,3 @@
+# Offline boundaries
+- Use the single guarded PWA registrar for generated app-shell caching; never register in previews or cache Appwrite APIs, because cached HTML must not replace authentication.
+- Account-scoped offline snapshots are read-only display data without credentials; revalidate the real account on reconnection and reject network actions before changing state or spending currency, because offline copies are not authorization.

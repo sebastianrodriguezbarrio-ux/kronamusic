@@ -328,6 +328,7 @@ function Perfil() {
             href={profile.links.bandlab || "https://www.bandlab.com"}
             target="_blank"
             rel="noreferrer"
+            onClick={(event) => { if (!krona.requireNetwork()) event.preventDefault(); }}
             className={cn(kbutton({ variant: "outline", size: "lg" }), "flex-1")}
           >
             BandLab <ExternalLink className="size-4" />

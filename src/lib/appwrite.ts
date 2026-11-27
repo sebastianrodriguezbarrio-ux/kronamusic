@@ -2,6 +2,7 @@
 // These IDs are public identifiers; access is controlled by Appwrite permissions.
 // The SDK is loaded lazily in the browser only, so server rendering never touches it.
 import type { Account, Models, Storage, TablesDB } from "appwrite";
+import { hasConnection, CONNECTION_REQUIRED } from "./krona/connectivity";
 
 export const APPWRITE_CONFIG = {
   endpoint: "https://nyc.cloud.appwrite.io/v1",
@@ -34,6 +35,7 @@ let handles: Promise<AppwriteHandles> | null = null;
 
 export function getAppwrite(): Promise<AppwriteHandles> {
   if (typeof window === "undefined") return Promise.reject(new Error("Appwrite is browser-only"));
+  if (!hasConnection()) return Promise.reject(new Error(CONNECTION_REQUIRED));
   handles ??= import("appwrite").then((sdk) => {
     const client = new sdk.Client()
       .setEndpoint(APPWRITE_CONFIG.endpoint)

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { hasConnection } from "@/lib/krona/connectivity";
 
 import {
   deleteCoverImage,
@@ -34,7 +35,7 @@ export function useKronaTracks(options: { enabled?: boolean } = {}) {
   const [error, setError] = useState<string | null>(null);
 
   const refreshTracks = useCallback(async () => {
-    if (!enabled) return;
+    if (!enabled || !hasConnection()) return;
     setLoading(true);
     setError(null);
     try {
@@ -50,7 +51,8 @@ export function useKronaTracks(options: { enabled?: boolean } = {}) {
     void refreshTracks();
     if (!enabled) return;
     const timer = setInterval(() => void refreshTracks(), 15000);
-    return () => clearInterval(timer);
+    window.addEventListener("online", refreshTracks);
+    return () => { clearInterval(timer); window.removeEventListener("online", refreshTracks); };
   }, [refreshTracks, enabled]);
 
   const addTrack = useCallback(

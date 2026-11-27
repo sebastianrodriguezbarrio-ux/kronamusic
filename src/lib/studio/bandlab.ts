@@ -1,3 +1,5 @@
+import { hasConnection, CONNECTION_REQUIRED } from "@/lib/krona/connectivity";
+
 export const BANDLAB_PACKAGE = "com.bandlab.bandlab";
 export const BANDLAB_WEB = "https://www.bandlab.com/studio";
 export const BANDLAB_STORE = `https://play.google.com/store/apps/details?id=${BANDLAB_PACKAGE}`;
@@ -18,6 +20,7 @@ export async function launchBandLab(launcher: BandLabLauncher): Promise<void> {
 }
 
 export async function openBandLab(): Promise<void> {
+  if (!hasConnection()) throw new Error(CONNECTION_REQUIRED);
   const { Capacitor } = await import("@capacitor/core");
   if (Capacitor.getPlatform() === "android") {
     if (!Capacitor.isPluginAvailable("AppLauncher")) {

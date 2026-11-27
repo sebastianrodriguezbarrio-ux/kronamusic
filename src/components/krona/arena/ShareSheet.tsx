@@ -6,7 +6,7 @@ import { useKrona } from "@/lib/krona/store";
 import { KButton, Sheet } from "../ui";
 
 export function ShareSheet({ songId, onClose }: { songId: string | null; onClose: () => void }) {
-  const { song, toast } = useKrona();
+  const { song, toast, requireNetwork } = useKrona();
   const s = songId ? song(songId) : undefined;
   const url = songId ? songShareUrl(songId) : "";
   async function share() {
@@ -34,7 +34,7 @@ export function ShareSheet({ songId, onClose }: { songId: string | null; onClose
         }
       },
     },
-    { label: "WhatsApp", icon: Smartphone, run: () => window.open(`https://wa.me/?text=${encodeURIComponent(`${s?.title ?? "Tema"} · KRONA\n${url}`)}`, "_blank", "noopener,noreferrer") },
+    { label: "WhatsApp", icon: Smartphone, run: () => { if (requireNetwork()) window.open(`https://wa.me/?text=${encodeURIComponent(`${s?.title ?? "Tema"} · KRONA\n${url}`)}`, "_blank", "noopener,noreferrer"); } },
     { label: "Compartir…", icon: Share2, run: share },
   ];
   return (

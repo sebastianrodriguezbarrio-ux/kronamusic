@@ -57,7 +57,7 @@ function mmss(ms: number) {
 }
 
 export function RewardAdCard({ className }: { className?: string }) {
-  const { verified, rewardAds, rewardAdsReady, claimRewardAd, showAd, ad, toast } = useKrona();
+  const { verified, rewardAds, rewardAdsReady, claimRewardAd, showAd, ad, toast, requireNetwork } = useKrona();
   const now = useNow(rewardAds.lastAt !== null);
   if (!showsAds(verified)) return null;
   const check = checkRewardAd(rewardAds, now);
@@ -89,7 +89,7 @@ export function RewardAdCard({ className }: { className?: string }) {
           variant="ghost"
           size="sm"
           className="mt-1 h-auto px-0 text-xs"
-          onClick={() =>
+          onClick={() => requireNetwork() &&
             void openAdPrivacy().catch((error: unknown) =>
               toast(
                 error instanceof Error ? error.message : "No se pudo abrir la privacidad",
@@ -170,7 +170,7 @@ export const VERIFIED_BENEFITS = [
 ] as const;
 
 export function VerifiedSheet() {
-  const { verifiedOpen, setVerifiedOpen, verified, toast } = useKrona();
+  const { verifiedOpen, setVerifiedOpen, verified, toast, requireNetwork } = useKrona();
   return (
     <Sheet
       open={verifiedOpen}
@@ -191,7 +191,7 @@ export function VerifiedSheet() {
           <KButton
             size="lg"
             className="w-full"
-            onClick={() => toast(PURCHASES_SOON_MESSAGE, "info")}
+            onClick={() => { if (requireNetwork()) toast(PURCHASES_SOON_MESSAGE, "info"); }}
           >
             <Crown className="size-4" /> Suscribirme por {VERIFIED_PRICE_LABEL}/mes
           </KButton>
@@ -402,7 +402,7 @@ export function VerifiedAnalytics() {
 /* ---------- Tienda de Krones ---------- */
 
 export function KronesShop() {
-  const { toast } = useKrona();
+  const { toast, requireNetwork } = useKrona();
   return (
     <section>
       <div className="flex items-center gap-2">
@@ -419,6 +419,7 @@ export function KronesShop() {
             key={p.id}
             type="button"
             onClick={() => {
+              if (!requireNetwork()) return;
               const r = purchasePack(p);
               toast(r.message, r.ok ? "success" : "info");
             }}

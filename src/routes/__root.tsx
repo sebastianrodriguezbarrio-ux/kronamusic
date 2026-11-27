@@ -16,6 +16,7 @@ import { AppShell } from "@/components/krona/AppShell";
 import { KronaProvider } from "@/lib/krona/store";
 import { isPublicLegalPage } from "@/lib/krona/public-pages";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { registerOfflineWorker } from "@/lib/krona/pwa";
 
 function NotFoundComponent() {
   return (
@@ -160,6 +161,7 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  useEffect(() => { void registerOfflineWorker().catch(() => undefined); }, []);
 
   // Public legal content must not mount account hydration or request device permissions.
   if (isPublicLegalPage(pathname)) return <Outlet />;

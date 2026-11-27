@@ -29,9 +29,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     return (
       <div className="stage flex min-h-dvh items-center justify-center md:p-6">
         <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background md:h-[min(880px,calc(100dvh-48px))] md:max-w-[400px] md:rounded-[44px] md:border md:border-border-strong md:phone-shadow">
+          <OfflineNotice />
           <LoginScreen />
           <Toasts />
-          <OfflineNotice />
           <div
             ref={setOverlay}
             className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto"
@@ -44,6 +44,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="stage flex min-h-dvh items-center justify-center md:p-6">
       <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background md:h-[min(880px,calc(100dvh-48px))] md:max-w-[400px] md:rounded-[44px] md:border md:border-border-strong md:phone-shadow">
         <ProfileViewerProvider>
+        <OfflineNotice />
         {!inConversation && <Header />}
         <main className="relative min-h-0 flex-1 overflow-hidden">
           <div key={pathname} className="animate-screen h-full">
@@ -61,7 +62,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <AdPlayer />
         <AuthSheet />
         </ProfileViewerProvider>
-        <OfflineNotice />
         <div
           ref={setOverlay}
           className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto"

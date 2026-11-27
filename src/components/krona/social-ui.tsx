@@ -6,6 +6,7 @@ import { ME_ID, type Artist } from "@/lib/krona/data";
 import { isOnline, socialLinks, type SocialPlatform } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
+import { useConnection } from "@/lib/krona/connectivity";
 
 const ICONS: Record<SocialPlatform, LucideIcon> = {
   spotify: Disc3,
@@ -16,7 +17,7 @@ const ICONS: Record<SocialPlatform, LucideIcon> = {
 };
 
 export function SocialLinkChips({ links, className, ownerId }: { links?: Partial<Record<SocialPlatform, string>> | undefined; className?: string; ownerId?: string }) {
-  const { recordProfileStat } = useKrona();
+  const { recordProfileStat, requireNetwork } = useKrona();
   const list = socialLinks(links);
   if (!list.length) return null;
   return (
@@ -30,7 +31,8 @@ export function SocialLinkChips({ links, className, ownerId }: { links?: Partial
             target="_blank"
             rel="noreferrer noopener"
             aria-label={`Abrir ${l.label}`}
-            onClick={() => {
+            onClick={(event) => {
+              if (!requireNetwork()) { event.preventDefault(); return; }
               window.__lovableEvents?.track?.("project.social_link_clicked", { platform: l.platform });
               if (ownerId) recordProfileStat("taps", ownerId);
             }}
@@ -55,13 +57,15 @@ export function artistOnline(a: Artist | null | undefined, now = Date.now()) {
 }
 
 export function OnlineDot({ online, className }: { online: boolean; className?: string }) {
+  const connected = useConnection();
+  const present = connected && online;
   return (
     <span
       role="img"
-      aria-label={online ? "En línea" : "Desconectado"}
+      aria-label={present ? "En línea" : "Desconectado"}
       className={cn(
         "inline-block size-3 rounded-full ring-2 ring-background",
-        online ? "bg-online" : "bg-offline",
+        present ? "bg-online" : "bg-offline",
         className,
       )}
     />
