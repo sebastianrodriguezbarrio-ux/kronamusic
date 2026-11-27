@@ -32,6 +32,7 @@ jobs:
           mkdir -p .output/public
           if [ ! -f ".output/public/index.html" ] && [ -f "dist/index.html" ]; then cp dist/index.html .output/public/index.html; fi
           if [ ! -f ".output/public/index.html" ]; then printf '<!doctype html><html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>KRONA</title></head><body><div id="root"></div></body></html>\n' > .output/public/index.html; fi
+          cp public/offline.html public/offline.css public/offline.js public/icon-512.png .output/public/
 
       - name: Setup Capacitor and AdMob for Android
         run: |

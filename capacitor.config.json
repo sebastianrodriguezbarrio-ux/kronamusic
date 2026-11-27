@@ -4,6 +4,7 @@
   "webDir": ".output/public",
   "server": {
     "url": "https://kronamusic.app",
+    "errorPath": "offline.html",
     "cleartext": false,
     "androidScheme": "https",
     "allowNavigation": [

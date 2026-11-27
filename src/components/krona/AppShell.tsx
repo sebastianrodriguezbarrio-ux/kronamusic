@@ -1,5 +1,6 @@
 import { Notifications } from "./Notifications";
 import { WelcomeSheet } from "./WelcomeSheet";
+import { OfflineNotice } from "./OfflineNotice";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Crown, Flame, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X, Heart, Headphones } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -30,6 +31,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background md:h-[min(880px,calc(100dvh-48px))] md:max-w-[400px] md:rounded-[44px] md:border md:border-border-strong md:phone-shadow">
           <LoginScreen />
           <Toasts />
+          <OfflineNotice />
           <div
             ref={setOverlay}
             className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto"
@@ -59,6 +61,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <AdPlayer />
         <AuthSheet />
         </ProfileViewerProvider>
+        <OfflineNotice />
         <div
           ref={setOverlay}
           className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto"

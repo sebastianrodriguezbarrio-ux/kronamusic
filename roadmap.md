@@ -1,4 +1,6 @@
 # Comunidad y rankings
+- [x] Pantalla local sin conexión para Android y aviso al perder internet dentro de la app; botón Reintentar y recuperación sin cerrar sesión.
+- [ ] Comprobar arranque sin internet en una APK nueva (bloqueado: no hay dispositivo Android conectado).
 - [x] Juez: publicación/cambio por 2.000 KRONES, retiro del apartado y +10 por like al dueño; premio semanal de clan de 5.000 por integrante; iconos diferenciados de notificación. 155 pruebas y flujo de dos cuentas simuladas: saldo, recarga, cambio, retirada y devolución por error.
 - [ ] Comprobar los nuevos premios con cuentas reales y los iconos en una APK nueva (bloqueado: no hay sesión real ni dispositivo Android conectado). Los premios se acreditan al entrar; no hay cobro ni premios verificados por servidor.
 - [x] Comentarios en demos comprobados con envío y recarga; bloqueo elimina seguimiento mutuo y oculta Seguir hasta desbloquear, sin ocultar temas ni recuperar seguimientos antiguos. Navegador con dos cuentas simuladas; verificación real y APK pendiente por los bloqueos indicados abajo.

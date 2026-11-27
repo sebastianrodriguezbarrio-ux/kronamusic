@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import config from "../../../capacitor.config.json";
 
 describe("Android navigation", () => {
+  it("uses a bundled error page when the remote app cannot load", () => {
+    expect(config.server.errorPath).toBe("offline.html");
+  });
   it("loads the primary domain directly rather than the redirecting legacy host", () => {
     expect(config.server.url).toBe("https://kronamusic.app");
   });
