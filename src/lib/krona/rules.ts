@@ -566,3 +566,16 @@ export const KRONES_PACKS: readonly KronesPack[] = [
 export function packTotal(pack: KronesPack): number {
   return pack.krones + pack.bonus;
 }
+
+/** Flip to false once a real checkout (Google Play Billing or a payment link) is wired up. */
+export const PURCHASES_SOON = true;
+export const PURCHASES_SOON_MESSAGE = "Las compras se activan muy pronto";
+
+/**
+ * What happens when someone taps a combo. While purchases are not live nobody is
+ * charged and no Krones are granted, so the UI can show the same notice everywhere.
+ */
+export function purchasePack(pack: KronesPack): { ok: boolean; message: string; krones: number } {
+  if (PURCHASES_SOON) return { ok: false, message: PURCHASES_SOON_MESSAGE, krones: 0 };
+  return { ok: true, message: `+${packTotal(pack)} Krones`, krones: packTotal(pack) };
+}

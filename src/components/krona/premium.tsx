@@ -25,6 +25,8 @@ import {
   FREE_DAILY_UPLOADS,
   KRONES_PACKS,
   packTotal,
+  purchasePack,
+  PURCHASES_SOON_MESSAGE,
   showsAds,
   rollRewardAds,
   uploadsLeft,
@@ -189,7 +191,7 @@ export function VerifiedSheet() {
           <KButton
             size="lg"
             className="w-full"
-            onClick={() => toast("Las opciones de compra se activan pronto", "info")}
+            onClick={() => toast(PURCHASES_SOON_MESSAGE, "info")}
           >
             <Crown className="size-4" /> Suscribirme por {VERIFIED_PRICE_LABEL}/mes
           </KButton>
@@ -238,7 +240,7 @@ export function VerifiedSheet() {
 
         {!verified && (
           <p className="rounded-2xl border border-primary/40 bg-primary/5 p-3 text-center text-xs font-bold text-primary">
-            Las opciones de compra se activan pronto
+            {PURCHASES_SOON_MESSAGE}
           </p>
         )}
 
@@ -410,13 +412,16 @@ export function KronesShop() {
       <p className="mt-1 text-xs text-muted-foreground">
         Combos para impulsar tus temas. Los combos grandes traen Krones de regalo.
       </p>
-      <p className="mt-2 text-xs font-bold text-primary">Las opciones de compra se activan pronto</p>
+      <p className="mt-2 text-xs font-bold text-primary">{PURCHASES_SOON_MESSAGE}</p>
       <div className="mt-3 grid grid-cols-2 gap-2">
         {KRONES_PACKS.map((p) => (
           <button
             key={p.id}
             type="button"
-            onClick={() => toast("Las opciones de compra se activan pronto", "info")}
+            onClick={() => {
+              const r = purchasePack(p);
+              toast(r.message, r.ok ? "success" : "info");
+            }}
             className={cn(
               "pressable relative flex flex-col items-start rounded-2xl border bg-elevated p-3 text-left",
               p.tag ? "border-primary/60" : "border-border",
@@ -435,7 +440,7 @@ export function KronesShop() {
               {p.bonus > 0 ? `+${formatCount(p.bonus)} de regalo` : ""}
             </span>
             <span className="mt-2 w-full rounded-xl bg-primary py-1.5 text-center text-sm font-black text-primary-foreground">
-              {p.priceLabel}
+              Comprar {p.priceLabel}
             </span>
           </button>
         ))}

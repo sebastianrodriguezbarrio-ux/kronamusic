@@ -247,7 +247,7 @@ function Perfil() {
         >
           <Settings className="size-5" />
         </KButton>
-        <div className="absolute right-3 bottom-3 flex gap-2">
+        <div className="absolute right-3 bottom-3 z-20 flex gap-2">
           <KButton variant="glass" size="sm" aria-label="Abrir tienda de Krones" onClick={() => setShopOpen(true)}>
             <ShoppingBag className="size-4" /> Tienda
           </KButton>
