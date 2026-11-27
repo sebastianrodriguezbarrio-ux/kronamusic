@@ -13,10 +13,10 @@ export const Route = createFileRoute("/privacidad")({
       { property: "og:title", content: title },
       { property: "og:description", content: description },
       { property: "og:type", content: "article" },
-      { property: "og:url", content: "https://kronamusic.lovable.app/privacidad" },
+      { property: "og:url", content: "https://kronamusic.app/privacidad" },
       { name: "twitter:card", content: "summary" },
     ],
-    links: [{ rel: "canonical", href: "https://kronamusic.lovable.app/privacidad" }],
+    links: [{ rel: "canonical", href: "https://kronamusic.app/privacidad" }],
   }),
   component: PrivacyPage,
 });

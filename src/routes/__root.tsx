@@ -102,6 +102,24 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { property: "og:site_name", content: "KRONA" },
+    ],
+    scripts: [
+      {
+        type: "application/ld+json",
+        children: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "MobileApplication",
+          name: "KRONA",
+          url: "https://kronamusic.app",
+          applicationCategory: "MusicApplication",
+          operatingSystem: "Android, Web",
+          inLanguage: "es",
+          description:
+            "Sube tus temas, compite en duelos 1v1, sube en los rankings y forma tu clan en KRONA.",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+        }),
+      },
     ],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },

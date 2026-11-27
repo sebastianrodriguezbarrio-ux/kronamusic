@@ -15,7 +15,7 @@ export const Route = createFileRoute("/terminos")({
       { property: "og:type", content: "article" },
       { name: "twitter:card", content: "summary" },
     ],
-    links: [{ rel: "canonical", href: "https://kronamusic.lovable.app/terminos" }],
+    links: [{ rel: "canonical", href: "https://kronamusic.app/terminos" }],
   }),
   component: TermsPage,
 });
