@@ -5,6 +5,7 @@ import { bumpDaily, bumpWeekly, dayKey, weekKey, type ListenerMetrics, type Week
 import type { ArenaEvent } from "./arena";
 
 export interface PublicProfile extends Artist {
+  blockedUsers?: string[];
   following: string[];
   bio: string;
   streak: number;

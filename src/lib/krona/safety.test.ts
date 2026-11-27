@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockedIds, canContact, canViewProfile, filterBlocked, reportUrl } from "./safety";
+import { blockedIds, canContact, canViewProfile, filterBlocked, interactionBlocks, reportUrl } from "./safety";
 
 describe("bloqueos por cuenta", () => {
   it("rechaza contactos bloqueados y permite los demás", () => {
@@ -11,20 +11,23 @@ describe("bloqueos por cuenta", () => {
     expect(canViewProfile(new Set(["artista-b"]), "artista-b")).toBe(false);
     expect(canViewProfile(new Set(["artista-b"]), "artista-c")).toBe(true);
   });
-  it("oculta los temas públicos del autor bloqueado y conserva los demás", () => {
-    const temas = [
-      { id: "t1", artistId: "artista-b" },
-      { id: "t2", artistId: "artista-c" },
-      { id: "t3" },
-    ];
-    expect(
-      filterBlocked(new Set(["artista-b"]), temas, (t) => t.artistId).map((t) => t.id),
-    ).toEqual(["t2", "t3"]);
-    expect(filterBlocked(new Set(), temas, (t) => t.artistId).map((t) => t.id)).toEqual([
-      "t1",
-      "t2",
-      "t3",
-    ]);
+  it("corta chats y perfiles en ambos sentidos", () => {
+    const profiles = [{ id: "a", blockedUsers: ["b"] }, { id: "b", blockedUsers: [] }];
+    const a = interactionBlocks(new Set(["b"]), "a", profiles);
+    const b = interactionBlocks(new Set(), "b", profiles);
+    expect(canContact(a, "b")).toBe(false);
+    expect(canContact(b, "a")).toBe(false);
+    expect(canViewProfile(a, "b")).toBe(false);
+    expect(canViewProfile(b, "a")).toBe(false);
+    expect(canContact(b, "c")).toBe(true);
+  });
+  it("oculta comentarios del contacto bloqueado en ambos sentidos", () => {
+    const blocked = interactionBlocks(new Set(), "b", [{ id: "a", blockedUsers: ["b"] }]);
+    expect(filterBlocked(blocked, [{ from: "a" }, { from: "c" }], (c) => c.from)).toEqual([{ from: "c" }]);
+  });
+  it("desbloquear restablece contacto salvo que la otra cuenta mantenga su bloqueo", () => {
+    expect(canContact(interactionBlocks(new Set(), "a", [{ id: "b", blockedUsers: [] }]), "b")).toBe(true);
+    expect(canContact(interactionBlocks(new Set(), "a", [{ id: "b", blockedUsers: ["a"] }]), "b")).toBe(false);
   });
   it("elimina duplicados y datos inválidos al hidratar", () => {
     expect(blockedIds(["b", "b", null, 4, "", "c"])).toEqual(["b", "c"]);

@@ -38,6 +38,7 @@ describe("cuentas bloqueadas", () => {
     mocks.state = {
       overlay,
       blocked: new Set(["luna"]),
+      interactionBlocked: new Set(["luna"]),
       artist: (id: string) => id === "luna" ? person : { ...person, id, name: "Usuario KRONA", handle: "" },
       toggleBlock: mocks.toggleBlock.mockResolvedValue(true),
       safetyReady: true,

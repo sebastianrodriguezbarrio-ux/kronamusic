@@ -1,5 +1,5 @@
 import { juezBoard, withJuezBonus } from "./juez";
-import { canContact, filterBlocked, loadBlocked, saveBlocked } from "./safety";
+import { canContact, filterBlocked, interactionBlocks, loadBlocked, saveBlocked } from "./safety";
 import {
   createContext,
   useCallback,
@@ -131,6 +131,7 @@ const CLOUD_ENABLED = import.meta.env.MODE !== "test";
 
 interface KronaState {
   blocked: Set<string>;
+  interactionBlocked: Set<string>;
   safetyReady: boolean;
   toggleBlock: (id: string) => Promise<boolean>;
   user: CloudUser | null;
@@ -297,6 +298,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const [blocked, setBlocked] = useState<Set<string>>(new Set());
   const [safetyAccount, setSafetyAccount] = useState<string | null>(null);
   const safetyReady = !CLOUD_ENABLED || Boolean(user && safetyAccount === user.uid);
+  const interactionBlocked = useMemo(
+    () => interactionBlocks(blocked, user?.uid, social.profiles),
+    [blocked, user?.uid, social.profiles],
+  );
+  const visibleComments = useMemo(
+    () => filterBlocked(interactionBlocked, comments, (c) => c.authorId),
+    [interactionBlocked, comments],
+  );
   const blockBusy = useRef(false);
   useEffect(() => {
     setBlocked(new Set());
@@ -522,7 +531,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   }, [user]);
   const publicProfile = useCallback(
     (followIds = following): PublicProfile | null => {
-      if (!user) return null;
+      if (!user || !safetyReady) return null;
       let streak = 0;
       try {
         streak =
@@ -543,6 +552,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         votes: 0,
         trend: 0,
         following: [...followIds],
+        blockedUsers: [...blocked],
         streak,
         links: profile.links,
         lastSeen: Date.now(),
@@ -550,7 +560,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     },
     // presenceBeat republishes the profile every minute so others see us online.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, profile, following, myClanId, presenceBeat],
+    [user, profile, following, myClanId, presenceBeat, blocked, safetyReady],
   );
 
   useEffect(() => {
@@ -579,7 +589,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setClans(
       social.clans.map((c) => {
         const memberIds = social.profiles
-          .filter((p) => p.id !== user.uid && p.clanId === c.id && !blocked.has(p.id))
+          .filter((p) => p.id !== user.uid && p.clanId === c.id)
           .map((p) => p.id);
         if (myClanId === c.id) memberIds.push(ME_ID);
         return { ...c, memberIds, extraMembers: 0 };
@@ -588,7 +598,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setCollabs(
       social.collabs.map((p) => ({ ...p, authorId: p.authorId === user.uid ? ME_ID : p.authorId })),
     );
-  }, [social.clans, social.profiles, social.collabs, myClanId, user, blocked]);
+  }, [social.clans, social.profiles, social.collabs, myClanId, user]);
 
   useEffect(() => {
     if (!CLOUD_ENABLED || !user) return;
@@ -923,7 +933,6 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const finishAd = useCallback(() => setAd(null), []);
   const cancelAd = useCallback(() => setAd(null), []);
 
-  const visibleSongs = useMemo(() => filterBlocked(blocked, songs, (s) => s.artistId), [songs, blocked]);
   const registeredArtists = useMemo(
     () => social.profiles.map((p) => ({ ...p, id: p.id === user?.uid ? ME_ID : p.id })),
     [social.profiles, user?.uid],
@@ -947,8 +956,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           verified,
         } as Artist;
       if (a) return a;
-      if (id.startsWith("cloud:") || visibleSongs.some((s) => s.artistId === id && s.byline)) {
-        const by = visibleSongs.find((s) => s.artistId === id)?.byline;
+      if (id.startsWith("cloud:") || songs.some((s) => s.artistId === id && s.byline)) {
+        const by = songs.find((s) => s.artistId === id)?.byline;
         return {
           id,
           name: by?.name ?? "Artista KRONA",
@@ -974,11 +983,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         trend: 0,
       };
     },
-    [artistMap, profile, myClanId, verified, visibleSongs],
+    [artistMap, profile, myClanId, verified, songs],
   );
 
-  // One blocked-person filter for the whole app: every screen reads songs through this.
-  const song = useCallback((id: string) => visibleSongs.find((s) => s.id === id), [visibleSongs]);
+  // Music remains public even when contact between its listeners and author is blocked.
+  const song = useCallback((id: string) => songs.find((s) => s.id === id), [songs]);
 
   const liking = useRef(false);
   const toggleLike = useCallback(
@@ -1154,6 +1163,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const addComment = useCallback(
     async (songId: string, text: string, tags: string[]) => {
       if (!text.trim() && !tags.length) return false;
+      const target = song(songId);
+      if (!safetyReady || !canContact(interactionBlocked, target?.artistId)) {
+        toast("No puedes comentar en este tema", "error");
+        return false;
+      }
       const uid = userRef.current?.uid;
       const c = {
         id: `c${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
@@ -1192,7 +1206,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [toast],
+    [toast, song, safetyReady, interactionBlocked],
   );
   // Comments and promotions survive reloads on this phone.
   const commentsRestored = useRef(false);
@@ -1234,7 +1248,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       let changed = false;
       const next = ss.map((s) => {
         const at = boosts[s.id];
-        const n = commentCount(comments, s.id);
+        const n = commentCount(visibleComments, s.id);
         const patch: Partial<Song> = {};
         if (at && s.boostedAt !== at) patch.boostedAt = at;
         if (s.comments !== n) patch.comments = n;
@@ -1246,9 +1260,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       });
       return changed ? next : ss;
     });
-  }, [songs, comments]);
+  }, [songs, visibleComments]);
 
-  const duelSongs = visibleSongs.map((s) => ({
+  const duelSongs = songs.map((s) => ({
     ...s,
     artistId: s.artistId === ME_ID ? (user?.uid ?? ME_ID) : s.artistId,
   }));
@@ -1263,7 +1277,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     }
     if (event.action === "juez-entry" && !songs.some((s) => s.id === event.songId && s.artistId === ME_ID))
       return false;
-    if (event.action === "juez-comment" && !text.trim()) return false;
+    if (event.action === "juez-comment" && (!text.trim() || !safetyReady || !canContact(interactionBlocked, song(event.songId ?? "")?.artistId))) return false;
     if (
       event.action === "juez-inject" &&
       (!songs.some((s) => s.id === event.songId && s.artistId === ME_ID) || !(Number(text) >= 1))
@@ -1443,7 +1457,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       if (!text.trim()) return false;
       const chat = chats.find((c) => c.id === chatId);
       if (!chat) return false;
-      if (chat.kind === "direct" && (!safetyReady || !canContact(blocked, chat.artistId))) {
+      if (chat.kind === "direct" && (!safetyReady || !canContact(interactionBlocked, chat.artistId))) {
         toast("Este usuario está bloqueado o aún se están cargando tus bloqueos", "error");
         return false;
       }
@@ -1493,7 +1507,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [chats, toast, myClanId, blocked, safetyReady],
+    [chats, toast, myClanId, interactionBlocked, safetyReady],
   );
 
   const markRead = useCallback((chatId: string) => {
@@ -1528,6 +1542,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const openDirectChat = useCallback(
     (artistId: string, opener?: string) => {
+      if (!safetyReady || !canContact(interactionBlocked, artistId)) return `dm-${artistId}`;
       const existing = chats.find((c) => c.kind === "direct" && c.artistId === artistId);
       if (existing) return existing.id;
       const id = `dm-${artistId}`;
@@ -1543,7 +1558,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       ]);
       return id;
     },
-    [chats],
+    [chats, safetyReady, interactionBlocked],
   );
 
   const followingBusy = useRef(false);
@@ -1597,11 +1612,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     },
     [following, publicProfile, socialReady, user?.uid, toast, recordProfileStat],
   );
-  const followers = filterBlocked(
-    blocked,
-    registeredArtists.filter((a) => user && a.following.includes(user.uid)),
-    (a) => a.id,
-  );
+  const followers = registeredArtists.filter((a) => user && a.following.includes(user.uid));
   const recordPlay = useCallback(
     (songId: string) => {
       const uid = userRef.current?.uid ?? null;
@@ -1634,16 +1645,17 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   };
   const analytics = () => {
     if (!user) return { daily: artistDailyPlays("", [], new Date()), listeners: [] };
-    const mine = visibleSongs.filter((s) => s.artistId === ME_ID || s.artistId === user.uid).map((s) => s.id);
+    const mine = songs.filter((s) => s.artistId === ME_ID || s.artistId === user.uid).map((s) => s.id);
     return {
       daily: artistDailyPlays(user.uid, social.likes, new Date()),
       listeners: songListeners(user.uid, mine, social.likes),
     };
   };
-  const scoredClans = clans.map((c) => ({ ...c, points: clanLikes(c.memberIds, visibleSongs) }));
+  const scoredClans = clans.map((c) => ({ ...c, points: clanLikes(c.memberIds, songs) }));
 
   const value: KronaState = {
     blocked,
+    interactionBlocked,
     safetyReady,
     toggleBlock,
     krones,
@@ -1651,10 +1663,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     rewardExternalListen,
     spend,
     artists: CLOUD_ENABLED
-      ? [artist(ME_ID), ...registeredArtists.filter((a) => a.id !== ME_ID && !blocked.has(a.id))]
-      : ARTISTS.filter((a) => !blocked.has(a.id)),
+      ? [artist(ME_ID), ...registeredArtists.filter((a) => a.id !== ME_ID)]
+      : ARTISTS,
     artist,
-    songs: visibleSongs,
+    songs,
     song,
     liked,
     toggleLike,
@@ -1663,7 +1675,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     removeSong,
     boostSong,
     uploadImage,
-    comments: comments.filter((c) => !blocked.has(c.authorId)),
+    comments: visibleComments,
     addComment,
     duelVotes: duels.reduce<Record<string, "a" | "b">>((votes, d) => {
       const choice = user ? d.voters[user.uid] : undefined;
@@ -1679,9 +1691,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     joinClan,
     leaveClan,
     createClan,
-    collabs: collabs.filter((c) => !blocked.has(c.authorId)),
+    collabs,
     addCollab,
-    chats: chats.filter((c) => c.kind !== "direct" || !blocked.has(c.artistId ?? "")).map((c) => ({ ...c, messages: c.messages.filter((m) => !blocked.has(m.from)) })),
+    chats: chats.filter((c) => c.kind !== "direct" || !interactionBlocked.has(c.artistId ?? "")).map((c) => ({ ...c, messages: c.messages.filter((m) => !interactionBlocked.has(m.from)) })),
     typing,
     sendMessage,
     markRead,

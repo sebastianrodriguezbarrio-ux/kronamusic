@@ -25,7 +25,7 @@ export const Route = createFileRoute("/juez")({
 });
 
 function Juez() {
-  const { arenaMessages, sendArena, songs, song, artist, user } = useKrona();
+  const { arenaMessages, sendArena, songs, song, artist, user, interactionBlocked, safetyReady } = useKrona();
   const player = usePlayer();
   const board = useMemo(() => juezBoard(arenaMessages), [arenaMessages]);
   const uid = user?.uid ?? ME_ID;
@@ -91,7 +91,8 @@ function Juez() {
           if (!s || !songs.some((item) => item.id === s.id)) return null;
           const a = artist(ownerId(e.uid));
           const likers = board.likes[e.songId] ?? [];
-          const comments = board.comments[e.songId] ?? [];
+          const comments = (board.comments[e.songId] ?? []).filter((c) => !interactionBlocked.has(ownerId(c.from)));
+          const contactAllowed = safetyReady && !interactionBlocked.has(ownerId(e.uid));
           const mine = e.uid === uid;
           const liked = likers.includes(uid);
           const commented = comments.some((c) => c.from === uid);
@@ -151,7 +152,7 @@ function Juez() {
                   ))}
                 </ul>
               )}
-              {liked && !commented && (
+              {liked && !commented && contactAllowed && (
                 <KButton size="sm" variant="ghost" className="mt-2" onClick={() => { setCommentFor(s.id); setText(""); }}>
                   <MessageCircle className="size-4" /> Comentar (+{JUEZ_COMMENTER_HEARTS} 💚)
                 </KButton>

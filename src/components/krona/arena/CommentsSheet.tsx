@@ -8,17 +8,19 @@ import { cn } from "@/lib/utils";
 import { KAvatar, KButton, Sheet, inputClass } from "../ui";
 import { ProfileTap } from "../social-ui";
 import { SafetyActions } from "../SafetyActions";
+import { canContact } from "@/lib/krona/safety";
 
 export function CommentsSheet({ songId, onClose }: { songId: string | null; onClose: () => void }) {
-  const { comments, addComment, artist, song } = useKrona();
+  const { comments, addComment, artist, song, interactionBlocked, safetyReady } = useKrona();
   const [text, setText] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const s = songId ? song(songId) : undefined;
+  const contactAllowed = safetyReady && canContact(interactionBlocked, s?.artistId);
   const list = comments.filter((c) => c.songId === songId);
 
   async function submit() {
-    if (busy || !songId || (!text.trim() && tags.length === 0)) return;
+    if (busy || !contactAllowed || !songId || (!text.trim() && tags.length === 0)) return;
     setBusy(true);
     const saved = await addComment(songId, text.trim(), tags);
     setBusy(false);
@@ -35,7 +37,7 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
       title={`Comentarios (${list.length})${s ? ` · ${s.title}` : ""}`}
       tall
       footer={
-        <div className="space-y-2.5">
+        contactAllowed ? <div className="space-y-2.5">
           <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5">
             {QUICK_TAGS.map((t) => {
               const on = tags.includes(t);
@@ -80,7 +82,7 @@ export function CommentsSheet({ songId, onClose }: { songId: string | null; onCl
               <SendHorizontal className="size-4" />
             </KButton>
           </form>
-        </div>
+        </div> : <p className="text-center text-sm text-muted-foreground">No puedes comentar en este tema.</p>
       }
     >
       {list.length === 0 ? (

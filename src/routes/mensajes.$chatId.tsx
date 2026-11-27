@@ -27,11 +27,11 @@ export const Route = createFileRoute("/mensajes/$chatId")({
 
 function Conversation() {
   const { chatId } = Route.useParams();
-  const { chats, blocked } = useKrona();
+  const { chats, interactionBlocked } = useKrona();
   const chat = chats.find((c) => c.id === chatId);
   const blockedOwner = chatId.startsWith("dm-") ? chatId.slice(3) : "";
   if (!chat) {
-    const unavailable = blocked.has(blockedOwner);
+    const unavailable = interactionBlocked.has(blockedOwner);
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
         {unavailable && <UserRoundX className="size-10 text-muted-foreground" />}

@@ -12,7 +12,20 @@ export function canViewProfile(blocked: ReadonlySet<string>, target: string): bo
   return !blocked.has(target);
 }
 
-/** Keeps only the items whose author is not blocked; one filter for every screen. */
+/** Mutual contact restrictions; public music must not use this filter. */
+export function interactionBlocks(
+  own: ReadonlySet<string>,
+  uid: string | undefined,
+  profiles: readonly { id: string; blockedUsers?: unknown }[],
+): Set<string> {
+  const result = new Set(own);
+  if (uid) for (const profile of profiles) {
+    if (blockedIds(profile.blockedUsers).includes(uid)) result.add(profile.id);
+  }
+  return result;
+}
+
+/** Filters contact surfaces only, never songs or music rankings. */
 export function filterBlocked<T>(
   blocked: ReadonlySet<string>,
   items: readonly T[],

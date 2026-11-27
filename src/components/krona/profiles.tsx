@@ -122,13 +122,13 @@ export function ArtistProfileSheet({
   artist: Artist | null;
   onClose: () => void;
 }) {
-  const { songs, clans, following, toggleFollow, openDirectChat, artists, followers, user, blocked } =
+  const { songs, clans, following, toggleFollow, openDirectChat, artists, followers, user, interactionBlocked } =
     useKrona();
   const player = usePlayer();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   if (!a) return null;
-  if (!canViewProfile(blocked, a.id)) {
+  if (!canViewProfile(interactionBlocked, a.id)) {
     return (
       <Sheet open onClose={onClose} title="Perfil">
         <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
