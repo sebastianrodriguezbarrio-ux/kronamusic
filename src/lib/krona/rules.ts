@@ -395,14 +395,37 @@ export function topSongs<T extends { plays: number }>(songs: readonly T[], n = 1
 }
 
 /** Only current members contribute; each song and member is counted once. */
+export interface SongCredit {
+  artistId: string;
+  collaborators?: readonly { id: string }[];
+}
+
+export function songArtistIds(song: SongCredit): string[] {
+  return [...new Set([song.artistId, ...(song.collaborators ?? []).map((a) => a.id)].filter(Boolean))];
+}
+
+export function isSongArtist(song: SongCredit, artistId: string): boolean {
+  return songArtistIds(song).includes(artistId);
+}
+
+export function collaborationErrors(choice: boolean | null | undefined, ids: readonly string[], ownerId: string, registeredIds: readonly string[]): string[] {
+  if (choice !== true && choice !== false) return ["Indica si el lanzamiento es una colaboración: Sí o No"];
+  if (!choice) return [];
+  if (!ids.length) return ["Selecciona al menos un artista colaborador"];
+  const registered = new Set(registeredIds);
+  if (ids.some((id) => !registered.has(id) || id === ownerId) || new Set(ids).size !== ids.length)
+    return ["Selecciona artistas registrados distintos, sin incluirte"];
+  return [];
+}
+
 export function clanLikes(
   memberIds: readonly string[],
-  songs: readonly { id: string; artistId: string; likes: number }[],
+  songs: readonly (SongCredit & { id: string; likes: number })[],
 ): number {
   const members = new Set(memberIds);
   const counted = new Set<string>();
   return songs.reduce((sum, song) => {
-    if (!members.has(song.artistId) || counted.has(song.id)) return sum;
+    if (!songArtistIds(song).some((id) => members.has(id)) || counted.has(song.id)) return sum;
     counted.add(song.id);
     return sum + Math.max(0, song.likes);
   }, 0);
@@ -519,7 +542,8 @@ export function canCountPlay(listenerUid: string | null, ownerId: string): boole
   return Boolean(listenerUid && listenerUid !== ownerId && !ownerId.startsWith("cloud:"));
 }
 
-export function songMetrics(songId: string, ownerUid: string, entries: readonly ListenerMetrics[]) {
+export function songMetrics(songId: string, ownerUid: string, entries: readonly ListenerMetrics[], collaboratorIds: readonly string[] = []) {
+  const authors = new Set([ownerUid, ...collaboratorIds]);
   return entries.reduce(
     (total, entry) => {
       const plays = entry.plays?.[songId] ?? 0;
@@ -527,7 +551,7 @@ export function songMetrics(songId: string, ownerUid: string, entries: readonly 
         likes: total.likes + Number(entry.songIds.includes(songId)),
         plays:
           total.plays +
-          (entry.id !== ownerUid && Number.isSafeInteger(plays) && plays > 0 ? plays : 0),
+           (!authors.has(entry.id) && Number.isSafeInteger(plays) && plays > 0 ? plays : 0),
       };
     },
     { likes: 0, plays: 0 },
@@ -536,7 +560,7 @@ export function songMetrics(songId: string, ownerUid: string, entries: readonly 
 
 export function rankArtists<T extends { id: string }>(
   artists: readonly T[],
-  songs: readonly { id: string; artistId: string; likes: number; plays: number }[],
+  songs: readonly (SongCredit & { id: string; likes: number; plays: number })[],
 ): T[] {
   const totals = new Map(artists.map((a) => [a.id, clanLikes([a.id], songs)]));
   return [...artists].sort(

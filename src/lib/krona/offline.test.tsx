@@ -63,7 +63,7 @@ describe("lectura sin internet", () => {
     const { result } = renderHook(() => ({ app: useKrona(), player: usePlayer() }), { wrapper: KronaProvider });
     const first = result.current.app.songs[0];
     if (!first) throw new Error("Se necesita un tema");
-    await act(async () => { await result.current.app.addSong({ ...first, id: "remote", audioUrl: "https://example.com/track.mp3" }); });
+    await act(async () => { await result.current.app.addSong({ ...first, id: "remote", collaboration: false, audioUrl: "https://example.com/track.mp3" }); });
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     await act(async () => { result.current.player.play("remote"); });
     expect(result.current.player.songId).toBeNull();

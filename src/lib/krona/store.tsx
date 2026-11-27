@@ -30,7 +30,7 @@ import {
   type LiveDuel,
 } from "./arena";
 
-import { boostWaitMs, clanLikes, songMetrics, canCountPlay, artistWeekStats, weekKey, artistDailyPlays, songListeners, type WeeklyStat } from "./rules";
+import { boostWaitMs, clanLikes, songMetrics, songArtistIds, isSongArtist, collaborationErrors, canCountPlay, artistWeekStats, weekKey, artistDailyPlays, songListeners, type WeeklyStat } from "./rules";
 import {
   loadSocial,
   savePublicProfile,
@@ -751,7 +751,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     setSongs((prev) =>
       prev.map((s) => ({
         ...s,
-        ...withJuezBonus(songMetrics(s.id, s.artistId === ME_ID ? user.uid : s.artistId, social.likes), board, s.id),
+        ...withJuezBonus(songMetrics(s.id, s.artistId === ME_ID ? user.uid : s.artistId, social.likes, (s.collaborators ?? []).map((a) => a.id === ME_ID ? user.uid : a.id)), board, s.id),
       })),
     );
   }, [social.likes, social.messages, user]);
@@ -813,6 +813,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         s,
         s.artistId === ME_ID ? (myUid ?? ME_ID) : s.artistId,
         social.messages,
+        myUid ?? undefined,
       );
     });
     setSongs((ss) => {
@@ -823,7 +824,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         const l = localById.get(r.id);
         // Session uploads have no byline; remote rows always do.
         const metrics = withJuezBonus(
-          songMetrics(r.id, r.artistId === ME_ID ? (myUid ?? ME_ID) : r.artistId, social.likes),
+          songMetrics(r.id, r.artistId === ME_ID ? (myUid ?? ME_ID) : r.artistId, social.likes, (r.collaborators ?? []).map((a) => a.id === ME_ID ? (myUid ?? ME_ID) : a.id)),
           board,
           r.id,
         );
@@ -1205,6 +1206,12 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const addSong = useCallback(
     async (s: Song, opts: { coverFile?: File | null; audioFile?: File | null } = {}) => {
       if (!requireNetwork()) return false;
+      if (s.mode === "Lanzamiento") {
+        const available = CLOUD_ENABLED ? social.profiles : ARTISTS;
+        const errors = collaborationErrors(s.collaboration, (s.collaborators ?? []).map((a) => a.id), userRef.current?.uid ?? ME_ID, available.map((a) => a.id).filter((id) => id !== ME_ID));
+        if (errors.length) { toast(errors[0] ?? "Revisa la colaboración", "error"); return false; }
+      }
+      s = { ...s, collaborators: s.collaboration === true ? (s.collaborators ?? []) : [] };
       if (!CLOUD_ENABLED) {
         setSongs((ss) => [{ ...s, createdAt: s.createdAt ?? Date.now() }, ...ss]);
         return true;
@@ -1233,6 +1240,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
             mode: s.mode,
             duration: s.duration,
             snippetStart: s.snippetStart,
+            collaboration: s.collaboration === true,
+            collaborators: s.collaboration === true ? (s.collaborators ?? []).map((a) => {
+              const registered = social.profiles.find((p) => p.id === a.id);
+              return { id: a.id, name: registered?.name ?? a.name, handle: registered?.handle ?? a.handle };
+            }) : [],
             ...(s.link ? { link: s.link } : {}),
           },
         });
@@ -1266,7 +1278,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    [toast, addTrack, showAd],
+    [toast, addTrack, showAd, social.profiles],
   );
 
   const removeSong = useCallback(
@@ -1274,6 +1286,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       if (!requireNetwork()) return false;
       const target = songs.find((s) => s.id === songId);
       if (!target) return false;
+      if (target.artistId !== ME_ID) { toast("Solo quien publicó el tema puede eliminarlo", "info"); return false; }
       if (target.cloud) {
         try {
           await removeTrack(songId);
@@ -1828,11 +1841,12 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         !target ||
         !CLOUD_ENABLED ||
         socialReady !== uid ||
-        !canCountPlay(uid, target.artistId === ME_ID ? uid : target.artistId)
+        !canCountPlay(uid, target.artistId === ME_ID ? uid : target.artistId) ||
+        isSongArtist(target, ME_ID) || isSongArtist(target, uid)
       )
         return;
-      const owner = target.artistId === ME_ID ? uid : target.artistId;
-      void saveSharedPlay(uid, songId, owner)
+      const authors = songArtistIds(target).map((id) => id === ME_ID ? uid : id);
+      void saveSharedPlay(uid, songId, authors)
         .then((saved) => {
           if (userRef.current?.uid !== uid) return;
           setSocial((prev) => ({
@@ -1851,7 +1865,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   };
   const analytics = () => {
     if (!user) return { daily: artistDailyPlays("", [], new Date()), listeners: [] };
-    const mine = songs.filter((s) => s.artistId === ME_ID || s.artistId === user.uid).map((s) => s.id);
+    const mine = songs.filter((s) => isSongArtist(s, ME_ID) || isSongArtist(s, user.uid)).map((s) => s.id);
     return {
       daily: artistDailyPlays(user.uid, social.likes, new Date()),
       listeners: songListeners(user.uid, mine, social.likes),

@@ -1,4 +1,4 @@
-import type { Song } from "./data";
+import { ME_ID as songSelfId, type Song } from "./data";
 import type { SharedMessage } from "./social";
 
 import { DEMO_SECONDS, DUEL_DURATION_MS } from "./rules";
@@ -15,6 +15,8 @@ export interface ArenaEvent {
   duration?: number;
   snippetStart?: number;
   link?: Song["link"];
+  collaboration?: boolean;
+  collaborators?: Song["collaborators"];
 }
 export interface LiveDuel {
   id: string;
@@ -94,6 +96,7 @@ export function applyTrackDetails(
   song: Song,
   ownerUid: string,
   messages: readonly SharedMessage[],
+  currentUid?: string,
 ): Song {
   const detail = messages.find(
     (m) =>
@@ -109,5 +112,9 @@ export function applyTrackDetails(
     duration: detail.duration ?? song.duration,
     snippetStart: detail.snippetStart ?? 0,
     link: detail.link,
+    collaboration: detail.collaboration === true,
+    collaborators: detail.collaboration === true && Array.isArray(detail.collaborators)
+      ? [...new Map(detail.collaborators.filter((a) => a && typeof a.id === "string" && a.id !== ownerUid && typeof a.name === "string" && typeof a.handle === "string").map((a) => [a.id, { ...a, id: a.id === currentUid ? songSelfId : a.id }])).values()]
+      : [],
   };
 }

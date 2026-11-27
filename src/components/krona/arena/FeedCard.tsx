@@ -21,6 +21,7 @@ import { canContact } from "@/lib/krona/safety";
 
 import { GenreChip, KAvatar, KButton, Verified } from "../ui";
 import { ProfileTap } from "../social-ui";
+import { TrackCredits } from "../TrackCredits";
 import { SafetyActions } from "../SafetyActions";
 import { EqBars, Waveform } from "../Waveform";
 
@@ -153,6 +154,7 @@ export function FeedCard({
                 </KButton>
               )}
             </div>
+            <TrackCredits song={song} />
             <h2 className="font-display text-[26px] leading-[1.05] font-bold tracking-tight">
               {song.title}
             </h2>

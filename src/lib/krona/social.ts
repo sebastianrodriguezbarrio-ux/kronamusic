@@ -190,11 +190,12 @@ export const saveSharedLikes = (uid: string, songIds: string[]) =>
   updateMetrics(uid, (current) => ({ ...current, songIds }));
 export const saveWeeklyStat = (uid: string, stat: WeeklyStat, artistUid: string) =>
   updateMetrics(uid, (current) => bumpWeekly(current, weekKey(new Date()), stat, artistUid));
-export const saveSharedPlay = (uid: string, songId: string, artistUid?: string) =>
+export const saveSharedPlay = (uid: string, songId: string, artistUid?: string | readonly string[]) =>
   updateMetrics(uid, (c) => {
-    const current = artistUid
-      ? bumpDaily(bumpWeekly(c, weekKey(new Date()), "plays", artistUid), dayKey(new Date()), artistUid)
-      : c;
+    const authors = [...new Set(typeof artistUid === "string" ? [artistUid] : artistUid ?? [])];
+    if (authors.includes(uid)) return c;
+    const now = new Date();
+    const current = authors.reduce((m, id) => bumpDaily(bumpWeekly(m, weekKey(now), "plays", id), dayKey(now), id), c);
     const previous = current.plays?.[songId] ?? 0;
     return {
       ...current,

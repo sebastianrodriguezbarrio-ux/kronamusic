@@ -31,6 +31,7 @@ import {
   isPersistableUrl,
   SNIPPET_SECONDS,
   validateUpload,
+  collaborationErrors,
   type Genre,
   type UploadMode,
 } from "@/lib/krona/rules";
@@ -45,6 +46,7 @@ import { DEMO_SECONDS } from "@/lib/krona/arena";
 import { prepareDemo } from "@/lib/krona/demo-audio";
 import { AUDIO_FILE_ACCEPT, convertAudioToMp3 } from "@/lib/krona/audio-conversion";
 import { takeStudioPublication } from "@/lib/studio/session";
+import { CollaborationField } from "./CollaborationField";
 
 const MODES: { value: UploadMode; hint: string }[] = [
   { value: "Lanzamiento", hint: "Entra al feed y rankings" },
@@ -67,6 +69,9 @@ export function StudioExpress() {
     registerUpload,
     unlockExtraUpload,
     showAd,
+    artists,
+    user,
+    requireNetwork,
   } = useKrona();
   const navigate = useNavigate();
   const [media, setMedia] = useState<"audio" | "video">("audio");
@@ -90,6 +95,9 @@ export function StudioExpress() {
   const [title, setTitle] = useState("");
   const [genre, setGenre] = useState<Genre | null>(null);
   const [mode, setMode] = useState<UploadMode>("Lanzamiento");
+  const [collaboration, setCollaboration] = useState<boolean | null>(null);
+  const [collaboratorIds, setCollaboratorIds] = useState<string[]>([]);
+  const collaboratorsAvailable = artists.filter((a) => a.id !== ME_ID && a.id !== user?.uid);
   const [snippetStart, setSnippetStart] = useState(30);
   const [platform, setPlatform] = useState<ExternalPlatform>("BandLab");
   const [link, setLink] = useState("");
@@ -176,6 +184,8 @@ export function StudioExpress() {
     setTitle("");
     setGenre(null);
     setMode("Lanzamiento");
+    setCollaboration(null);
+    setCollaboratorIds([]);
     setSnippetStart(30);
     setLink("");
     setBeatmaker("");
@@ -205,11 +215,13 @@ export function StudioExpress() {
   }
 
   async function publish() {
+    if (!requireNetwork()) return;
     const errs = validateUpload(
       { hasAudio: !!audio || hasLink, media, title, genre, mode, boost },
       krones,
       verified,
     );
+    if (mode === "Lanzamiento") errs.push(...collaborationErrors(collaboration, collaboratorIds, user?.uid ?? ME_ID, collaboratorsAvailable.map((a) => a.id)));
     setErrors(errs);
     if (errs.length || !genre) return;
     preparedDemo.current = null;
@@ -271,12 +283,16 @@ export function StudioExpress() {
   }
 
   function startUpload(selectedAudio: typeof audio = audio) {
-    if (!genre) return;
+    if (!genre || !requireNetwork()) return;
     if (boost && !spend(BOOST_COST, "Impulso de tema")) return;
     pending.current = {
       id: `u${Date.now()}`,
       title: title.trim(),
       artistId: ME_ID,
+      ...(mode === "Lanzamiento" ? {
+        collaboration: collaboration === true,
+        collaborators: collaboration === true ? collaboratorsAvailable.filter((a) => collaboratorIds.includes(a.id)).map((a) => ({ id: a.id, name: a.name, handle: a.handle })) : [],
+      } : {}),
       genre,
       cover: cover ?? cover6,
       likes: 0,
@@ -643,6 +659,8 @@ export function StudioExpress() {
             ))}
           </div>
         </section>
+
+        {mode === "Lanzamiento" && <CollaborationField choice={collaboration} onChoice={setCollaboration} artists={collaboratorsAvailable} selected={collaboratorIds} onSelected={setCollaboratorIds} />}
 
         {/* Link */}
         <section>

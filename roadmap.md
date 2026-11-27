@@ -1,4 +1,5 @@
 # Comunidad y rankings
+- [ ] Lanzamientos: Colaboración Sí/No obligatoria, selección por nombre de artistas registrados y créditos compartidos en perfiles/rankings/analíticas; incluir likes e inyecciones de Juez sin duplicar el tema ni transferir su propiedad.
 - [x] Modo lectura sin conexión: barra no bloqueante, datos por cuenta, navegación libre y acciones rechazadas sin cambiar saldo; 182 pruebas y navegador móvil/escritorio con cuenta simulada, sin errores. Revalidación de sesión al reconectar cubierta por pruebas.
 - [ ] Comprobar el worker generado y el arranque offline publicado/APK (bloqueado: todavía no existe dist/client/sw.js en el entorno de vista previa ni hay teléfono conectado; requiere publicar y una primera apertura con internet para guardar interfaz y cuenta).
 - [x] Reconexión automática: cierra el aviso sin recargar la pantalla montada; la pantalla local de Android comprueba alcance y vuelve a la URL anterior.

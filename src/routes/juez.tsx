@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { KButton, KAvatar, ScreenTitle, Sheet } from "@/components/krona/ui";
 import { ProfileTap } from "@/components/krona/social-ui";
+import { TrackCredits } from "@/components/krona/TrackCredits";
 import { ME_ID } from "@/lib/krona/data";
 import { juezBoard, JUEZ_COMMENTER_HEARTS, JUEZ_LIKER_HEARTS } from "@/lib/krona/juez";
 import { useKrona, usePlayer } from "@/lib/krona/store";
@@ -126,6 +127,7 @@ function Juez() {
                 </button>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold">{s.title}</p>
+                  <TrackCredits song={s} />
                   {a && (
                     <ProfileTap id={ownerId(e.uid)} label={a.name} className="mt-1">
                       <KAvatar artist={a} size={20} />

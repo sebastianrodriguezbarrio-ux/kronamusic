@@ -29,12 +29,13 @@ import {
 } from "@/components/krona/ui";
 import { PeopleSheet } from "@/components/krona/profiles";
 import { SocialLinkChips } from "@/components/krona/social-ui";
+import { TrackCredits } from "@/components/krona/TrackCredits";
 import { achievementIcons } from "@/components/krona/achievements";
 import { KronesShop, RewardAdCard, VerifiedAnalytics, VerifiedPromo } from "@/components/krona/premium";
 import { EqBars } from "@/components/krona/Waveform";
 import { Switch } from "@/components/ui/switch";
 import { formatCount, ME_ID, type Tone } from "@/lib/krona/data";
-import { duelWins, publishedAgo, topSongs, type Streak } from "@/lib/krona/rules";
+import { duelWins, publishedAgo, topSongs, isSongArtist, type Streak } from "@/lib/krona/rules";
 import { useKrona, usePlayer, type Profile } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
@@ -84,7 +85,7 @@ function Perfil() {
   const navigate = useNavigate();
   const me = artist(ME_ID);
   const clan = clans.find((c: { id: string }) => c.id === myClanId);
-  const mySongs = songs.filter((s: { artistId: string }) => s.artistId === ME_ID);
+  const mySongs = songs.filter((s) => isSongArtist(s, ME_ID));
   const totalPlays = mySongs.reduce((n: number, s: { plays: number }) => n + s.plays, 0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [peopleList, setPeopleList] = useState<"seguidos" | "seguidores" | null>(null);
@@ -427,7 +428,7 @@ function Perfil() {
 
         <div className="mt-6 flex items-center justify-between">
           <h2 className="font-display text-sm font-bold">Mis temas</h2>
-          <span className="text-xs text-muted-foreground">{mySongs.length} subidos</span>
+          <span className="text-xs text-muted-foreground">{mySongs.length} temas</span>
         </div>
         <ul className="mt-3 space-y-2">
           {mySongs.map((s) => {
@@ -464,6 +465,7 @@ function Perfil() {
                     {active && player.playing && <EqBars />}
                     <span className="truncate">{s.title}</span>
                   </p>
+                  <TrackCredits song={s} />
                   <div className="mt-1 flex items-center gap-2">
                     <GenreChip genre={s.genre} />
                     <span className="truncate text-[11px] text-muted-foreground">
@@ -471,7 +473,7 @@ function Perfil() {
                     </span>
                   </div>
                 </div>
-                {s.boosted ? (
+                {s.artistId === ME_ID && (s.boosted ? (
                   <span className="flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-2.5 py-1.5 text-[11px] font-bold text-primary">
                     <Rocket className="size-3" /> Impulsado
                   </span>
@@ -484,8 +486,8 @@ function Perfil() {
                   >
                     <Coin className="size-3.5 text-[7px]" /> Promocionar
                   </KButton>
-                )}
-                <KButton
+                ))}
+                {s.artistId === ME_ID && <KButton
                   size="iconSm"
                   variant="soft"
                   className="shrink-0"
@@ -493,7 +495,7 @@ function Perfil() {
                   onClick={() => setDeleteId(s.id)}
                 >
                   <Trash2 className="size-4" />
-                </KButton>
+                </KButton>}
               </li>
             );
           })}

@@ -16,7 +16,7 @@ import {
 } from "@/components/krona/ui";
 import { EqBars } from "@/components/krona/Waveform";
 import { formatCount, ME_ID, type Artist } from "@/lib/krona/data";
-import { clanLikes, GENRES, rankArtists } from "@/lib/krona/rules";
+import { clanLikes, GENRES, rankArtists, isSongArtist } from "@/lib/krona/rules";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 
@@ -148,7 +148,7 @@ function Rankings() {
                     <span className="flex items-center gap-1 text-xs font-semibold tabular-nums text-primary">
                       <Play className="size-3 shrink-0" aria-hidden="true" />
                       {formatCount(
-                        songs.filter((s) => s.artistId === a.id).reduce((n, s) => n + s.plays, 0),
+                        songs.filter((s) => isSongArtist(s, a.id)).reduce((n, s) => n + s.plays, 0),
                       )}{" "}
                       reprod.
                     </span>

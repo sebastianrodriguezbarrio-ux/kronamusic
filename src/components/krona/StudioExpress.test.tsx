@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { convertAudioToMp3 } from "@/lib/krona/audio-conversion";
@@ -35,6 +35,7 @@ vi.stubGlobal("URL", { ...URL, createObjectURL: vi.fn(() => "blob:prueba"), revo
 
 describe("StudioExpress", () => {
   beforeEach(() => {
+    cleanup();
     vi.clearAllMocks();
     const overlay = document.createElement("div");
     document.body.appendChild(overlay);
@@ -52,6 +53,12 @@ describe("StudioExpress", () => {
       registerUpload: vi.fn(),
       unlockExtraUpload: vi.fn(),
       showAd: vi.fn(),
+      requireNetwork: () => true,
+      artists: [
+        { id: "artist-2", name: "Luna", handle: "@luna" },
+        { id: "artist-3", name: "Nico", handle: "@nico" },
+      ],
+      user: { uid: "uploader" },
     };
     mocks.convert.mockImplementation(
       async (file: File) => new File(["mp3"], file.name.replace(/\.[^.]+$/, ".mp3"), { type: "audio/mpeg" }),
@@ -64,6 +71,7 @@ describe("StudioExpress", () => {
     fireEvent.change(screen.getByLabelText("Archivo de audio"), { target: { files: [original] } });
     await screen.findByText("Mi pista.wav");
     fireEvent.click(screen.getByRole("button", { name: "Trap" }));
+    fireEvent.click(screen.getByRole("button", { name: "No", exact: true }));
     fireEvent.click(screen.getByRole("button", { name: "Publicar tema" }));
 
     await waitFor(() => expect(mocks.convert).toHaveBeenCalledWith(original));
@@ -72,5 +80,30 @@ describe("StudioExpress", () => {
     expect(options.audioFile.name).toBe("Mi pista.mp3");
     expect(options.audioFile.type).toBe("audio/mpeg");
     expect(mocks.navigate).toHaveBeenCalledWith({ to: "/perfil" });
+  });
+
+  it("no inicia una publicación sin responder Colaboración", async () => {
+    render(<StudioExpress />);
+    fireEvent.change(screen.getByLabelText("Archivo de audio"), { target: { files: [new File(["mp3"], "Solo.mp3", { type: "audio/mpeg" })] } });
+    await screen.findByText("Solo.mp3");
+    fireEvent.click(screen.getByRole("button", { name: "Trap" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publicar tema" }));
+    expect(mocks.convert).not.toHaveBeenCalled();
+    expect(mocks.addSong).not.toHaveBeenCalled();
+  });
+
+  it("guarda los dos artistas seleccionados por nombre en una sola canción", async () => {
+    render(<StudioExpress />);
+    fireEvent.change(screen.getByLabelText("Archivo de audio"), { target: { files: [new File(["mp3"], "Juntos.mp3", { type: "audio/mpeg" })] } });
+    await screen.findByText("Juntos.mp3");
+    fireEvent.click(screen.getByRole("button", { name: "Trap" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sí", exact: true }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar artistas colaboradores" }), { target: { value: "Luna" } });
+    fireEvent.click(screen.getByRole("button", { name: "Añadir a Luna @luna" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar artistas colaboradores" }), { target: { value: "Nico" } });
+    fireEvent.click(screen.getByRole("button", { name: "Añadir a Nico @nico" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publicar tema" }));
+    await waitFor(() => expect(mocks.addSong).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    expect(mocks.addSong.mock.calls[0]?.[0]).toMatchObject({ collaboration: true, collaborators: [{ id: "artist-2", name: "Luna", handle: "@luna" }, { id: "artist-3", name: "Nico", handle: "@nico" }] });
   });
 });

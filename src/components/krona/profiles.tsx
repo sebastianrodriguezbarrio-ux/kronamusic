@@ -5,7 +5,7 @@ import { AchievementRow } from "./achievements";
 import { artistLinks, artistOnline, OnlineDot, SocialLinkChips } from "./social-ui";
 import { ClanBadge, GenreChip, inputClass, KAvatar, KButton, Sheet } from "./ui";
 import { DUELS, formatCount, ME_ID, type Artist, type Tone } from "@/lib/krona/data";
-import { duelWins, publishedAgo, topSongs } from "@/lib/krona/rules";
+import { duelWins, publishedAgo, topSongs, isSongArtist } from "@/lib/krona/rules";
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 import { SafetyActions } from "./SafetyActions";
@@ -143,7 +143,7 @@ export function ArtistProfileSheet({
     );
   }
   const mine = a.id === ME_ID;
-  const theirSongs = songs.filter((s) => s.artistId === a.id);
+  const theirSongs = songs.filter((s) => isSongArtist(s, a.id));
   const plays = theirSongs.reduce((n, s) => n + s.plays, 0);
   const clan = clans.find((c) => c.memberIds.includes(a.id));
   const wins = duelWins(DUELS, new Set(theirSongs.map((s) => s.id)));

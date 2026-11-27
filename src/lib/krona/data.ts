@@ -32,6 +32,8 @@ export interface Song {
   id: string;
   title: string;
   artistId: string;
+  collaboration?: boolean;
+  collaborators?: { id: string; name: string; handle: string }[];
   genre: Genre;
   cover: string;
   likes: number;

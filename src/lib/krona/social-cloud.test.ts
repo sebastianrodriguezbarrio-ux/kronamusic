@@ -158,6 +158,26 @@ describe("Appwrite social", () => {
     await Promise.all([saveSharedPlay("u1", "song"), saveSharedPlay("u1", "song")]);
     expect(JSON.parse(payload)).toEqual({ id: "u1", songIds: ["song"], plays: { song: 5 } });
   });
+  it("registra cada escucha una sola vez y la acredita semanal y diariamente a los tres artistas", async () => {
+    let payload = JSON.stringify({ id: "listener", songIds: ["song"], plays: {} });
+    mocks.getRow.mockImplementation(async () => ({ payload }));
+    mocks.updateRow.mockImplementation(async (args: { data: { payload: string } }) => { payload = args.data.payload; });
+    await Promise.all([
+      saveSharedPlay("listener", "song", ["uploader", "luna", "nico", "luna"]),
+      saveSharedPlay("listener", "song", ["uploader", "luna", "nico"]),
+    ]);
+    const saved = JSON.parse(payload) as import("./rules").ListenerMetrics;
+    expect(saved.plays?.["song"]).toBe(2);
+    expect(saved.songIds).toEqual(["song"]);
+    const week = Object.values(saved.weekly ?? {})[0];
+    expect(week?.plays).toEqual({ uploader: 2, luna: 2, nico: 2 });
+    expect(Object.values(saved.daily ?? {})[0]).toEqual({ uploader: 2, luna: 2, nico: 2 });
+  });
+  it("no registra como escucha real la reproducción de un artista colaborador", async () => {
+    const saved = await saveSharedPlay("luna", "song", ["uploader", "luna", "nico"]);
+    expect(saved.plays?.["song"]).toBeUndefined();
+    expect(saved.weekly).toBeUndefined();
+  });
   it("publica colaboraciones legibles por usuarios y editables solo por el autor", async () => {
     await saveSharedCollab(
       {
