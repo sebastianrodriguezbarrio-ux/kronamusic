@@ -543,3 +543,26 @@ export const ONLINE_WINDOW_MS = 2 * 60 * 1000;
 export function isOnline(lastSeen: number | undefined, now: number): boolean {
   return typeof lastSeen === "number" && now - lastSeen >= -60_000 && now - lastSeen <= ONLINE_WINDOW_MS;
 }
+
+/* ---------------- Tienda de Krones ---------------- */
+
+export interface KronesPack {
+  id: string;
+  name: string;
+  krones: number;
+  bonus: number;
+  priceLabel: string;
+  tag?: string;
+}
+
+export const KRONES_PACKS: readonly KronesPack[] = [
+  { id: "chispa", name: "Chispa", krones: 1_000, bonus: 0, priceLabel: "US$0.99" },
+  { id: "flow", name: "Flow", krones: 3_000, bonus: 300, priceLabel: "US$2.49" },
+  { id: "corona", name: "Corona", krones: 7_500, bonus: 1_000, priceLabel: "US$4.99", tag: "Más popular" },
+  { id: "leyenda", name: "Leyenda", krones: 20_000, bonus: 4_000, priceLabel: "US$9.99", tag: "Mejor valor" },
+];
+
+/** Total Krones a pack delivers: base plus bonus. */
+export function packTotal(pack: KronesPack): number {
+  return pack.krones + pack.bonus;
+}

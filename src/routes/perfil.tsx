@@ -29,7 +29,7 @@ import {
 import { PeopleSheet } from "@/components/krona/profiles";
 import { SocialLinkChips } from "@/components/krona/social-ui";
 import { achievementIcons } from "@/components/krona/achievements";
-import { RewardAdCard, VerifiedPromo } from "@/components/krona/premium";
+import { KronesShop, RewardAdCard, VerifiedPromo } from "@/components/krona/premium";
 import { EqBars } from "@/components/krona/Waveform";
 import { Switch } from "@/components/ui/switch";
 import { formatCount, ME_ID, type Tone } from "@/lib/krona/data";
@@ -326,6 +326,7 @@ function Perfil() {
         <div className="mt-4 space-y-2">
           <VerifiedPromo />
           <RewardAdCard />
+          <KronesShop />
         </div>
 
         <div className="mt-4 grid grid-cols-3 gap-2">

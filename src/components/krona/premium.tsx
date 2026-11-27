@@ -23,6 +23,8 @@ import {
   AD_REWARD_KRONES,
   checkRewardAd,
   FREE_DAILY_UPLOADS,
+  KRONES_PACKS,
+  packTotal,
   showsAds,
   rollRewardAds,
   uploadsLeft,
@@ -389,6 +391,52 @@ function VerifiedAnalytics() {
             })}
           </ul>
         )}
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Tienda de Krones ---------- */
+
+export function KronesShop() {
+  const { toast } = useKrona();
+  return (
+    <section className="rounded-3xl border border-border bg-card p-4">
+      <div className="flex items-center gap-2">
+        <Coins className="size-5 text-primary" />
+        <h2 className="font-display text-lg font-black">Tienda de Krones</h2>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Combos para impulsar tus temas. Los combos grandes traen Krones de regalo.
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {KRONES_PACKS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => toast("Los pagos de la tienda se activan muy pronto", "info")}
+            className={cn(
+              "pressable relative flex flex-col items-start rounded-2xl border bg-elevated p-3 text-left",
+              p.tag ? "border-primary/60" : "border-border",
+            )}
+          >
+            {p.tag && (
+              <span className="absolute -top-2 right-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-black text-primary-foreground">
+                {p.tag}
+              </span>
+            )}
+            <span className="text-xs font-bold text-muted-foreground uppercase">{p.name}</span>
+            <span className="mt-1 flex items-center gap-1.5 font-display text-xl font-black">
+              <Coin className="size-5 text-[10px]" /> {formatCount(packTotal(p))}
+            </span>
+            <span className="h-4 text-[11px] font-bold text-primary">
+              {p.bonus > 0 ? `+${formatCount(p.bonus)} de regalo` : ""}
+            </span>
+            <span className="mt-2 w-full rounded-xl bg-primary py-1.5 text-center text-sm font-black text-primary-foreground">
+              {p.priceLabel}
+            </span>
+          </button>
+        ))}
       </div>
     </section>
   );
