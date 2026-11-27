@@ -1,9 +1,9 @@
-import { Ban, Flag, MoreHorizontal } from "lucide-react";
+import { Ban, Flag, MoreHorizontal, UserRoundCheck } from "lucide-react";
 import { useState } from "react";
 import { useKrona } from "@/lib/krona/store";
 import { REPORT_REASONS, reportUrl } from "@/lib/krona/safety";
 import { ME_ID } from "@/lib/krona/data";
-import { KButton, Sheet, inputClass } from "./ui";
+import { KAvatar, KButton, Sheet, inputClass } from "./ui";
 
 export function SafetyActions({ id, owner, label }: { id: string; owner: string; label: string }) {
   const { user, blocked, toggleBlock, safetyReady, toast } = useKrona();
@@ -32,7 +32,53 @@ export function SafetyActions({ id, owner, label }: { id: string; owner: string;
 }
 
 export function BlockedUsers() {
-  const { blocked, artist } = useKrona();
-  if (!blocked.size) return null;
-  return <section className="space-y-2"><h3 className="text-sm font-bold">Usuarios bloqueados</h3>{[...blocked].map((id) => <div key={id} className="flex items-center justify-between gap-2"><span className="truncate text-sm">{artist(id).name}</span><SafetyActions id={id} owner={id} label={artist(id).name} /></div>)}</section>;
+  const { blocked, artist, toggleBlock, safetyReady, toast } = useKrona();
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const unblock = async (id: string) => {
+    setBusyId(id);
+    const ok = await toggleBlock(id);
+    setBusyId(null);
+    toast(ok ? "Cuenta desbloqueada" : "No se pudo desbloquear; inténtalo otra vez", ok ? "success" : "error");
+  };
+
+  return (
+    <section className="space-y-3" aria-labelledby="blocked-accounts-title">
+      <div className="flex items-center justify-between gap-3">
+        <h3 id="blocked-accounts-title" className="font-display text-xs font-bold text-primary">Cuentas bloqueadas</h3>
+        {blocked.size > 0 && <span className="rounded-full bg-elevated px-2 py-0.5 text-[11px] font-bold text-muted-foreground">{blocked.size}</span>}
+      </div>
+      <p className="text-[11px] text-muted-foreground">Sus perfiles y contenidos se ocultan en tu cuenta.</p>
+      {!blocked.size ? (
+        <p className="rounded-xl border border-border bg-card p-3 text-xs text-muted-foreground">No tienes cuentas bloqueadas.</p>
+      ) : (
+        <ul className="space-y-2">
+          {[...blocked].map((id) => {
+            const person = artist(id);
+            const name = person.name === "Usuario KRONA" ? "Usuario no encontrado" : person.name;
+            return (
+              <li key={id} className="flex items-center gap-3 rounded-xl border border-border bg-card p-3">
+                <KAvatar artist={{ ...person, name }} size={40} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-bold">{name}</p>
+                  {person.handle && <p className="truncate text-[11px] text-muted-foreground">{person.handle}</p>}
+                </div>
+                <KButton
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  disabled={!safetyReady || busyId !== null}
+                  aria-label={`Desbloquear a ${name}`}
+                  onClick={() => void unblock(id)}
+                >
+                  <UserRoundCheck className="size-3.5" />
+                  {busyId === id ? "Desbloqueando…" : "Desbloquear"}
+                </KButton>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
 }

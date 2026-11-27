@@ -1,6 +1,7 @@
 # Comunidad y rankings
 - [x] Compartir con enlaces reales y selector nativo Android; búsqueda de temas/artistas sin distinguir acentos ni espacios duplicados.
-- [x] Denuncias por correo, bloqueo persistente por cuenta, lista de desbloqueo y bienvenida inicial; navegación móvil sin etiquetas solapadas.
+- [x] Denuncias por correo, bloqueo persistente por cuenta y bienvenida inicial; navegación móvil sin etiquetas solapadas.
+- [x] Ajustes con sección «Cuentas bloqueadas», desbloqueo directo y perfil/chat bloqueado como «Usuario no encontrado». 129 pruebas aprobadas; flujo de bloqueo, desbloqueo y recarga comprobado en navegador con cuenta y nube simuladas, sin errores.
 - [x] Icono 512×512, gráfico 1024×500 y cinco capturas 1080×1920 para Google Play, inspeccionados sin inventar usuarios o estadísticas.
 - [x] 122 pruebas aprobadas; navegador comprobó búsqueda, correo de denuncia, compartir, bloqueo/desbloqueo tras recarga y bienvenida con cuenta simulada, sin errores.
 - [ ] Verificar bloqueos, compartir nativo y capturas con una sesión real en APK (bloqueado: no hay sesión real disponible ni teléfono Android conectado).

@@ -8,6 +8,10 @@ export function canContact(blocked: ReadonlySet<string>, target: string | undefi
   return Boolean(target && !blocked.has(target));
 }
 
+export function canViewProfile(blocked: ReadonlySet<string>, target: string): boolean {
+  return !blocked.has(target);
+}
+
 export async function loadBlocked(): Promise<string[]> {
   const prefs = await getUserPrefs();
   return blockedIds(prefs["blockedUsers"]);

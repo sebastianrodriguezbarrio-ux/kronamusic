@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronLeft, SendHorizontal } from "lucide-react";
+import { ChevronLeft, SendHorizontal, UserRoundX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useChatMeta } from "@/components/krona/chat-meta";
@@ -27,12 +27,17 @@ export const Route = createFileRoute("/mensajes/$chatId")({
 
 function Conversation() {
   const { chatId } = Route.useParams();
-  const { chats } = useKrona();
+  const { chats, blocked } = useKrona();
   const chat = chats.find((c) => c.id === chatId);
+  const blockedOwner = chatId.startsWith("dm-") ? chatId.slice(3) : "";
   if (!chat) {
+    const unavailable = blocked.has(blockedOwner);
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
-        <p className="text-sm text-muted-foreground">Este chat no existe o fue eliminado.</p>
+        {unavailable && <UserRoundX className="size-10 text-muted-foreground" />}
+        <p className={unavailable ? "font-display text-lg font-bold" : "text-sm text-muted-foreground"}>
+          {unavailable ? "Usuario no encontrado" : "Este chat no existe o fue eliminado."}
+        </p>
         <Link to="/mensajes" className="font-bold text-primary">
           Volver a mensajes
         </Link>

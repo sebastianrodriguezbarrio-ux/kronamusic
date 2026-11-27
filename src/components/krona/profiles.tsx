@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { MessageCircle, Pause, Play, Search, UserCheck, UserPlus, X } from "lucide-react";
+import { MessageCircle, Pause, Play, Search, UserCheck, UserPlus, UserRoundX, X } from "lucide-react";
 import { useState } from "react";
 import { AchievementRow } from "./achievements";
 import { artistLinks, artistOnline, OnlineDot, SocialLinkChips } from "./social-ui";
@@ -10,6 +10,7 @@ import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 import { SafetyActions } from "./SafetyActions";
 import { matchesSearch } from "@/lib/krona/discovery";
+import { canViewProfile } from "@/lib/krona/safety";
 
 export function UserSearchSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { artists, socialError, socialLoading } = useKrona();
@@ -121,12 +122,26 @@ export function ArtistProfileSheet({
   artist: Artist | null;
   onClose: () => void;
 }) {
-  const { songs, clans, following, toggleFollow, openDirectChat, artists, followers, user } =
+  const { songs, clans, following, toggleFollow, openDirectChat, artists, followers, user, blocked } =
     useKrona();
   const player = usePlayer();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   if (!a) return null;
+  if (!canViewProfile(blocked, a.id)) {
+    return (
+      <Sheet open onClose={onClose} title="Perfil">
+        <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+          <span className="flex size-16 items-center justify-center rounded-full bg-elevated text-muted-foreground">
+            <UserRoundX className="size-8" />
+          </span>
+          <p className="font-display text-lg font-bold">Usuario no encontrado</p>
+          <p className="text-sm text-muted-foreground">Este perfil no está disponible.</p>
+          <KButton variant="outline" onClick={onClose}>Volver</KButton>
+        </div>
+      </Sheet>
+    );
+  }
   const mine = a.id === ME_ID;
   const theirSongs = songs.filter((s) => s.artistId === a.id);
   const plays = theirSongs.reduce((n, s) => n + s.plays, 0);
