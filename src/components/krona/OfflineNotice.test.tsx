@@ -24,3 +24,17 @@ it("detects an already disconnected device on mount", () => {
   const view = render(<OfflineNotice />);
   expect(view.queryByRole("alert")).not.toBeNull();
 });
+
+it("keeps the previous screen and its input state mounted during automatic reconnection", () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  const view = render(<><input aria-label="Draft" defaultValue="Mi tema" /><OfflineNotice /></>);
+  const draft = view.getByRole("textbox") as HTMLInputElement;
+  fireEvent.change(draft, { target: { value: "Mi comentario sin enviar" } });
+  online.mockReturnValue(false);
+  fireEvent(window, new Event("offline"));
+  online.mockReturnValue(true);
+  fireEvent(window, new Event("online"));
+  expect(view.queryByRole("alert")).toBeNull();
+  expect(view.getByRole("textbox")).toBe(draft);
+  expect(draft.value).toBe("Mi comentario sin enviar");
+});

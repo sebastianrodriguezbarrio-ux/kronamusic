@@ -1,4 +1,5 @@
 # Comunidad y rankings
+- [x] Reconexión automática: cierra el aviso sin recargar la pantalla montada; la pantalla local de Android comprueba alcance y vuelve a la URL anterior.
 - [x] Pantalla local sin conexión para Android y aviso al perder internet dentro de la app; botón Reintentar y recuperación sin cerrar sesión.
 - [ ] Comprobar arranque sin internet en una APK nueva (bloqueado: no hay dispositivo Android conectado).
 - [x] Juez: publicación/cambio por 2.000 KRONES, retiro del apartado y +10 por like al dueño; premio semanal de clan de 5.000 por integrante; iconos diferenciados de notificación. 155 pruebas y flujo de dos cuentas simuladas: saldo, recarga, cambio, retirada y devolución por error.

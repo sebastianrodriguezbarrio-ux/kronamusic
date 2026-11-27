@@ -24,7 +24,7 @@ export function OfflineNotice() {
       <h2 className="mb-4 text-2xl font-bold">Sin conexión</h2>
       <p className="mb-7 max-w-72 text-sm leading-relaxed text-muted-foreground">En estos momentos no cuentas con internet. Revisa tu conexión e inténtalo de nuevo.</p>
       <Button size="lg" onClick={() => {
-        if (navigator.onLine) window.location.reload();
+        setOffline(!navigator.onLine);
       }}><RefreshCw />Reintentar</Button>
     </section>
   );

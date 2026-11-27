@@ -91,13 +91,50 @@ jobs:
           import android.content.pm.PackageManager;
           import android.os.Build;
           import android.os.Bundle;
+          import android.net.Uri;
+          import android.webkit.WebView;
           import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.WebViewListener;
           import java.util.ArrayList;
+          import org.json.JSONObject;
 
           public class MainActivity extends BridgeActivity {
+            private String returnUrl = "https://kronamusic.app/";
+
+            private void rememberUrl(String value) {
+              if (value == null) return;
+              Uri uri = Uri.parse(value);
+              String host = uri.getHost();
+              if ("https".equals(uri.getScheme()) &&
+                  ("kronamusic.app".equals(host) || "www.kronamusic.app".equals(host) || "kronamusic.lovable.app".equals(host))) {
+                returnUrl = value;
+              }
+            }
+
             @Override
             public void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
+              bridge.addWebViewListener(new WebViewListener() {
+                @Override
+                public void onPageStarted(WebView view) {
+                  rememberUrl(view.getUrl());
+                }
+
+                @Override
+                public void onReceivedError(WebView view) {
+                  rememberUrl(view.getUrl());
+                }
+
+                @Override
+                public void onPageLoaded(WebView view) {
+                  String url = view.getUrl();
+                  if (url != null && "/offline.html".equals(Uri.parse(url).getPath())) {
+                    view.evaluateJavascript("window.kronaSetReturnUrl && window.kronaSetReturnUrl(" + JSONObject.quote(returnUrl) + ");", null);
+                  } else {
+                    rememberUrl(url);
+                  }
+                }
+              });
               ArrayList<String> perms = new ArrayList<>();
               perms.add(Manifest.permission.RECORD_AUDIO);
               perms.add(Manifest.permission.MODIFY_AUDIO_SETTINGS);
