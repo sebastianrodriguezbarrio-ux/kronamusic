@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
 
-const source = readFileSync("public/offline.js", "utf8");
+const html = readFileSync("public/offline.html", "utf8");
+const source = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
 
 function setup(reachable = true) {
   const events: Record<string, () => void> = {};

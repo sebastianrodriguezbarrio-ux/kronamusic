@@ -2,7 +2,7 @@ import { Notifications } from "./Notifications";
 import { WelcomeSheet } from "./WelcomeSheet";
 import { OfflineNotice } from "./OfflineNotice";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Crown, Flame, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X, Heart, Headphones } from "lucide-react";
+import { Crown, Flame, Medal, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X, Heart, Headphones } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { formatCount, formatTime, ME_ID } from "@/lib/krona/data";
@@ -157,6 +157,7 @@ function BottomNav({ pathname }: { pathname: string }) {
     { to: "/", label: "Arena", icon: Flame },
     { to: "/rankings", label: "Rankings", icon: Trophy },
     { to: "/juez", label: "Juez", icon: Crown },
+    { to: "/liga", label: "Liga", icon: Medal },
     { to: "/comunidad", label: "Comunidad", icon: Users },
     { to: "/estudio", label: "Estudio", icon: Mic },
     { to: "/mensajes", label: "Mensajes", icon: MessageCircle },
@@ -165,12 +166,12 @@ function BottomNav({ pathname }: { pathname: string }) {
 
   return (
     <nav className="glass z-20 shrink-0 border-t border-border pb-[max(env(safe-area-inset-bottom),3rem)]">
-      <ul className="grid grid-cols-8">
+      <ul className="grid grid-cols-9">
         {tabs.map((t, i) => {
           const active = t.to === "/" ? pathname === "/" : pathname.startsWith(t.to);
           const Icon = t.icon;
           const plus =
-            i === 3 ? (
+            i === 4 ? (
               <li key="plus" className="flex items-center justify-center">
                 <button
                   type="button"

@@ -4,18 +4,80 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0A0A0A">
   <title>Sin conexión · KRONA</title>
-  <link rel="stylesheet" href="offline.css">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0A0A0A; color: #F5F5F5; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 28px; text-align: center; }
+    .brand { font-size: 34px; font-weight: 900; letter-spacing: 6px; color: #B8FF00; margin: 0 0 40px; }
+    h1 { font-size: 26px; font-weight: 800; margin: 0 0 14px; }
+    p { max-width: 320px; color: #9A9A9A; font-size: 16px; line-height: 1.6; margin: 0 0 32px; }
+    button { border: 0; border-radius: 999px; padding: 14px 36px; background: #B8FF00; color: #0A0A0A; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+    #status { min-height: 48px; margin: 24px 0 0; font-size: 14px; }
+  </style>
 </head>
 <body>
   <main>
-    <img src="icon-512.png" alt="Logo de KRONA">
     <div class="brand">KRONA</div>
     <h1>Sin conexión</h1>
     <p>En estos momentos no cuentas con internet. Revisa tu conexión e inténtalo de nuevo.</p>
     <button type="button" id="retry">Reintentar</button>
     <p id="status" role="status" aria-live="polite"></p>
   </main>
-  <script src="offline.js"></script>
+  <script>
+const status = document.getElementById("status");
+const officialHosts = ["kronamusic.app", "www.kronamusic.app", "kronamusic.lovable.app"];
+let returnUrl = "https://kronamusic.app/";
+let checking = false;
+let retryTimer;
+
+window.kronaSetReturnUrl = (value) => {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && officialHosts.includes(url.hostname) && !url.username && !url.password) {
+      returnUrl = url.href;
+    }
+  } catch { /* Keep the official start page for invalid destinations. */ }
+  reconnect();
+};
+
+async function reconnect() {
+  clearTimeout(retryTimer);
+  if (checking || !navigator.onLine) return;
+  checking = true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    // A Wi-Fi connection alone does not guarantee internet access. Confirm the app is reachable.
+    await fetch(returnUrl, { mode: "no-cors", cache: "no-store", credentials: "omit", signal: controller.signal });
+    window.location.replace(returnUrl);
+  } catch {
+    if (status) status.textContent = "La conexión todavía no está disponible. Volveremos a intentarlo automáticamente.";
+    retryTimer = setTimeout(reconnect, 5000);
+  } finally {
+    clearTimeout(timeout);
+    checking = false;
+  }
+}
+
+document.getElementById("retry")?.addEventListener("click", () => {
+  if (!navigator.onLine) {
+    if (status) status.textContent = "Todavía no hay conexión. Activa tus datos o el Wi-Fi.";
+    return;
+  }
+  reconnect();
+});
+window.addEventListener("online", () => {
+  if (status) status.textContent = "Conexión recuperada. Volviendo a KRONA…";
+  reconnect();
+});
+window.addEventListener("offline", () => {
+  clearTimeout(retryTimer);
+  if (status) status.textContent = "Todavía no hay conexión. Activa tus datos o el Wi-Fi.";
+});
+window.addEventListener("pagehide", () => clearTimeout(retryTimer));
+  </script>
 </body>
 </html>
