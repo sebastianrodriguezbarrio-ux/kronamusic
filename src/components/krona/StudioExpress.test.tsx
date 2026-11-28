@@ -71,7 +71,7 @@ describe("StudioExpress", () => {
     fireEvent.change(screen.getByLabelText("Archivo de audio"), { target: { files: [original] } });
     await screen.findByText("Mi pista.wav");
     fireEvent.click(screen.getByRole("button", { name: "Trap" }));
-    fireEvent.click(screen.getByRole("button", { name: "No", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^No$/ }));
     fireEvent.click(screen.getByRole("button", { name: "Publicar tema" }));
 
     await waitFor(() => expect(mocks.convert).toHaveBeenCalledWith(original));
@@ -97,7 +97,7 @@ describe("StudioExpress", () => {
     fireEvent.change(screen.getByLabelText("Archivo de audio"), { target: { files: [new File(["mp3"], "Juntos.mp3", { type: "audio/mpeg" })] } });
     await screen.findByText("Juntos.mp3");
     fireEvent.click(screen.getByRole("button", { name: "Trap" }));
-    fireEvent.click(screen.getByRole("button", { name: "Sí", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sí$/ }));
     fireEvent.change(screen.getByRole("textbox", { name: "Buscar artistas colaboradores" }), { target: { value: "Luna" } });
     fireEvent.click(screen.getByRole("button", { name: "Añadir a Luna @luna" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Buscar artistas colaboradores" }), { target: { value: "Nico" } });
