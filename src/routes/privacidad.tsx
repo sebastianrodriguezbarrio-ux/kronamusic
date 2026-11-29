@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
+import { LEGAL_DATE } from "@/lib/krona/legal";
 
 const title = "Política de privacidad · KRONA";
 const description = "Información sobre los datos de cuenta, contenido, anuncios de Google AdMob y privacidad en KRONA.";
@@ -35,13 +36,14 @@ function PrivacyPage() {
         </header>
         <ShieldCheck className="mb-4 size-8 text-primary" aria-hidden="true" />
         <h1 className="text-3xl font-bold leading-tight">Política de privacidad</h1>
-        <p className="mt-3 text-sm text-muted-foreground">KRONA · Última actualización: 26 de noviembre de 2026</p>
-        <p className="my-6 text-sm leading-7 text-muted-foreground">Este aviso del equipo de KRONA describe el tratamiento de datos en nuestra aplicación y en kronamusic.lovable.app. Algunos servicios externos tienen sus propias políticas y controles.</p>
+        <p className="mt-3 text-sm text-muted-foreground">KRONA · Última actualización: {LEGAL_DATE}</p>
+        <p className="my-6 text-sm leading-7 text-muted-foreground">Este aviso describe el tratamiento de datos en KRONA, kronamusic.app y sus dominios oficiales. El canal de contacto del responsable del servicio se indica en la sección 7. Algunos servicios externos tienen sus propias políticas y controles.</p>
 
         <Section title="1. Datos de cuenta y contenido">
           <p>Al registrarte proporcionas correo electrónico, contraseña, nombre de usuario y descripción; puedes añadir fotos, banner y enlaces. Appwrite gestiona la autenticación, las sesiones y el almacenamiento de perfiles y contenido.</p>
           <p>KRONA guarda los temas y sus metadatos, imágenes o enlaces multimedia que publicas, seguidores y seguidos, likes, reproducciones, comentarios, colaboraciones, membresía de clan, mensajes y eventos de duelos. También conserva preferencias, racha, saldo de Krones y el registro de anuncios recompensados.</p>
           <p>Usamos estos datos para ofrecer cuentas, reproducción musical, comunidad, rankings, duelos, recompensas y recuperación de preferencias entre sesiones.</p>
+          <p>En el registro guardamos en tu cuenta la fecha UTC, las versiones de los términos y privacidad y el método de aceptación, además de la confirmación de elegibilidad de edad. Las fechas se generan en el dispositivo; este registro es modificable por la cuenta y no constituye evidencia inmutable certificada por un servidor.</p>
         </Section>
         <Section title="2. Visibilidad de perfiles y mensajes">
           <p>Tu nombre, usuario, descripción, imágenes, enlaces, temas, logros e interacciones sociales pueden mostrarse a otros usuarios. El directorio público de perfiles no incluye tu correo ni los datos de sesión.</p>
@@ -62,7 +64,7 @@ function PrivacyPage() {
         <Section title="5. Analítica de visitas de la web">
           <p>Lovable recopila estos datos para nosotros. Su <a className="text-primary underline underline-offset-4" href="https://lovable.dev/privacy">política de privacidad</a> explica cómo los trata.</p>
           <p>En la web publicada se registran las páginas visitadas, procedencia de visitas, país, navegador, sistema operativo, tipo de dispositivo, duración de la visita, velocidad de carga, errores y clics en botones y enlaces. Esta analítica no utiliza cookies, no guarda datos en el dispositivo del visitante, no conserva direcciones IP y no identifica a los visitantes.</p>
-          <p>Sin un aviso web conectado a Google Consent Mode, estos datos se registran para cada visitante de la web publicada. Los datos detallados se conservan durante 90 días y los resúmenes diarios durante un año. Los controles de consentimiento de AdMob en Android son independientes de esta analítica web.</p>
+          <p>Registramos clics y otras acciones para cada visitante salvo que su navegador envíe una señal de Control Global de Privacidad (Global Privacy Control). Contamos estadísticas básicas de visita para todos: páginas visitadas, tiempo en la página, velocidad y errores; no utilizan cookies ni te identifican. Los datos detallados se conservan durante 90 días y los resúmenes diarios durante un año. Los controles de consentimiento de AdMob en Android son independientes de esta analítica web.</p>
         </Section>
         <Section title="6. Otros servicios externos">
           <p>Appwrite recibe los datos necesarios para gestionar cuentas y contenido. Google Fonts recibe las solicitudes de las fuentes utilizadas en la web, que pueden incluir la dirección IP y datos técnicos del navegador.</p>
@@ -70,12 +72,17 @@ function PrivacyPage() {
           <p><a className="text-primary underline underline-offset-4" href="https://appwrite.io/privacy">Privacidad de Appwrite</a> · <a className="text-primary underline underline-offset-4" href="https://www.bandlab.com/privacy">Privacidad de BandLab</a></p>
         </Section>
         <Section title="7. Control, conservación y eliminación">
-          <p>Puedes modificar los campos disponibles de tu perfil, cerrar sesión y administrar los permisos del dispositivo. La aplicación no ofrece actualmente un mecanismo automático para eliminar por completo una cuenta y todos sus datos.</p>
+          <p>Puedes modificar tu perfil, cerrar sesión y administrar permisos. Desde los ajustes del perfil, «Eliminar mi cuenta» permite preparar y guardar una solicitud y enviarla por correo. También puedes solicitarlo sin instalar la app en <a href="/eliminar-cuenta" className="text-primary underline">Eliminar cuenta</a>. La eliminación definitiva es manual: guardar una solicitud o desinstalar la APK no elimina automáticamente tu cuenta.</p>
           <p>Para contactar con el equipo de KRONA o solicitar acceso, corrección o eliminación de tu cuenta y datos, escribe a <a className="break-all text-primary underline underline-offset-4" href="mailto:sebastianrodriguezbarrio@gmail.com">sebastianrodriguezbarrio@gmail.com</a>. Indica tu nombre de usuario y utiliza, si es posible, el correo asociado a tu cuenta. No envíes tu contraseña. La solicitud se gestiona manualmente y puede requerir verificar la titularidad de la cuenta.</p>
-          <p>No se establece en este aviso un plazo de borrado para los datos de cuenta y contenido; los plazos indicados en la sección de analítica corresponden únicamente a esa herramienta.</p>
+          <p>Según la legislación aplicable, puedes solicitar acceso y copia de tus datos, rectificación, supresión, portabilidad, limitación u oposición al tratamiento y retirar consentimientos cuando proceda, sin afectar tratamientos previos legítimos. Puedes reclamar ante la autoridad competente de tu país. Confirmar la lectura de este aviso no implica renunciar a esos derechos.</p>
+          <p>Conservamos los datos de cuenta mientras sean necesarios para prestar el servicio o atender obligaciones legales y reclamaciones. Al tramitar la eliminación, se revisarán cuenta, perfil, publicaciones, archivos alojados e interacciones asociadas. Se te informará de los plazos y de datos que deban conservarse con uso restringido. Las copias en servicios externos quedan sujetas a sus políticas; los plazos de analítica indicados arriba solo corresponden a esa herramienta.</p>
         </Section>
         <Section title="8. Cambios en este aviso">
           <p>Las actualizaciones de esta política se publicarán en esta dirección con su fecha de revisión. Revisa esta página para conocer cambios en el uso de datos o los servicios utilizados por KRONA.</p>
+        </Section>
+        <Section title="9. Menores y usuarios internacionales">
+          <p>KRONA no permite cuentas de menores de 13 años. También debes cumplir la edad mínima y las autorizaciones de tutor que exija tu país. Si detectas una cuenta que no cumple esos requisitos, contacta con nosotros para revisarla. La confirmación de edad del registro no es una verificación documental ni parental.</p>
+          <p>Los proveedores pueden tratar datos fuera de tu país. Cuando la legislación aplicable exija garantías para transferencias internacionales o medidas adicionales, deberán aplicarse; este aviso no afirma que todos esos requisitos estén ya verificados. Los derechos y bases jurídicas se determinan según las normas aplicables, sin imponer la legislación de un país concreto a todos los usuarios.</p>
         </Section>
       </main>
     </div>

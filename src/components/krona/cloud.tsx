@@ -21,7 +21,9 @@ import { cn } from "@/lib/utils";
 
 import { FieldLabel, inputClass, KButton, Sheet } from "./ui";
 import { RegistrationFields } from "./RegistrationFields";
-import { TermsContent } from "./terms";
+import { LegalConsent } from "./LegalConsent";
+import { emptyLegalChoices, legalChoiceError } from "@/lib/krona/legal";
+import { ApkDownloadLink } from "./AndroidUpdate";
 
 const KIND_LABEL: Record<MediaKind, string> = { image: "Foto", audio: "Audio", video: "Video" };
 const KIND_ICON = { image: ImageIcon, audio: AudioLines, video: Video };
@@ -203,6 +205,7 @@ export function AccountCard() {
 export function AuthSheet() {
   const { authOpen, setAuthOpen, signIn, signUp } = useKrona();
   const [tab, setTab] = useState<"in" | "up">("in");
+  const [legalChoices, setLegalChoices] = useState(emptyLegalChoices);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -216,12 +219,16 @@ export function AuthSheet() {
       setError("Escribe tu correo y contraseña");
       return;
     }
+    if (tab === "up") {
+      const consentError = legalChoiceError(legalChoices);
+      if (consentError) return setError(consentError);
+    }
     setBusy(true);
     setError(null);
     const err =
       tab === "in"
         ? await signIn(email, password)
-        : await signUp(email, password, name, bio, avatar);
+        : await signUp(email, password, name, bio, avatar, legalChoices);
     setBusy(false);
     if (err) setError(err);
     else {
@@ -261,6 +268,7 @@ export function AuthSheet() {
               type="button"
               onClick={() => {
                 setTab(k);
+                setLegalChoices(emptyLegalChoices());
                 setError(null);
               }}
               className={cn(
@@ -304,6 +312,7 @@ export function AuthSheet() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
+        {tab === "up" && <LegalConsent value={legalChoices} onChange={setLegalChoices} />}
         {error && (
           <p className="rounded-xl border border-hot/40 bg-hot/10 p-3 text-xs font-semibold text-hot">
             {error}
@@ -329,19 +338,21 @@ export function LoginScreen() {
   const [avatar, setAvatar] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [termsOpen, setTermsOpen] = useState(false);
+  const [legalChoices, setLegalChoices] = useState(emptyLegalChoices);
 
-  async function submit(accepted = false) {
+  async function submit() {
     if (!email.trim() || !password) return setError("Escribe tu correo y contraseña");
     if (tab === "up" && !name.trim()) return setError("Escribe tu nombre artístico");
-    if (tab === "up" && !accepted) return setTermsOpen(true);
-    setTermsOpen(false);
+    if (tab === "up") {
+      const consentError = legalChoiceError(legalChoices);
+      if (consentError) return setError(consentError);
+    }
     setBusy(true);
     setError(null);
     const err =
       tab === "in"
         ? await signIn(email, password)
-        : await signUp(email, password, name, bio, avatar);
+        : await signUp(email, password, name, bio, avatar, legalChoices);
     setBusy(false);
     if (err) setError(err);
   }
@@ -351,23 +362,6 @@ export function LoginScreen() {
       <div className="flex h-full items-center justify-center">
         <Loader2 className="size-8 animate-spin text-primary" />
       </div>
-    );
-
-  if (termsOpen)
-    return (
-        <div className="flex h-full flex-col bg-background">
-          <div className="no-scrollbar flex-1 overflow-y-auto px-6 pt-8 pb-4">
-            <TermsContent />
-          </div>
-          <div className="space-y-2 border-t border-border px-6 pt-3 pb-[max(env(safe-area-inset-bottom),1.75rem)]">
-            <KButton size="lg" className="w-full" onClick={() => void submit(true)}>
-              Acepto los términos y condiciones
-            </KButton>
-            <KButton variant="outline" size="lg" className="w-full" onClick={() => setTermsOpen(false)}>
-              Volver
-            </KButton>
-          </div>
-        </div>
     );
 
   return (
@@ -397,6 +391,7 @@ export function LoginScreen() {
               type="button"
               onClick={() => {
                 setTab(k);
+                setLegalChoices(emptyLegalChoices());
                 setError(null);
               }}
               className={cn(
@@ -445,11 +440,13 @@ export function LoginScreen() {
             {error}
           </p>
         )}
+        {tab === "up" && <LegalConsent value={legalChoices} onChange={setLegalChoices} />}
         <KButton type="submit" size="lg" className="w-full" disabled={busy}>
           {busy && <Loader2 className="size-4 animate-spin" />}
           {tab === "in" ? "Entrar" : "Crear cuenta"}
         </KButton>
       </form>
+      <div className="mt-4 flex flex-col gap-3"><ApkDownloadLink /><div className="flex justify-center gap-4 text-xs text-muted-foreground"><a href="/terminos" className="underline">Términos</a><a href="/privacidad" className="underline">Privacidad</a><a href="/eliminar-cuenta" className="underline">Eliminar cuenta</a></div></div>
     </div>
   );
 }

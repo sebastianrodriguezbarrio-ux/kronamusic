@@ -17,6 +17,7 @@ import { KronaProvider } from "@/lib/krona/store";
 import { isPublicLegalPage } from "@/lib/krona/public-pages";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { registerOfflineWorker } from "@/lib/krona/pwa";
+import { AndroidUpdateGate } from "@/components/krona/AndroidUpdate";
 
 function NotFoundComponent() {
   return (
@@ -167,13 +168,13 @@ function RootComponent() {
   if (isPublicLegalPage(pathname)) return <Outlet />;
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <AndroidUpdateGate><QueryClientProvider client={queryClient}>
       <KronaProvider>
         <AppShell>
           {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
           <Outlet />
         </AppShell>
       </KronaProvider>
-    </QueryClientProvider>
+    </QueryClientProvider></AndroidUpdateGate>
   );
 }

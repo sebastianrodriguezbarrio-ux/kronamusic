@@ -32,13 +32,22 @@ jobs:
           mkdir -p .output/public
           if [ ! -f ".output/public/index.html" ] && [ -f "dist/index.html" ]; then cp dist/index.html .output/public/index.html; fi
           if [ ! -f ".output/public/index.html" ]; then printf '<!doctype html><html lang="es"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>KRONA</title></head><body><div id="root"></div></body></html>\n' > .output/public/index.html; fi
-          cp public/offline.html public/offline.css public/offline.js public/icon-512.png .output/public/
+          cp public/offline.html public/icon-512.png .output/public/
 
       - name: Setup Capacitor and AdMob for Android
         run: |
-          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/app-launcher@8 @capacitor/share@8 @capacitor-community/admob@8 @capacitor/local-notifications@8
+          npm install --no-save --no-audit --no-fund --legacy-peer-deps @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/app@8 @capacitor/app-launcher@8 @capacitor/share@8 @capacitor-community/admob@8 @capacitor/local-notifications@8
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const release = JSON.parse(fs.readFileSync("public/android-release.json", "utf8"));
+            if (!Number.isSafeInteger(release.versionCode) || release.versionCode < 1 || !/^[0-9]+(\.[0-9]+)*$/.test(release.versionName)) throw new Error("Invalid Android version");
+            const path = "android/app/build.gradle";
+            let gradle = fs.readFileSync(path, "utf8");
+            gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${release.versionCode}`).replace(/versionName\s+"[^"]+"/, `versionName "${release.versionName}"`);
+            fs.writeFileSync(path, gradle);
+          '
           mkdir -p android/app/src/main/res/drawable
           cp public/android-notifications/*.xml android/app/src/main/res/drawable/
           cat > android/app/src/main/res/drawable/ic_stat_krona.xml <<'XML'

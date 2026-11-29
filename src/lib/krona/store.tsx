@@ -150,6 +150,7 @@ interface KronaState {
     name: string,
     bio: string,
     avatar?: File | null,
+    legalChoices?: import("./legal").LegalChoices,
   ) => Promise<string | null>;
   signOut: () => Promise<void>;
   myMedia: MediaItem[];
@@ -852,12 +853,17 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const signUp = useCallback(
-    async (email: string, password: string, name: string, bio: string, avatar?: File | null) => {
+    async (email: string, password: string, name: string, bio: string, avatar?: File | null, legalChoices?: import("./legal").LegalChoices) => {
       if (!requireNetwork()) return CONNECTION_REQUIRED;
+      const { legalChoiceError, legalReceipt } = await import("./legal");
+      const consentError = legalChoiceError(legalChoices);
+      if (consentError || !legalChoices) return consentError ?? "Confirma las condiciones de registro";
       const error = registrationError(name, bio);
       if (error) return error;
       try {
         const u = await signUpEmail(email, password, name);
+        const { mergeUserPrefs } = await import("@/lib/appwrite");
+        await mergeUserPrefs({ legalAcceptance: legalReceipt(legalChoices, new Date()) }, u.uid);
         const p = emptyProfile(name, bio);
         if (avatar) {
           const { uploadCoverImage } = await import("@/lib/appwrite");

@@ -1,5 +1,7 @@
 import { BarChart3 } from "lucide-react";
 import { BlockedUsers } from "@/components/krona/SafetyActions";
+import { AccountDeletion } from "@/components/krona/AccountDeletion";
+import { ApkDownloadLink } from "@/components/krona/AndroidUpdate";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Camera,
@@ -655,6 +657,7 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
       }
     >
       <div className="space-y-6 pt-1">
+        <ApkDownloadLink />
         <BlockedUsers />
         <section className="space-y-3">
           <h3 className="font-display text-xs font-bold text-primary">Foto y banner</h3>
@@ -843,6 +846,7 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
           </div>
         </section>
 
+        <AccountDeletion />
         {user && (
           <KButton
             variant="outline"

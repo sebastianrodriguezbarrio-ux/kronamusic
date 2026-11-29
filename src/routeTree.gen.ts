@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ComunidadRouteImport } from './routes/comunidad'
+import { Route as DescargarRouteImport } from './routes/descargar'
+import { Route as EliminarCuentaRouteImport } from './routes/eliminar-cuenta'
 import { Route as EstudioRouteImport } from './routes/estudio'
 import { Route as JuezRouteImport } from './routes/juez'
 import { Route as LigaRouteImport } from './routes/liga'
@@ -29,6 +31,16 @@ const IndexRoute = IndexRouteImport.update({
 const ComunidadRoute = ComunidadRouteImport.update({
   id: '/comunidad',
   path: '/comunidad',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DescargarRoute = DescargarRouteImport.update({
+  id: '/descargar',
+  path: '/descargar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EliminarCuentaRoute = EliminarCuentaRouteImport.update({
+  id: '/eliminar-cuenta',
+  path: '/eliminar-cuenta',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EstudioRoute = EstudioRouteImport.update({
@@ -80,6 +92,8 @@ const MensajesChatIdRoute = MensajesChatIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/comunidad': typeof ComunidadRoute
+  '/descargar': typeof DescargarRoute
+  '/eliminar-cuenta': typeof EliminarCuentaRoute
   '/estudio': typeof EstudioRoute
   '/juez': typeof JuezRoute
   '/liga': typeof LigaRoute
@@ -93,6 +107,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/comunidad': typeof ComunidadRoute
+  '/descargar': typeof DescargarRoute
+  '/eliminar-cuenta': typeof EliminarCuentaRoute
   '/estudio': typeof EstudioRoute
   '/juez': typeof JuezRoute
   '/liga': typeof LigaRoute
@@ -107,6 +123,8 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/comunidad': typeof ComunidadRoute
+  '/descargar': typeof DescargarRoute
+  '/eliminar-cuenta': typeof EliminarCuentaRoute
   '/estudio': typeof EstudioRoute
   '/juez': typeof JuezRoute
   '/liga': typeof LigaRoute
@@ -122,6 +140,8 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/comunidad'
+    | '/descargar'
+    | '/eliminar-cuenta'
     | '/estudio'
     | '/juez'
     | '/liga'
@@ -135,6 +155,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/comunidad'
+    | '/descargar'
+    | '/eliminar-cuenta'
     | '/estudio'
     | '/juez'
     | '/liga'
@@ -148,6 +170,8 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/comunidad'
+    | '/descargar'
+    | '/eliminar-cuenta'
     | '/estudio'
     | '/juez'
     | '/liga'
@@ -162,6 +186,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ComunidadRoute: typeof ComunidadRoute
+  DescargarRoute: typeof DescargarRoute
+  EliminarCuentaRoute: typeof EliminarCuentaRoute
   EstudioRoute: typeof EstudioRoute
   JuezRoute: typeof JuezRoute
   LigaRoute: typeof LigaRoute
@@ -187,6 +213,20 @@ declare module '@tanstack/react-router' {
       path: '/comunidad'
       fullPath: '/comunidad'
       preLoaderRoute: typeof ComunidadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/descargar': {
+      id: '/descargar'
+      path: '/descargar'
+      fullPath: '/descargar'
+      preLoaderRoute: typeof DescargarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/eliminar-cuenta': {
+      id: '/eliminar-cuenta'
+      path: '/eliminar-cuenta'
+      fullPath: '/eliminar-cuenta'
+      preLoaderRoute: typeof EliminarCuentaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/estudio': {
@@ -258,6 +298,8 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ComunidadRoute: ComunidadRoute,
+  DescargarRoute: DescargarRoute,
+  EliminarCuentaRoute: EliminarCuentaRoute,
   EstudioRoute: EstudioRoute,
   JuezRoute: JuezRoute,
   LigaRoute: LigaRoute,
