@@ -23,7 +23,6 @@ import { FieldLabel, inputClass, KButton, Sheet } from "./ui";
 import { RegistrationFields } from "./RegistrationFields";
 import { LegalConsent } from "./LegalConsent";
 import { emptyLegalChoices, legalChoiceError } from "@/lib/krona/legal";
-import { ApkDownloadLink } from "./AndroidUpdate";
 
 const KIND_LABEL: Record<MediaKind, string> = { image: "Foto", audio: "Audio", video: "Video" };
 const KIND_ICON = { image: ImageIcon, audio: AudioLines, video: Video };
@@ -365,7 +364,8 @@ export function LoginScreen() {
     );
 
   return (
-    <div className="no-scrollbar flex h-full flex-col justify-center overflow-y-auto px-6 py-10">
+    <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-10 pt-8 md:pt-20">
+      <div className="my-auto shrink-0">
       <p className="text-center font-display text-4xl font-black tracking-tight">
         KRO<span className="text-primary text-glow">NA</span>
       </p>
@@ -446,7 +446,8 @@ export function LoginScreen() {
           {tab === "in" ? "Entrar" : "Crear cuenta"}
         </KButton>
       </form>
-      <div className="mt-4 flex flex-col gap-3"><ApkDownloadLink /><div className="flex justify-center gap-4 text-xs text-muted-foreground"><a href="/terminos" className="underline">Términos</a><a href="/privacidad" className="underline">Privacidad</a><a href="/eliminar-cuenta" className="underline">Eliminar cuenta</a></div></div>
+      <div className="mt-4 flex justify-center gap-4 text-xs text-muted-foreground"><a href="/terminos" className="underline">Términos</a><a href="/privacidad" className="underline">Privacidad</a><a href="/eliminar-cuenta" className="underline">Eliminar cuenta</a></div>
+      </div>
     </div>
   );
 }

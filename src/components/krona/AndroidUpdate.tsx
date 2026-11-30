@@ -3,12 +3,13 @@ import { Download, Loader2 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { needsAndroidUpdate, readAndroidRelease, type AndroidRelease } from "@/lib/krona/android-release";
 import { KButton, kbutton } from "./ui";
+import { cn } from "@/lib/utils";
 
-export function ApkDownloadLink() {
+export function ApkDownloadLink({ className }: { className?: string }) {
   const [web, setWeb] = useState(false);
   useEffect(() => { void import("@capacitor/core").then(({ Capacitor }) => setWeb(!Capacitor.isNativePlatform())); }, []);
   if (!web) return null;
-  return <Link to="/descargar" className={kbutton({ variant: "outline", size: "lg" })}><Download className="size-4" />Descargar APK para Android</Link>;
+  return <Link to="/descargar" title="Descarga KRONA para Android" className={cn(kbutton({ variant: "outline", size: "sm" }), "shrink-0 gap-1.5 whitespace-nowrap", className)}><Download className="size-4" aria-hidden="true" />Descarga KRONA</Link>;
 }
 
 export function InstallationInstructions() {

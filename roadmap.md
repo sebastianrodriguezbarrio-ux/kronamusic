@@ -1,10 +1,14 @@
 # Comunidad y rankings
-- [ ] Registro: dos casillas legales sin marcar, confirmación de edad y fecha/versiones guardadas en la cuenta.
-- [ ] Textos internacionales: derechos locales, cancelación/reembolsos, reclamaciones de autor y privacidad sin prometer cumplimiento universal.
-- [ ] Solicitud de eliminación desde ajustes y página pública; eliminación definitiva pendiente de acceso administrativo.
-- [ ] Descarga web y bloqueo de APK antigua: preparar comprobación de versión y aviso negro; activación pendiente de APK/enlace público confirmado.
-- [ ] Verificar cambios en navegador/pruebas y nueva APK en Android.
-- [ ] Lanzamientos: Colaboración Sí/No obligatoria, selección por nombre de artistas registrados y créditos compartidos en perfiles/rankings/analíticas; incluir likes e inyecciones de Juez sin duplicar el tema ni transferir su propiedad.
+- [x] Ajustes legales/técnicos preparados comprobados; «Descarga KRONA» con icono arriba a la derecha de la web, accesible antes y después del login; páginas públicas de descarga/eliminación incluidas en sitemap y metadatos de Liga completos.
+- [x] Registro: dos casillas legales sin marcar, confirmación de edad y fecha/versiones guardadas en la cuenta. Formularios y persistencia cubiertos por pruebas; sin sesión real para comprobar Appwrite.
+- [x] Textos internacionales: derechos locales, cancelación/reembolsos, reclamaciones de autor y privacidad sin prometer cumplimiento universal.
+- [x] Solicitud de eliminación desde ajustes y página pública preparada; se comunica explícitamente que requiere enviar correo y tramitar manualmente.
+- [ ] Eliminación definitiva de cuentas (bloqueado: acceso administrativo y titular legal aún no confirmado por el propietario).
+- [x] Descarga web y bloqueo de APK antigua preparados con comprobación de versión y aviso negro; sin bloqueo cuando falta URL o conexión, comprobado con pruebas.
+- [ ] Activar descarga de última APK y actualización obligatoria (bloqueado: falta APK/enlace público confirmado y versión real).
+- [x] Comprobar en navegador de PC y móviles las páginas públicas, descarga y rechazo de registro sin aceptación; pruebas de formularios, registro y actualización aprobadas.
+- [ ] Comprobar registro y eliminación con una cuenta real y actualización en Android (bloqueado: no hay sesión real ni dispositivo Android conectado).
+- [x] Lanzamientos: Colaboración Sí/No obligatoria, selección por nombre de artistas registrados y créditos compartidos en perfiles/rankings/analíticas; likes e inyecciones de Juez comparten tema sin transferir propiedad. Pruebas de colaboración y publicación aprobadas.
 - [x] Modo lectura sin conexión: barra no bloqueante, datos por cuenta, navegación libre y acciones rechazadas sin cambiar saldo; 182 pruebas y navegador móvil/escritorio con cuenta simulada, sin errores. Revalidación de sesión al reconectar cubierta por pruebas.
 - [ ] Comprobar el worker generado y el arranque offline publicado/APK (bloqueado: todavía no existe dist/client/sw.js en el entorno de vista previa ni hay teléfono conectado; requiere publicar y una primera apertura con internet para guardar interfaz y cuenta).
 - [x] Reconexión automática: cierra el aviso sin recargar la pantalla montada; la pantalla local de Android comprueba alcance y vuelve a la URL anterior.

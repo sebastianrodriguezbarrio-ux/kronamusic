@@ -9,6 +9,10 @@ export const Route = createFileRoute("/liga")({
     meta: [
       { title: "Liga · KRONA" },
       { name: "description", content: "Liga de KRONA: Single, Álbum y Featuring." },
+      { property: "og:title", content: "Liga · KRONA" },
+      { property: "og:description", content: "Liga de KRONA: Single, Álbum y Featuring." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Liga,

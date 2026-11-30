@@ -12,4 +12,12 @@ describe("public legal access", () => {
     expect(isPublicLegalPage("/mensajes")).toBe(false);
     expect(isPublicLegalPage("/privacidad/otro")).toBe(false);
   });
+  it("allows APK downloads without signing in", () => {
+    expect(isPublicLegalPage("/descargar")).toBe(true);
+    expect(isPublicLegalPage("/descargar/otro")).toBe(false);
+  });
+  it("allows account deletion requests without signing in", () => {
+    expect(isPublicLegalPage("/eliminar-cuenta")).toBe(true);
+    expect(isPublicLegalPage("/eliminar-cuenta/otro")).toBe(false);
+  });
 });

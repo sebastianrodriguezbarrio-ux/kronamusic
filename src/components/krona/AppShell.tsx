@@ -15,6 +15,7 @@ import { ProfileViewerProvider } from "./social-ui";
 import { AuthSheet, LoginScreen } from "./cloud";
 import { StudioExpress } from "./StudioExpress";
 import { Coin, KAvatar } from "./ui";
+import { ApkDownloadLink } from "./AndroidUpdate";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -30,6 +31,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="stage flex min-h-dvh items-center justify-center md:p-6">
         <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background md:h-[min(880px,calc(100dvh-48px))] md:max-w-[400px] md:rounded-[44px] md:border md:border-border-strong md:phone-shadow">
           <OfflineNotice />
+          <div className="z-30 flex shrink-0 justify-end bg-background px-4 pt-[max(env(safe-area-inset-top),1rem)] md:contents">
+            <ApkDownloadLink className="md:fixed md:right-6 md:top-6" />
+          </div>
           <LoginScreen />
           <Toasts />
           <div
@@ -131,7 +135,8 @@ function Header() {
           KR<span className="text-primary text-glow">O</span>NA
         </span>
       </Link>
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+        <ApkDownloadLink className="md:fixed md:right-6 md:top-6" />
         <button
           type="button"
           onClick={() => setWalletOpen(true)}
