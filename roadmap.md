@@ -5,7 +5,7 @@
 - [x] Solicitud de eliminación desde ajustes y página pública preparada; se comunica explícitamente que requiere enviar correo y tramitar manualmente.
 - [ ] Eliminación definitiva de cuentas (bloqueado: acceso administrativo y titular legal aún no confirmado por el propietario).
 - [x] Descarga web y bloqueo de APK antigua preparados con comprobación de versión y aviso negro; sin bloqueo cuando falta URL o conexión, comprobado con pruebas.
-- [ ] Activar descarga de última APK y actualización obligatoria (bloqueado: falta APK/enlace público confirmado y versión real).
+- [x] Descarga activada con la APK aportada por el propietario: KRONA 1.0.0, versión interna 1, firmada, Android 7 o superior; mínimo obligatorio 1 y enlace oficial almacenado como recurso CDN.
 - [x] Comprobar en navegador de PC y móviles las páginas públicas, descarga y rechazo de registro sin aceptación; pruebas de formularios, registro y actualización aprobadas.
 - [ ] Comprobar registro y eliminación con una cuenta real y actualización en Android (bloqueado: no hay sesión real ni dispositivo Android conectado).
 - [x] Lanzamientos: Colaboración Sí/No obligatoria, selección por nombre de artistas registrados y créditos compartidos en perfiles/rankings/analíticas; likes e inyecciones de Juez comparten tema sin transferir propiedad. Pruebas de colaboración y publicación aprobadas.
