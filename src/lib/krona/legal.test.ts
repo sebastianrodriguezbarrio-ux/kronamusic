@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { emptyLegalChoices, legalChoiceError, legalReceipt } from "./legal";
+import { emptyLegalChoices, legalChoiceError, legalReceipt, deletionEmail } from "./legal";
 describe("Aceptación de registro", () => {
+  it("dirige las solicitudes al nuevo correo oficial", () => {
+    expect(new URL(deletionEmail("Artista")).pathname).toBe("kronamusic01@gmail.com");
+  });
   it("no premarca ninguna aceptación", () => { expect(emptyLegalChoices()).toEqual({ terms: false, privacy: false, age: false }); });
   it("exige aceptar términos", () => { expect(legalChoiceError({ terms: false, privacy: true, age: true })).not.toBeNull(); });
   it("exige confirmar lectura de privacidad", () => { expect(legalChoiceError({ terms: true, privacy: false, age: true })).not.toBeNull(); });

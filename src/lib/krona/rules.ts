@@ -441,6 +441,37 @@ export interface ListenerMetrics {
   daily?: Record<string, Record<string, number>>;
 }
 
+type RecommendationTrack = {
+  id: string; artistId: string; genre: Genre;
+  collaborators?: { id: string }[];
+  boostedAt?: number | undefined; createdAt?: number | undefined;
+};
+
+/** Rank existing songs from this listener's real plays, not other accounts' likes. */
+export function recommendFeed<T extends RecommendationTrack>(
+  candidates: T[], catalog: readonly RecommendationTrack[], listener: ListenerMetrics | null, now: number,
+): T[] {
+  const genres = new Map<Genre, number>();
+  const artists = new Map<string, number>();
+  for (const track of catalog) {
+    const count = listener?.plays?.[track.id] ?? 0;
+    if (!Number.isSafeInteger(count) || count <= 0) continue;
+    const weight = Math.log2(1 + count);
+    genres.set(track.genre, (genres.get(track.genre) ?? 0) + weight);
+    const authors = songArtistIds(track);
+    for (const id of authors) artists.set(id, (artists.get(id) ?? 0) + weight / authors.length);
+  }
+  const score = (track: T) => (genres.get(track.genre) ?? 0) +
+    2 * Math.max(0, ...songArtistIds(track).map((id) => artists.get(id) ?? 0));
+  return sortFeed(candidates, now)
+    .map((track, index) => ({ track, index, score: score(track) }))
+    .sort((a, b) => {
+      const promotion = boostWaitMs(b.track.boostedAt, now) - boostWaitMs(a.track.boostedAt, now);
+      return promotion || b.score - a.score || a.index - b.index;
+    })
+    .map(({ track }) => track);
+}
+
 /* ---------------- Estadísticas semanales (Verificado) ---------------- */
 export type WeeklyStat = "plays" | "visits" | "taps" | "follows";
 export const WEEKLY_STATS_KEEP = 4;

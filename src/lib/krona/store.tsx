@@ -30,7 +30,7 @@ import {
   type LiveDuel,
 } from "./arena";
 
-import { boostWaitMs, clanLikes, songMetrics, songArtistIds, isSongArtist, collaborationErrors, canCountPlay, artistWeekStats, weekKey, artistDailyPlays, songListeners, type WeeklyStat } from "./rules";
+import { boostWaitMs, clanLikes, songMetrics, songArtistIds, isSongArtist, collaborationErrors, canCountPlay, artistWeekStats, weekKey, artistDailyPlays, songListeners, type WeeklyStat, type ListenerMetrics } from "./rules";
 import {
   loadSocial,
   savePublicProfile,
@@ -184,6 +184,7 @@ interface KronaState {
   liked: Set<string>;
   toggleLike: (songId: string) => void;
   recordPlay: (songId: string) => void;
+  listeningHistory: ListenerMetrics | null;
   /** Adds the song; with a session and a public media link it is also saved to Appwrite. */
   addSong: (
     song: Song,
@@ -1916,6 +1917,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     liked,
     toggleLike,
     recordPlay,
+    listeningHistory: user && socialReady === user.uid ? social.likes.find((entry) => entry.id === user.uid) ?? null : null,
     addSong,
     removeSong,
     boostSong,

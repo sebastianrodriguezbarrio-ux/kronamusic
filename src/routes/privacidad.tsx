@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
-import { LEGAL_DATE } from "@/lib/krona/legal";
+import { LEGAL_DATE, PRIVACY_EMAIL } from "@/lib/krona/legal";
 
 const title = "Política de privacidad · KRONA";
 const description = "Información sobre los datos de cuenta, contenido, anuncios de Google AdMob y privacidad en KRONA.";
@@ -43,6 +43,7 @@ function PrivacyPage() {
           <p>Al registrarte proporcionas correo electrónico, contraseña, nombre de usuario y descripción; puedes añadir fotos, banner y enlaces. Appwrite gestiona la autenticación, las sesiones y el almacenamiento de perfiles y contenido.</p>
           <p>KRONA guarda los temas y sus metadatos, imágenes o enlaces multimedia que publicas, seguidores y seguidos, likes, reproducciones, comentarios, colaboraciones, membresía de clan, mensajes y eventos de duelos. También conserva preferencias, racha, saldo de Krones y el registro de anuncios recompensados.</p>
           <p>Usamos estos datos para ofrecer cuentas, reproducción musical, comunidad, rankings, duelos, recompensas y recuperación de preferencias entre sesiones.</p>
+          <p>En «Para Ti», las reproducciones de tu cuenta ayudan a ordenar recomendaciones por los géneros y artistas que escuchas. Este orden se calcula dentro de KRONA y no se envía a un servicio externo de recomendaciones.</p>
           <p>En el registro guardamos en tu cuenta la fecha UTC, las versiones de los términos y privacidad y el método de aceptación, además de la confirmación de elegibilidad de edad. Las fechas se generan en el dispositivo; este registro es modificable por la cuenta y no constituye evidencia inmutable certificada por un servidor.</p>
         </Section>
         <Section title="2. Visibilidad de perfiles y mensajes">
@@ -73,7 +74,7 @@ function PrivacyPage() {
         </Section>
         <Section title="7. Control, conservación y eliminación">
           <p>Puedes modificar tu perfil, cerrar sesión y administrar permisos. Desde los ajustes del perfil, «Eliminar mi cuenta» permite preparar y guardar una solicitud y enviarla por correo. También puedes solicitarlo sin instalar la app en <a href="/eliminar-cuenta" className="text-primary underline">Eliminar cuenta</a>. La eliminación definitiva es manual: guardar una solicitud o desinstalar la APK no elimina automáticamente tu cuenta.</p>
-          <p>Para contactar con el equipo de KRONA o solicitar acceso, corrección o eliminación de tu cuenta y datos, escribe a <a className="break-all text-primary underline underline-offset-4" href="mailto:sebastianrodriguezbarrio@gmail.com">sebastianrodriguezbarrio@gmail.com</a>. Indica tu nombre de usuario y utiliza, si es posible, el correo asociado a tu cuenta. No envíes tu contraseña. La solicitud se gestiona manualmente y puede requerir verificar la titularidad de la cuenta.</p>
+          <p>Para contactar con el equipo de KRONA o solicitar acceso, corrección o eliminación de tu cuenta y datos, escribe a <a className="break-all text-primary underline underline-offset-4" href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>. Indica tu nombre de usuario y utiliza, si es posible, el correo asociado a tu cuenta. No envíes tu contraseña. La solicitud se gestiona manualmente y puede requerir verificar la titularidad de la cuenta.</p>
           <p>Según la legislación aplicable, puedes solicitar acceso y copia de tus datos, rectificación, supresión, portabilidad, limitación u oposición al tratamiento y retirar consentimientos cuando proceda, sin afectar tratamientos previos legítimos. Puedes reclamar ante la autoridad competente de tu país. Confirmar la lectura de este aviso no implica renunciar a esos derechos.</p>
           <p>Conservamos los datos de cuenta mientras sean necesarios para prestar el servicio o atender obligaciones legales y reclamaciones. Al tramitar la eliminación, se revisarán cuenta, perfil, publicaciones, archivos alojados e interacciones asociadas. Se te informará de los plazos y de datos que deban conservarse con uso restringido. Las copias en servicios externos quedan sujetas a sus políticas; los plazos de analítica indicados arriba solo corresponden a esa herramienta.</p>
         </Section>

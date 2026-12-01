@@ -1,4 +1,7 @@
 # Comunidad y rankings
+- [ ] Avisos de nuevas versiones para todos los usuarios (bloqueado: elegir/conectar servicio de campañas y suscripción voluntaria; no usar correos de app para anuncios de producto).
+- [ ] Recomendaciones en Para Ti basadas en escuchas de géneros y artistas de cada cuenta, conservando promociones y orden sin historial.
+- [ ] Actualizar el correo oficial a kronamusic01@gmail.com en contactos, privacidad, eliminación y denuncias.
 - [x] Ajustes legales/técnicos preparados comprobados; «Descarga KRONA» con icono arriba a la derecha de la web, accesible antes y después del login; páginas públicas de descarga/eliminación incluidas en sitemap y metadatos de Liga completos.
 - [x] Registro: dos casillas legales sin marcar, confirmación de edad y fecha/versiones guardadas en la cuenta. Formularios y persistencia cubiertos por pruebas; sin sesión real para comprobar Appwrite.
 - [x] Textos internacionales: derechos locales, cancelación/reembolsos, reclamaciones de autor y privacidad sin prometer cumplimiento universal.

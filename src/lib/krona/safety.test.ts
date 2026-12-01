@@ -52,7 +52,7 @@ describe("bloqueos por cuenta", () => {
   });
   it("conserva el contenido denunciado y codifica los detalles", () => {
     const url = new URL(reportUrl({ id: "tema1", owner: "autor1", label: "Mi tema" }, "Spam o estafa", "Revisar & confirmar"));
-    expect(url.pathname).toBe("sebastianrodriguezbarrio@gmail.com");
+    expect(url.pathname).toBe("kronamusic01@gmail.com");
     expect(url.searchParams.get("body")).toContain("ID: tema1");
     expect(url.searchParams.get("body")).toContain("Revisar & confirmar");
   });

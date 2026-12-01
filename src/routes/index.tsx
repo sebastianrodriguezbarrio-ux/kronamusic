@@ -8,7 +8,7 @@ import { FeedCard } from "@/components/krona/arena/FeedCard";
 import { ShareSheet } from "@/components/krona/arena/ShareSheet";
 import { Segmented, KButton, inputClass } from "@/components/krona/ui";
 import { matchesSearch } from "@/lib/krona/discovery";
-import { sortFeed } from "@/lib/krona/rules";
+import { recommendFeed, sortFeed } from "@/lib/krona/rules";
 import { arenaFeed } from "@/lib/krona/arena";
 import { useKrona } from "@/lib/krona/store";
 
@@ -38,7 +38,7 @@ function Arena() {
   const [tab, setTab] = useState<"para-ti" | "demos" | "duelos">("para-ti");
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<string | null>(null);
-  const { songs, artist } = useKrona();
+  const { songs, artist, listeningHistory } = useKrona();
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const { song: sharedSong } = Route.useSearch();
@@ -52,7 +52,9 @@ function Arena() {
     const target = Array.from(feedRef.current?.children ?? []).find((el) => el.getAttribute("data-song-id") === sharedSong);
     target?.scrollIntoView({ block: "start" });
   }, [tab, sharedSong, songs]);
-  const feed = sortFeed(arenaFeed(songs, tab === "demos"), Date.now()).filter((s) => matchesSearch(query, s.title, artist(s.artistId).name, artist(s.artistId).handle));
+  const candidates = arenaFeed(songs, tab === "demos");
+  const feed = (tab === "para-ti" ? recommendFeed(candidates, songs, listeningHistory, Date.now()) : sortFeed(candidates, Date.now()))
+    .filter((s) => matchesSearch(query, s.title, artist(s.artistId).name, artist(s.artistId).handle));
 
   return (
     <div className="flex h-full flex-col">

@@ -1,4 +1,5 @@
 import { getUserPrefs, mergeUserPrefs } from "@/lib/appwrite";
+import { PRIVACY_EMAIL } from "./legal";
 
 export function blockedIds(value: unknown): string[] {
   return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === "string" && id.length > 0))] : [];
@@ -65,5 +66,5 @@ export const REPORT_REASONS = ["Acoso o amenazas", "Contenido ofensivo", "Spam o
 
 export function reportUrl(target: { id: string; owner: string; label: string }, reason: string, details: string): string {
   const body = `Denuncia en KRONA\nContenido: ${target.label}\nID: ${target.id}\nAutor: ${target.owner}\nMotivo: ${reason}\nDetalles: ${details.trim()}\nEnlace: https://kronamusic.app/?song=${encodeURIComponent(target.id)}`;
-  return `mailto:sebastianrodriguezbarrio@gmail.com?subject=${encodeURIComponent("Denuncia de contenido · KRONA")}&body=${encodeURIComponent(body)}`;
+  return `mailto:${PRIVACY_EMAIL}?subject=${encodeURIComponent("Denuncia de contenido · KRONA")}&body=${encodeURIComponent(body)}`;
 }

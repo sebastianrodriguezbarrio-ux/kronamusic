@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LEGAL_DATE } from "@/lib/krona/legal";
+import { LEGAL_DATE, PRIVACY_EMAIL } from "@/lib/krona/legal";
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -40,7 +40,7 @@ export function TermsContent() {
         <p>KRONA puede cambiar o interrumpirse. Esto no excluye garantías, responsabilidades ni derechos que la legislación aplicable no permita excluir. Publicaremos las revisiones con su fecha y notificaremos cambios relevantes, solicitando nueva aceptación cuando corresponda.</p>
       </Block>
       <Block title="8. Contacto">
-        <p>Para contactar con el responsable del servicio KRONA, escribe a <a href="mailto:sebastianrodriguezbarrio@gmail.com" className="break-all text-primary underline">sebastianrodriguezbarrio@gmail.com</a>.</p>
+        <p>Para contactar con el responsable del servicio KRONA, escribe a <a href={`mailto:${PRIVACY_EMAIL}`} className="break-all text-primary underline">{PRIVACY_EMAIL}</a>.</p>
       </Block>
       <Block title="9. Cancelaciones, desistimiento y reembolsos">
         <p>Actualmente KRONA no cobra suscripciones ni compras dentro de la aplicación. Antes de habilitar cobros se informarán precio total, moneda, impuestos aplicables, duración, renovación y procedimiento de cancelación.</p>
