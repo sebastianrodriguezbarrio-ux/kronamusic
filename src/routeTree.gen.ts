@@ -15,6 +15,7 @@ import { Route as DescargarRouteImport } from './routes/descargar'
 import { Route as EliminarCuentaRouteImport } from './routes/eliminar-cuenta'
 import { Route as EstudioRouteImport } from './routes/estudio'
 import { Route as JuezRouteImport } from './routes/juez'
+import { Route as KronaDotapkRouteImport } from './routes/krona[.]apk'
 import { Route as LigaRouteImport } from './routes/liga'
 import { Route as PerfilRouteImport } from './routes/perfil'
 import { Route as PrivacidadRouteImport } from './routes/privacidad'
@@ -51,6 +52,11 @@ const EstudioRoute = EstudioRouteImport.update({
 const JuezRoute = JuezRouteImport.update({
   id: '/juez',
   path: '/juez',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KronaDotapkRoute = KronaDotapkRouteImport.update({
+  id: '/krona.apk',
+  path: '/krona.apk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LigaRoute = LigaRouteImport.update({
@@ -96,6 +102,7 @@ export interface FileRoutesByFullPath {
   '/eliminar-cuenta': typeof EliminarCuentaRoute
   '/estudio': typeof EstudioRoute
   '/juez': typeof JuezRoute
+  '/krona.apk': typeof KronaDotapkRoute
   '/liga': typeof LigaRoute
   '/perfil': typeof PerfilRoute
   '/privacidad': typeof PrivacidadRoute
@@ -111,6 +118,7 @@ export interface FileRoutesByTo {
   '/eliminar-cuenta': typeof EliminarCuentaRoute
   '/estudio': typeof EstudioRoute
   '/juez': typeof JuezRoute
+  '/krona.apk': typeof KronaDotapkRoute
   '/liga': typeof LigaRoute
   '/perfil': typeof PerfilRoute
   '/privacidad': typeof PrivacidadRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/eliminar-cuenta': typeof EliminarCuentaRoute
   '/estudio': typeof EstudioRoute
   '/juez': typeof JuezRoute
+  '/krona.apk': typeof KronaDotapkRoute
   '/liga': typeof LigaRoute
   '/perfil': typeof PerfilRoute
   '/privacidad': typeof PrivacidadRoute
@@ -144,6 +153,7 @@ export interface FileRouteTypes {
     | '/eliminar-cuenta'
     | '/estudio'
     | '/juez'
+    | '/krona.apk'
     | '/liga'
     | '/perfil'
     | '/privacidad'
@@ -159,6 +169,7 @@ export interface FileRouteTypes {
     | '/eliminar-cuenta'
     | '/estudio'
     | '/juez'
+    | '/krona.apk'
     | '/liga'
     | '/perfil'
     | '/privacidad'
@@ -174,6 +185,7 @@ export interface FileRouteTypes {
     | '/eliminar-cuenta'
     | '/estudio'
     | '/juez'
+    | '/krona.apk'
     | '/liga'
     | '/perfil'
     | '/privacidad'
@@ -190,6 +202,7 @@ export interface RootRouteChildren {
   EliminarCuentaRoute: typeof EliminarCuentaRoute
   EstudioRoute: typeof EstudioRoute
   JuezRoute: typeof JuezRoute
+  KronaDotapkRoute: typeof KronaDotapkRoute
   LigaRoute: typeof LigaRoute
   PerfilRoute: typeof PerfilRoute
   PrivacidadRoute: typeof PrivacidadRoute
@@ -241,6 +254,13 @@ declare module '@tanstack/react-router' {
       path: '/juez'
       fullPath: '/juez'
       preLoaderRoute: typeof JuezRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/krona.apk': {
+      id: '/krona.apk'
+      path: '/krona.apk'
+      fullPath: '/krona.apk'
+      preLoaderRoute: typeof KronaDotapkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/liga': {
@@ -302,6 +322,7 @@ const rootRouteChildren: RootRouteChildren = {
   EliminarCuentaRoute: EliminarCuentaRoute,
   EstudioRoute: EstudioRoute,
   JuezRoute: JuezRoute,
+  KronaDotapkRoute: KronaDotapkRoute,
   LigaRoute: LigaRoute,
   PerfilRoute: PerfilRoute,
   PrivacidadRoute: PrivacidadRoute,
