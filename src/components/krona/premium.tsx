@@ -170,7 +170,7 @@ export const VERIFIED_BENEFITS = [
 ] as const;
 
 export function VerifiedSheet() {
-  const { verifiedOpen, setVerifiedOpen, verified, toast, requireNetwork } = useKrona();
+  const { verifiedOpen, setVerifiedOpen, verified, setVerified } = useKrona();
   return (
     <Sheet
       open={verifiedOpen}
@@ -183,15 +183,15 @@ export function VerifiedSheet() {
             size="lg"
             variant="outline"
             className="w-full"
-            onClick={() => setVerifiedOpen(false)}
+            onClick={() => setVerified(false)}
           >
-            Listo
+            Desactivar Verificado (prueba)
           </KButton>
         ) : (
           <KButton
             size="lg"
             className="w-full"
-            onClick={() => { if (requireNetwork()) toast(PURCHASES_SOON_MESSAGE, "info"); }}
+            onClick={() => setVerified(true)}
           >
             <Crown className="size-4" /> Suscribirme por {VERIFIED_PRICE_LABEL}/mes
           </KButton>
@@ -240,7 +240,7 @@ export function VerifiedSheet() {
 
         {!verified && (
           <p className="rounded-2xl border border-primary/40 bg-primary/5 p-3 text-center text-xs font-bold text-primary">
-            {PURCHASES_SOON_MESSAGE}
+            Modo de prueba: se activa sin cobro mientras los pagos no estén conectados
           </p>
         )}
 

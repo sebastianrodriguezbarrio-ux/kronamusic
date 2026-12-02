@@ -152,7 +152,7 @@ export function clampSnippetStart(start: number, duration: number): number {
 
 /* ---------------- Verificado (plan de pago) ---------------- */
 
-export const VERIFIED_MONTHLY_KRONES = 5_000;
+export const VERIFIED_MONTHLY_KRONES = 50_000;
 export const VERIFIED_PRICE_LABEL = "US$1";
 
 /** Month key like "2026-11" used to grant the monthly Verified Krones once. */
@@ -688,4 +688,62 @@ export const PURCHASES_SOON_MESSAGE = "Las compras se activan muy pronto";
 export function purchasePack(pack: KronesPack): { ok: boolean; message: string; krones: number } {
   if (PURCHASES_SOON) return { ok: false, message: PURCHASES_SOON_MESSAGE, krones: 0 };
   return { ok: true, message: `+${packTotal(pack)} Krones`, krones: packTotal(pack) };
+}
+
+/** Every like received, from anywhere in the app, pays the uploader this once per listener and song. */
+export const GLOBAL_LIKE_REWARD = 50;
+
+/** Likes are permanent: once given they cannot be removed. */
+export function nextLikes(liked: ReadonlySet<string>, songId: string): Set<string> | null {
+  if (liked.has(songId)) return null;
+  return new Set([...liked, songId]);
+}
+
+/** Idempotent receipts for likes other listeners gave to the uploader's songs. */
+export function globalLikeReceipts(
+  likes: readonly ListenerMetrics[],
+  ownerOf: (songId: string) => string | undefined,
+  uid: string,
+): EconomyReceipt[] {
+  const out: EconomyReceipt[] = [];
+  for (const l of likes) {
+    if (l.id === uid) continue;
+    for (const songId of l.songIds) {
+      if (ownerOf(songId) === uid) out.push({ id: `glike:${songId}:${l.id}`, amount: GLOBAL_LIKE_REWARD });
+    }
+  }
+  return out;
+}
+
+/** Liga: 31-day seasons from a fixed UTC epoch, 5,000 KRONES entry, section locked, only a new song. */
+export const LIGA_ENTRY_COST = 5_000;
+export const LIGA_SEASON_DAYS = 31;
+export const LIGA_SECTIONS = ["single", "album", "featuring"] as const;
+export type LigaSection = (typeof LIGA_SECTIONS)[number];
+const LIGA_EPOCH = Date.UTC(2026, 0, 1);
+const DAY_MS = 86_400_000;
+
+export function ligaSeason(now: number): { index: number; start: number; end: number } {
+  const index = Math.floor((now - LIGA_EPOCH) / (LIGA_SEASON_DAYS * DAY_MS));
+  const start = LIGA_EPOCH + index * LIGA_SEASON_DAYS * DAY_MS;
+  return { index, start, end: start + LIGA_SEASON_DAYS * DAY_MS };
+}
+
+export interface LigaEntry { season: number; section: LigaSection; enteredAt: number; songId?: string }
+
+export function ligaEntryError(entry: LigaEntry | null, section: LigaSection, balance: number, now: number): string | null {
+  const season = ligaSeason(now).index;
+  if (entry && entry.season === season) {
+    return entry.section === section ? "Ya estás inscrito en esta sección" : "Tu sección queda bloqueada hasta el final de la temporada";
+  }
+  if (balance < LIGA_ENTRY_COST) return `Necesitas ${LIGA_ENTRY_COST.toLocaleString("es")} KRONES para entrar`;
+  return null;
+}
+
+/** Only one song, published after entering this season; existing tracks never qualify. */
+export function ligaSongError(entry: LigaEntry | null, song: { createdAt?: number | undefined } | undefined, now: number): string | null {
+  if (!entry || entry.season !== ligaSeason(now).index) return "Primero entra a una sección de la Liga";
+  if (entry.songId) return "Ya tienes un tema en esta temporada";
+  if (!song?.createdAt || song.createdAt < entry.enteredAt) return "Solo puedes inscribir un tema nuevo publicado después de entrar";
+  return null;
 }

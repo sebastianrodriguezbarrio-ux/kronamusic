@@ -1,7 +1,13 @@
+# Nuevas reglas
+- [x] Likes permanentes y +50 KRONES al autor por cada like recibido.
+- [x] Verificado entrega 50.000 KRONES al mes; botón activa modo de prueba sin cobro.
+- [x] Liga: temporada de 31 días, entrada 5.000, sección bloqueada, solo tema nuevo.
+- [ ] Estudio de Portadas y videos IA con referencia y Parental Advisory (siguiente paso).
+
 # Comunidad y rankings
 - [ ] Avisos de nuevas versiones para todos los usuarios (bloqueado: elegir/conectar servicio de campañas y suscripción voluntaria; no usar correos de app para anuncios de producto).
-- [ ] Recomendaciones en Para Ti basadas en escuchas de géneros y artistas de cada cuenta, conservando promociones y orden sin historial.
-- [ ] Actualizar el correo oficial a kronamusic01@gmail.com en contactos, privacidad, eliminación y denuncias.
+- [x] Recomendaciones en Para Ti basadas en escuchas de géneros y artistas de cada cuenta, conservando promociones y orden sin historial.
+- [x] Actualizar el correo oficial a kronamusic01@gmail.com en contactos, privacidad, eliminación y denuncias.
 - [x] Ajustes legales/técnicos preparados comprobados; «Descarga KRONA» con icono arriba a la derecha de la web, accesible antes y después del login; páginas públicas de descarga/eliminación incluidas en sitemap y metadatos de Liga completos.
 - [x] Registro: dos casillas legales sin marcar, confirmación de edad y fecha/versiones guardadas en la cuenta. Formularios y persistencia cubiertos por pruebas; sin sesión real para comprobar Appwrite.
 - [x] Textos internacionales: derechos locales, cancelación/reembolsos, reclamaciones de autor y privacidad sin prometer cumplimiento universal.

@@ -2,7 +2,7 @@ import { hasConnection, useConnection, CONNECTION_REQUIRED } from "./connectivit
 import { readOfflineSnapshot, writeOfflineSnapshot, clearOfflineSnapshot, type OfflineSnapshot } from "./offline-cache";
 import { economyReceipts, juezBoard, withJuezBonus } from "./juez";
 import { cacheEconomy, loadEconomy, saveEconomy } from "./economy";
-import { JUEZ_UPLOAD_COST, settleEconomy, type EconomyLedger } from "./rules";
+import { JUEZ_UPLOAD_COST, globalLikeReceipts, nextLikes, settleEconomy, type EconomyLedger } from "./rules";
 import { canContact, effectiveFollowing, filterBlocked, interactionBlocks, loadBlocked, saveBlocked } from "./safety";
 import {
   createContext,
@@ -618,7 +618,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!networkReady || !hasConnection() || !user || economyAccount !== user.uid || socialReady !== user.uid) return;
     const previous = { ...economyRef.current, balance: kronesRef.current };
-    const next = settleEconomy(previous, economyReceipts(social.messages, user.uid, Date.now()));
+    const next = settleEconomy(previous, [...economyReceipts(social.messages, user.uid, Date.now()), ...globalLikeReceipts(social.likes, (id) => songs.find((x) => x.id === id)?.artistId, user.uid)]);
     if (next.revision === previous.revision) return;
     economyRef.current = next;
     kronesRef.current = next.balance;
@@ -626,7 +626,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     persistEconomy(user.uid, next);
     const gained = next.balance - previous.balance;
     if (gained > 0) toast(`+${gained.toLocaleString("es")} KRONES · Likes y premios de clan`, "krones");
-  }, [social.messages, socialReady, economyAccount, user?.uid, presenceBeat, persistEconomy, toast, networkReady]);
+  }, [social.messages, social.likes, songs, socialReady, economyAccount, user?.uid, presenceBeat, persistEconomy, toast, networkReady]);
   useEffect(() => {
     if (!user) return;
     const id = setInterval(() => {
@@ -1167,9 +1167,11 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     (songId: string) => {
       if (!requireNetwork()) return;
       if (liking.current) return;
-      const next = new Set(liked);
-      if (next.has(songId)) next.delete(songId);
-      else next.add(songId);
+      const next = nextLikes(liked, songId);
+      if (!next) {
+        toast("Tu like es permanente", "info");
+        return;
+      }
       const uid = userRef.current?.uid;
       if (!uid || !CLOUD_ENABLED) {
         setLiked(next);

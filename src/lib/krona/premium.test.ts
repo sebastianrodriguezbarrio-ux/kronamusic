@@ -20,9 +20,9 @@ const quota = (used: number, extra = 0) => ({ day: "2026-11-23", used, extra });
 describe("Verificado", () => {
   it("grants 100,000 Krones once per month", () => {
     const now = new Date(2026, 10, 23);
-    expect(verifiedGrant(null, now)).toBe(5_000);
+    expect(verifiedGrant(null, now)).toBe(50_000);
     expect(verifiedGrant("2026-11", now)).toBe(0);
-    expect(verifiedGrant("2026-10", now)).toBe(5_000);
+    expect(verifiedGrant("2026-10", now)).toBe(50_000);
   });
 
   it("only Verified can upload video", () => {
