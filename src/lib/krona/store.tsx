@@ -1479,7 +1479,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const d = duels.find((x) => x.id === event.requestId);
       if (!d || d.voters[uid] || Date.now() >= d.endsAt) return false;
     }
-    if (event.action === "juez-entry" && !songs.some((s) => s.id === event.songId && s.artistId === ME_ID))
+    if ((event.action === "juez-entry" || event.action === "liga-entry") && !songs.some((s) => s.id === event.songId && s.artistId === ME_ID))
       return false;
     const board = juezBoard(social.messages);
     const currentEntry = board.entries.find((e) => e.uid === uid);
@@ -1517,6 +1517,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
           ? `${event.requestId}:${uid}`
           : event.action === "accept"
             ? `accept:${event.requestId}`
+            : event.action === "liga-entry"
+              ? `liga:${event.season}:${uid}`
             : event.action === "juez-like" || event.action === "juez-comment"
               ? `${event.action}:${event.songId}:${uid}`
               : crypto.randomUUID();
@@ -1548,6 +1550,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       else if (event.action === "juez-comment") toast("+2 💚 · Comentario enviado");
       else if (event.action === "juez-inject") toast(`${text} 💚 inyectados a tu tema`);
       else if (event.action === "juez-entry") toast("Tema inscrito en Juez por juez");
+      else if (event.action === "liga-entry") toast("Tema inscrito en la Liga", "success");
       else if (event.action === "juez-remove") toast("Tema retirado de Juez; sigue publicado en Arena", "info");
       else toast(event.action === "accept" ? "Duelo iniciado · 24 horas" : "Postulación enviada");
       return true;

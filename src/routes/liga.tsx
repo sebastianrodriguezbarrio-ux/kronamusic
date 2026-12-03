@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Disc3, Lock, Mic2, Users } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Check, Crown, Disc3, Eye, Lock, Mic2, Trophy, Users } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { KButton, ScreenTitle, Sheet } from "@/components/krona/ui";
 import { ME_ID } from "@/lib/krona/data";
 import { loadLigaEntry, saveLigaEntry } from "@/lib/krona/liga";
-import { LIGA_ENTRY_COST, LIGA_SEASON_DAYS, ligaEntryError, ligaSeason, ligaSongError, type LigaEntry, type LigaSection } from "@/lib/krona/rules";
+import { LIGA_ENTRY_COST, LIGA_SEASON_DAYS, LIGA_UPLOAD_FLAG, ligaChampions, ligaEntries, ligaEntryError, ligaStandings, ligaSeason, ligaSongError, type LigaEntry, type LigaSection } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 
 export const Route = createFileRoute("/liga")({
@@ -29,7 +29,7 @@ const SECTIONS = [
 ] as const satisfies readonly { id: LigaSection; label: string; icon: typeof Mic2 }[];
 
 function Liga() {
-  const { user, songs, krones, spend, toast, requireNetwork } = useKrona();
+  const { user, songs, artists, krones, spend, toast, requireNetwork, arenaMessages, sendArena, setStudioOpen } = useKrona();
   const uid = user?.uid ?? null;
   const [entry, setEntry] = useState<LigaEntry | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -53,6 +53,23 @@ function Liga() {
   const daysLeft = Math.max(0, Math.ceil((season.end - (now || Date.now())) / 86_400_000));
   const mine = useMemo(() => songs.filter((s) => s.artistId === (uid ?? ME_ID)), [songs, uid]);
   const eligible = active ? mine.filter((s) => !ligaSongError(active, s, now || Date.now())) : [];
+  const [view, setView] = useState<LigaSection>("single");
+  const [pastSeason, setPastSeason] = useState<number | null>(null);
+  const board = useMemo(() => ligaEntries(arenaMessages), [arenaMessages]);
+  const likesOf = useMemo(() => {
+    const m = new Map(songs.map((s) => [s.id, s.likes]));
+    return (id: string) => m.get(id) ?? 0;
+  }, [songs]);
+  const songOf = (id: string) => songs.find((s) => s.id === id);
+  const nameOf = (uid: string) => (uid === uid_ ? "Tú" : artists.find((a) => a.id === uid)?.name ?? "Artista");
+  const uid_ = uid ?? ME_ID;
+  const standings = ligaStandings(board, likesOf, season.index, view);
+  const champions = ligaChampions(board, likesOf);
+  const monthBest = champions.filter((c) => c.season === season.index);
+  const history = champions.filter((c) => c.season < season.index);
+  const pastSeasons = [...new Set(history.map((c) => c.season))];
+  const shownPast = pastSeason ?? pastSeasons[0] ?? null;
+  useEffect(() => { if (active) setView(active.section); }, [active?.section]); // eslint-disable-line react-hooks/exhaustive-deps
   const entered = active?.songId ? songs.find((s) => s.id === active.songId) : undefined;
 
   const enter = async (section: LigaSection) => {
@@ -66,7 +83,9 @@ function Liga() {
       await saveLigaEntry(uid, next);
       setEntry(next);
       setConfirm(null);
-      toast("¡Estás dentro! Sube un tema nuevo para competir", "success");
+      toast("¡Estás dentro! Sube ahora tu tema nuevo", "success");
+      try { sessionStorage.setItem(LIGA_UPLOAD_FLAG, "1"); } catch { /* none */ }
+      setStudioOpen(true);
     } catch {
       toast("No se pudo guardar tu inscripción", "error");
     } finally {
@@ -81,15 +100,27 @@ function Liga() {
     setBusy(true);
     const next = { ...active, songId };
     try {
+      if (!(await sendArena({ action: "liga-entry", songId, season: active.season, section: active.section }))) throw new Error("not saved");
       await saveLigaEntry(uid, next);
       setEntry(next);
-      toast("Tema inscrito en la Liga", "success");
     } catch {
       toast("No se pudo inscribir el tema", "error");
     } finally {
       setBusy(false);
     }
   };
+
+  // The first new song after paying is the Liga song; also republish an entry saved before public boards existed.
+  const autoTried = useRef("");
+  useEffect(() => {
+    if (!loaded || !active || busy) return;
+    const publicMine = board.some((e) => e.season === active.season && e.uid === (uid ?? ""));
+    const target = active.songId ? (publicMine ? null : active.songId) : eligible.slice().sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))[0]?.id;
+    if (!target || autoTried.current === `${active.season}:${target}`) return;
+    autoTried.current = `${active.season}:${target}`;
+    if (active.songId) void sendArena({ action: "liga-entry", songId: target, season: active.season, section: active.section });
+    else void submit(target);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   const confirmSection = SECTIONS.find((s) => s.id === confirm);
 
@@ -146,12 +177,60 @@ function Liga() {
               ))}
             </div>
           ) : (
-            <p className="mt-2 rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">
-              Publica un tema nuevo desde el botón de subir y vuelve aquí para inscribirlo. Los temas que ya estaban publicados no cuentan.
-            </p>
+            <div className="mt-2 rounded-2xl border border-border bg-card p-4">
+              <p className="text-xs text-muted-foreground">Sube tu tema nuevo: quedará inscrito automáticamente y también saldrá en Para Ti y en tu perfil. Los temas ya publicados no cuentan.</p>
+              <KButton size="sm" className="mt-3" onClick={() => { if (!requireNetwork()) return; try { sessionStorage.setItem(LIGA_UPLOAD_FLAG, "1"); } catch { /* none */ } setStudioOpen(true); }}>Subir tema nuevo</KButton>
+            </div>
           )}
         </div>
       )}
+
+      <div className="mt-6">
+        <h2 className="font-display text-base font-bold">Top de la temporada</h2>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="tablist">
+          {SECTIONS.map((s) => (
+            <button key={s.id} type="button" role="tab" aria-selected={view === s.id} onClick={() => setView(s.id)}
+              className={`pressable rounded-full border px-2 py-2 text-xs font-bold ${view === s.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+        {active && active.section !== view && (
+          <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground"><Eye className="size-3.5" /> Modo espectador: compites en {SECTIONS.find((x) => x.id === active.section)?.label}.</p>
+        )}
+        <div className="mt-2 flex flex-col gap-2">
+          {standings.length ? standings.map((e, i) => (
+            <div key={e.uid} className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border bg-card p-3 ${e.uid === uid_ ? "border-primary/60" : "border-border"}`}>
+              <span className="w-6 text-center font-display font-bold text-primary">{i + 1}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-bold">{songOf(e.songId)?.title ?? "Tema"}</span>
+                <span className="block truncate text-xs text-muted-foreground">{nameOf(e.uid)}</span>
+              </span>
+              <span className="shrink-0 text-xs font-bold">{e.likes} 💚</span>
+            </div>
+          )) : <p className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">Aún no hay temas compitiendo en esta sección.</p>}
+        </div>
+      </div>
+
+      <div className="mt-6">
+        <h2 className="flex items-center gap-2 font-display text-base font-bold"><Crown className="size-4 text-primary" /> Lo mejor del mes</h2>
+        <ChampionList items={monthBest} songOf={songOf} nameOf={nameOf} empty="Los líderes de cada sección aparecerán aquí." />
+      </div>
+
+      <div className="mt-6">
+        <h2 className="flex items-center gap-2 font-display text-base font-bold"><Trophy className="size-4 text-primary" /> Salón de la Fama</h2>
+        {pastSeasons.length > 0 && (
+          <div className="mt-2 flex gap-2 overflow-x-auto">
+            {pastSeasons.map((n) => (
+              <button key={n} type="button" onClick={() => setPastSeason(n)}
+                className={`pressable shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold ${shownPast === n ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}>
+                {seasonLabel(n)}
+              </button>
+            ))}
+          </div>
+        )}
+        <ChampionList items={history.filter((c) => c.season === shownPast)} songOf={songOf} nameOf={nameOf} empty="Los campeones de cada temporada quedarán guardados aquí para siempre." />
+      </div>
 
       <Sheet
         open={!!confirmSection}
@@ -164,9 +243,35 @@ function Liga() {
         }
       >
         <p className="text-sm text-muted-foreground">
-          Pagas {LIGA_ENTRY_COST.toLocaleString("es")} KRONES y no podrás cambiar de sección hasta que termine la temporada.
+          Pagas {LIGA_ENTRY_COST.toLocaleString("es")} KRONES, se abre la subida de tu tema nuevo y no podrás cambiar de sección hasta que termine la temporada.
         </p>
       </Sheet>
+    </div>
+  );
+}
+
+function seasonLabel(index: number) {
+  return new Date(ligaSeason(Date.UTC(2026, 0, 1) + index * LIGA_SEASON_DAYS * 86_400_000 + 1).start)
+    .toLocaleDateString("es", { month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+function ChampionList({ items, songOf, nameOf, empty }: {
+  items: { section: LigaSection; songId: string; uid: string; likes: number }[];
+  songOf: (id: string) => { title: string } | undefined;
+  nameOf: (uid: string) => string;
+  empty: string;
+}) {
+  if (!items.length) return <p className="mt-2 rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">{empty}</p>;
+  return (
+    <div className="mt-2 grid grid-cols-3 gap-2">
+      {items.map((c) => (
+        <div key={c.section} className="min-w-0 rounded-2xl border border-primary/40 bg-card p-3">
+          <p className="text-[10px] font-bold uppercase tracking-widest text-primary">{SECTIONS.find((s) => s.id === c.section)?.label}</p>
+          <p className="mt-1 truncate text-sm font-bold">{songOf(c.songId)?.title ?? "Tema"}</p>
+          <p className="truncate text-xs text-muted-foreground">{nameOf(c.uid)}</p>
+          <p className="mt-1 text-xs font-bold">{c.likes} 💚</p>
+        </div>
+      ))}
     </div>
   );
 }

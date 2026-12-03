@@ -747,3 +747,42 @@ export function ligaSongError(entry: LigaEntry | null, song: { createdAt?: numbe
   if (!song?.createdAt || song.createdAt < entry.enteredAt) return "Solo puedes inscribir un tema nuevo publicado después de entrar";
   return null;
 }
+
+/** Session flag: the upload opened right after paying the Liga entry returns to the Liga. */
+export const LIGA_UPLOAD_FLAG = "krona_liga_upload";
+
+export interface LigaBoardEntry { uid: string; songId: string; season: number; section: LigaSection; createdAt: number }
+interface LigaEventLike { from: string; createdAt: number; arena?: { action: string; songId?: string; season?: number; section?: string } | undefined }
+
+/** Public Liga entries: one per account and season, created inside that season's window. */
+export function ligaEntries(events: readonly LigaEventLike[]): LigaBoardEntry[] {
+  const out = new Map<string, LigaBoardEntry>();
+  for (const e of [...events].sort((a, b) => a.createdAt - b.createdAt)) {
+    const a = e.arena;
+    if (a?.action !== "liga-entry" || !a.songId || !Number.isSafeInteger(a.season) || !LIGA_SECTIONS.includes(a.section as never)) continue;
+    const season = Number(a.season);
+    if (ligaSeason(e.createdAt).index !== season) continue;
+    const key = `${season}:${e.from}`;
+    if (!out.has(key)) out.set(key, { uid: e.from, songId: a.songId, season, section: a.section as LigaSection, createdAt: e.createdAt });
+  }
+  return [...out.values()];
+}
+
+/** Top of one section: most likes first, earlier entry wins ties. */
+export function ligaStandings(entries: readonly LigaBoardEntry[], likesOf: (songId: string) => number, season: number, section: LigaSection) {
+  return entries
+    .filter((e) => e.season === season && e.section === section)
+    .map((e) => ({ ...e, likes: likesOf(e.songId) }))
+    .sort((a, b) => b.likes - a.likes || a.createdAt - b.createdAt);
+}
+
+/** #1 of every section for each season that had entries, newest season first (hall of fame). */
+export function ligaChampions(entries: readonly LigaBoardEntry[], likesOf: (songId: string) => number) {
+  const seasons = [...new Set(entries.map((e) => e.season))].sort((a, b) => b - a);
+  return seasons.flatMap((season) =>
+    LIGA_SECTIONS.flatMap((section) => {
+      const top = ligaStandings(entries, likesOf, season, section)[0];
+      return top ? [top] : [];
+    }),
+  );
+}

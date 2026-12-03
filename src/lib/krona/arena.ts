@@ -4,7 +4,9 @@ import type { SharedMessage } from "./social";
 import { DEMO_SECONDS, DUEL_DURATION_MS } from "./rules";
 export { DEMO_SECONDS, DUEL_DURATION_MS } from "./rules";
 export interface ArenaEvent {
-  action: "application" | "invitation" | "accept" | "vote" | "track" | "juez-entry" | "juez-remove" | "juez-like" | "juez-comment" | "juez-inject" | "clan-like";
+  action: "application" | "invitation" | "accept" | "vote" | "track" | "juez-entry" | "juez-remove" | "juez-like" | "juez-comment" | "juez-inject" | "clan-like" | "liga-entry";
+  season?: number;
+  section?: string;
   cost?: number;
   clanId?: string;
   memberIds?: string[];

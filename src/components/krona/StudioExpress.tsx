@@ -1,3 +1,4 @@
+import { LIGA_UPLOAD_FLAG } from "@/lib/krona/rules";
 import { useNavigate } from "@tanstack/react-router";
 import {
   AudioLines,
@@ -167,7 +168,9 @@ export function StudioExpress() {
       toast(`¡"${s.title}" publicado en ${s.genre}!`);
       setStudioOpen(false);
       reset();
-      void navigate({ to: "/perfil" });
+      let liga = false;
+      try { liga = sessionStorage.getItem(LIGA_UPLOAD_FLAG) === "1"; sessionStorage.removeItem(LIGA_UPLOAD_FLAG); } catch { /* none */ }
+      void navigate({ to: liga ? "/liga" : "/perfil" });
     });
   }, [progress]); // eslint-disable-line react-hooks/exhaustive-deps
 
