@@ -3,7 +3,6 @@
 - [x] Verificado entrega 50.000 KRONES al mes; botón activa modo de prueba sin cobro.
 - [x] Liga: temporada de 31 días, entrada 5.000, sección bloqueada, solo tema nuevo.
 - [x] Liga: subida inmediata al pagar con inscripción automática, Top de las 3 secciones (espectador fuera de la tuya), «Lo mejor del mes» y Salón de la Fama por temporada.
-- [ ] Estudio de Portadas y videos IA con referencia y Parental Advisory (siguiente paso).
 
 # Comunidad y rankings
 - [ ] Avisos de nuevas versiones para todos los usuarios (bloqueado: elegir/conectar servicio de campañas y suscripción voluntaria; no usar correos de app para anuncios de producto).
