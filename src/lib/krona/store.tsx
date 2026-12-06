@@ -2,7 +2,7 @@ import { hasConnection, useConnection, CONNECTION_REQUIRED } from "./connectivit
 import { readOfflineSnapshot, writeOfflineSnapshot, clearOfflineSnapshot, type OfflineSnapshot } from "./offline-cache";
 import { economyReceipts, juezBoard, withJuezBonus } from "./juez";
 import { cacheEconomy, loadEconomy, saveEconomy } from "./economy";
-import { JUEZ_UPLOAD_COST, globalLikeReceipts, nextLikes, settleEconomy, type EconomyLedger } from "./rules";
+import { JUEZ_UPLOAD_COST, globalLikeReceipts, ligaEntries, ligaPrizeReceipts, nextLikes, settleEconomy, type EconomyLedger } from "./rules";
 import { canContact, effectiveFollowing, filterBlocked, interactionBlocks, loadBlocked, saveBlocked } from "./safety";
 import {
   createContext,
@@ -618,14 +618,14 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!networkReady || !hasConnection() || !user || economyAccount !== user.uid || socialReady !== user.uid) return;
     const previous = { ...economyRef.current, balance: kronesRef.current };
-    const next = settleEconomy(previous, [...economyReceipts(social.messages, user.uid, Date.now()), ...globalLikeReceipts(social.likes, (id) => songs.find((x) => x.id === id)?.artistId, user.uid)]);
+    const next = settleEconomy(previous, [...economyReceipts(social.messages, user.uid, Date.now()), ...globalLikeReceipts(social.likes, (id) => songs.find((x) => x.id === id)?.artistId, user.uid), ...ligaPrizeReceipts(ligaEntries(social.messages), (id) => songs.find((x) => x.id === id)?.likes ?? 0, user.uid, Date.now())]);
     if (next.revision === previous.revision) return;
     economyRef.current = next;
     kronesRef.current = next.balance;
     setKrones(next.balance);
     persistEconomy(user.uid, next);
     const gained = next.balance - previous.balance;
-    if (gained > 0) toast(`+${gained.toLocaleString("es")} KRONES · Likes y premios de clan`, "krones");
+    if (gained > 0) toast(`+${gained.toLocaleString("es")} KRONES · Likes y premios`, "krones");
   }, [social.messages, social.likes, songs, socialReady, economyAccount, user?.uid, presenceBeat, persistEconomy, toast, networkReady]);
   useEffect(() => {
     if (!user) return;

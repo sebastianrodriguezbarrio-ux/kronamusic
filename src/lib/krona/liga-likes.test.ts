@@ -11,7 +11,7 @@ describe("likes globales", () => {
     expect(receipts).toHaveLength(2);
     const once = settleEconomy({ balance: 0, claimed: [], revision: 0 }, receipts);
     expect(once.balance).toBe(2 * GLOBAL_LIKE_REWARD);
-    expect(settleEconomy(once, receipts).balance).toBe(100);
+    expect(settleEconomy(once, receipts).balance).toBe(50);
   });
   it("un like no se puede quitar", () => {
     expect(nextLikes(new Set(["s1"]), "s1")).toBeNull();

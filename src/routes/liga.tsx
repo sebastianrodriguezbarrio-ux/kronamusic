@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { KButton, ScreenTitle, Sheet } from "@/components/krona/ui";
 import { ME_ID } from "@/lib/krona/data";
 import { loadLigaEntry, saveLigaEntry } from "@/lib/krona/liga";
-import { LIGA_ENTRY_COST, LIGA_SEASON_DAYS, LIGA_UPLOAD_FLAG, ligaChampions, ligaEntries, ligaEntryError, ligaStandings, ligaSeason, ligaSongError, type LigaEntry, type LigaSection } from "@/lib/krona/rules";
+import { LIGA_ENTRY_COST, LIGA_WINNER_PRIZE, LIGA_SEASON_DAYS, LIGA_UPLOAD_FLAG, ligaChampions, ligaEntries, ligaEntryError, ligaStandings, ligaSeason, ligaSongError, type LigaEntry, type LigaSection } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 
 export const Route = createFileRoute("/liga")({
@@ -131,7 +131,7 @@ function Liga() {
         <p className="text-xs font-bold uppercase tracking-widest text-primary">Temporada de {LIGA_SEASON_DAYS} días</p>
         <p className="mt-1 font-display text-lg font-bold">Quedan {daysLeft} días</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Entrada: {LIGA_ENTRY_COST.toLocaleString("es")} KRONES. Eliges una sola sección y queda bloqueada hasta el final. Solo compite un tema nuevo publicado después de entrar.
+          Entrada: {LIGA_ENTRY_COST.toLocaleString("es")} KRONES. Eliges una sola sección y queda bloqueada hasta el final. Solo compite un tema nuevo publicado después de entrar. El ganador de cada sección recibe {LIGA_WINNER_PRIZE.toLocaleString("es")} KRONES.
         </p>
       </div>
 

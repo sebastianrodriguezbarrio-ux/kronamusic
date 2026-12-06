@@ -170,7 +170,7 @@ export const VERIFIED_BENEFITS = [
 ] as const;
 
 export function VerifiedSheet() {
-  const { verifiedOpen, setVerifiedOpen, verified, setVerified } = useKrona();
+  const { verifiedOpen, setVerifiedOpen, verified } = useKrona();
   return (
     <Sheet
       open={verifiedOpen}
@@ -178,22 +178,13 @@ export function VerifiedSheet() {
       title={verified ? "Tu plan Verificado" : "Obtener Verificado"}
       tall
       footer={
-        verified ? (
-          <KButton
-            size="lg"
-            variant="outline"
-            className="w-full"
-            onClick={() => setVerified(false)}
-          >
-            Desactivar Verificado (prueba)
-          </KButton>
-        ) : (
+        verified ? null : (
           <KButton
             size="lg"
             className="w-full"
-            onClick={() => setVerified(true)}
+            disabled
           >
-            <Crown className="size-4" /> Suscribirme por {VERIFIED_PRICE_LABEL}/mes
+            <Crown className="size-4" /> Suscripción disponible muy pronto
           </KButton>
         )
       }
@@ -238,11 +229,6 @@ export function VerifiedSheet() {
           ))}
         </ul>
 
-        {!verified && (
-          <p className="rounded-2xl border border-primary/40 bg-primary/5 p-3 text-center text-xs font-bold text-primary">
-            Modo de prueba: se activa sin cobro mientras los pagos no estén conectados
-          </p>
-        )}
 
         <p className="text-center text-[11px] text-muted-foreground">
           La insignia de Verificado solo se obtiene con la suscripción. No se puede ganar ni comprar

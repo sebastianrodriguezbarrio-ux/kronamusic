@@ -1,7 +1,7 @@
 # Nuevas reglas
-- [x] Likes permanentes y +50 KRONES al autor por cada like recibido.
-- [x] Verificado entrega 50.000 KRONES al mes; botón activa modo de prueba sin cobro.
-- [x] Liga: temporada de 31 días, entrada 5.000, sección bloqueada, solo tema nuevo.
+- [x] Likes permanentes y +25 KRONES al autor por cada like recibido.
+- [x] Verificado entrega 50.000 KRONES al mes; modo de prueba retirado (suscripción pendiente de pasarela de pago).
+- [x] Liga: temporada de 31 días, entrada 1.000, premio 10.000 al ganador de cada sección, sección bloqueada, solo tema nuevo.
 - [x] Liga: subida inmediata al pagar con inscripción automática, Top de las 3 secciones (espectador fuera de la tuya), «Lo mejor del mes» y Salón de la Fama por temporada.
 
 # Comunidad y rankings

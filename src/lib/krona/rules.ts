@@ -691,7 +691,7 @@ export function purchasePack(pack: KronesPack): { ok: boolean; message: string; 
 }
 
 /** Every like received, from anywhere in the app, pays the uploader this once per listener and song. */
-export const GLOBAL_LIKE_REWARD = 50;
+export const GLOBAL_LIKE_REWARD = 25;
 
 /** Likes are permanent: once given they cannot be removed. */
 export function nextLikes(liked: ReadonlySet<string>, songId: string): Set<string> | null {
@@ -715,8 +715,8 @@ export function globalLikeReceipts(
   return out;
 }
 
-/** Liga: 31-day seasons from a fixed UTC epoch, 5,000 KRONES entry, section locked, only a new song. */
-export const LIGA_ENTRY_COST = 5_000;
+/** Liga: 31-day seasons from a fixed UTC epoch, 1,000 KRONES entry, section locked, only a new song. */
+export const LIGA_ENTRY_COST = 1_000;
 export const LIGA_SEASON_DAYS = 31;
 export const LIGA_SECTIONS = ["single", "album", "featuring"] as const;
 export type LigaSection = (typeof LIGA_SECTIONS)[number];
@@ -785,4 +785,15 @@ export function ligaChampions(entries: readonly LigaBoardEntry[], likesOf: (song
       return top ? [top] : [];
     }),
   );
+}
+
+/** Each section winner of a finished Liga season receives this prize once. */
+export const LIGA_WINNER_PRIZE = 10_000;
+
+/** Idempotent prize receipts for the account's section wins in seasons that already ended. */
+export function ligaPrizeReceipts(entries: readonly LigaBoardEntry[], likesOf: (songId: string) => number, uid: string, now: number): EconomyReceipt[] {
+  const current = ligaSeason(now).index;
+  return ligaChampions(entries, likesOf)
+    .filter((c) => c.season < current && c.uid === uid)
+    .map((c) => ({ id: `liga-win:${c.season}:${c.section}`, amount: LIGA_WINNER_PRIZE }));
 }

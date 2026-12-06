@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Crown, Heart, Syringe, MessageCircle, Pause, Play, Trash2 } from "lucide-react";
+import { Crown, Syringe, MessageCircle, Pause, Play, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { KButton, KAvatar, ScreenTitle, Sheet } from "@/components/krona/ui";
@@ -10,6 +10,7 @@ import { juezBoard, JUEZ_COMMENTER_HEARTS, JUEZ_LIKER_HEARTS } from "@/lib/krona
 import { useKrona, usePlayer } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
 import { SafetyActions } from "@/components/krona/SafetyActions";
+import { JuezHeart } from "@/components/krona/JuezHeart";
 import { JUEZ_UPLOAD_COST, JUEZ_OWNER_LIKE_REWARD } from "@/lib/krona/rules";
 
 export const Route = createFileRoute("/juez")({
@@ -54,15 +55,15 @@ function Juez() {
         </span>
       </ScreenTitle>
       <p className="text-xs text-muted-foreground">
-        Escucha un tema y dale like: el tema gana 1 💚 y tú ganas {JUEZ_LIKER_HEARTS} 💚. Después
-        puedes dejar un comentario y ganas {JUEZ_COMMENTER_HEARTS} 💚 más. Un like por tema.
+        Escucha un tema y dale like: el tema gana 1 <JuezHeart /> y tú ganas {JUEZ_LIKER_HEARTS} <JuezHeart />. Después
+        puedes dejar un comentario y ganas {JUEZ_COMMENTER_HEARTS} <JuezHeart /> más. Un like por tema.
       </p>
 
       <section className="mt-4 border-y border-primary/40 py-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-bold">Tus corazones</p>
-            <p className="font-display text-2xl font-black text-primary">{myHearts} 💚</p>
+            <p className="font-display text-2xl font-black text-primary">{myHearts} <JuezHeart /></p>
             <p className="truncate text-xs text-muted-foreground">
               {myEntry ? `Tu tema: ${song(myEntry.songId)?.title ?? "—"}` : "Aún no has inscrito un tema"}
             </p>
@@ -135,7 +136,7 @@ function Juez() {
                     </ProfileTap>
                   )}
                   <p className="mt-1 text-xs text-primary">
-                    {likers.length + (board.injected[e.songId] ?? 0)} 💚 · {comments.length} comentarios
+                    {likers.length + (board.injected[e.songId] ?? 0)} <JuezHeart /> · {comments.length} comentarios
                   </p>
                 </div>
                 {!mine && (
@@ -146,7 +147,7 @@ function Juez() {
                     onClick={() => void sendArena({ action: "juez-like", songId: s.id })}
                     aria-label="Dar like"
                   >
-                    <Heart className={cn("size-4 text-primary", liked && "fill-current")} />
+                    <JuezHeart filled={liked} className="size-4" />
                   </KButton>
                 )}
               </div>
@@ -164,7 +165,7 @@ function Juez() {
               )}
               {liked && !commented && contactAllowed && (
                 <KButton size="sm" variant="ghost" className="mt-2" onClick={() => { setCommentFor(s.id); setText(""); }}>
-                  <MessageCircle className="size-4" /> Comentar (+{JUEZ_COMMENTER_HEARTS} 💚)
+                  <MessageCircle className="size-4" /> Comentar (+{JUEZ_COMMENTER_HEARTS} <JuezHeart />)
                 </KButton>
               )}
             </li>
@@ -218,11 +219,11 @@ function Juez() {
                 setInjecting(false);
             }}
           >
-            Inyectar {amount} 💚
+            Inyectar {amount} <JuezHeart />
           </KButton>
         }
       >
-        <p className="text-xs text-muted-foreground">Tienes {myHearts} 💚. Se restan de tu saldo al inyectarlos.</p>
+        <p className="text-xs text-muted-foreground">Tienes {myHearts} <JuezHeart />. Se restan de tu saldo al inyectarlos.</p>
         <div className="mt-3 flex items-center justify-center gap-4">
           <KButton size="sm" variant="outline" onClick={() => setAmount((n) => Math.max(1, n - 1))}>−</KButton>
           <span className="font-display text-3xl font-black text-primary">{amount}</span>
@@ -242,7 +243,7 @@ function Juez() {
               >
                 <img src={s.cover} alt="" className="size-10 rounded-lg object-cover" />
                 <span className="min-w-0 flex-1 truncate text-sm font-bold">{s.title}</span>
-                <span className="text-xs text-primary">{board.injected[s.id] ?? 0} 💚</span>
+                <span className="text-xs text-primary">{board.injected[s.id] ?? 0} <JuezHeart /></span>
               </button>
             </li>
           ))}
