@@ -61,16 +61,20 @@ function Liga() {
     return (id: string) => m.get(id) ?? 0;
   }, [songs]);
   const songOf = (id: string) => songs.find((s) => s.id === id);
-  const nameOf = (uid: string) => (uid === uid_ ? "Tú" : artists.find((a) => a.id === uid)?.name ?? "Artista");
   const uid_ = uid ?? ME_ID;
+  const nameOf = (uid: string) => (uid === uid_ ? "Tú" : artists.find((a) => a.id === uid)?.name ?? "Artista");
   const standings = ligaStandings(board, likesOf, season.index, view);
   const champions = ligaChampions(board, likesOf);
   const monthBest = champions.filter((c) => c.season === season.index);
   const history = champions.filter((c) => c.season < season.index);
   const pastSeasons = [...new Set(history.map((c) => c.season))];
   const shownPast = pastSeason ?? pastSeasons[0] ?? null;
-  useEffect(() => { if (active) setView(active.section); }, [active?.section]); // eslint-disable-line react-hooks/exhaustive-deps
+  const activeSection = active?.section;
+  useEffect(() => { if (activeSection) setView(activeSection); }, [activeSection]);
+  const selectedSection = SECTIONS.find((s) => s.id === view)!;
+  const selectedIsMine = active?.section === view;
   const entered = active?.songId ? songs.find((s) => s.id === active.songId) : undefined;
+  const ownPosition = active?.songId ? standings.findIndex((e) => e.uid === uid_ && e.songId === active.songId) : -1;
 
   const enter = async (section: LigaSection) => {
     if (!requireNetwork() || busy) return;
@@ -135,70 +139,82 @@ function Liga() {
         </p>
       </div>
 
-      <div className="mt-4 flex flex-col gap-3">
+      <div className="mt-4 flex flex-col gap-3" role="group" aria-label="Secciones de La Liga">
         {SECTIONS.map((s) => {
           const isMine = active?.section === s.id;
-          const locked = !!active && !isMine;
+          const spectator = !!active && !isMine;
+          const selected = view === s.id;
+          const count = board.filter((e) => e.season === season.index && e.section === s.id).length;
           return (
             <button
               key={s.id}
               type="button"
-              disabled={!loaded || locked}
-              onClick={() => (isMine ? undefined : setConfirm(s.id))}
-              className="pressable grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 rounded-2xl border border-border bg-card p-5 text-left disabled:opacity-50"
+              aria-pressed={selected}
+              onClick={() => setView(s.id)}
+              className={`pressable grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 rounded-2xl border bg-card p-5 text-left ${selected ? "border-primary/60" : "border-border"}`}
             >
               <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
                 <s.icon className="size-6" />
               </span>
               <span className="min-w-0">
                 <span className="block font-display text-lg font-bold">{s.label}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {isMine ? "Tu sección esta temporada" : locked ? "Bloqueada hasta fin de temporada" : `Entrar por ${LIGA_ENTRY_COST.toLocaleString("es")} KRONES`}
+                <span className="block text-xs text-muted-foreground">
+                  {isMine ? "Tu sección esta temporada" : spectator ? "Mira el Top como espectador" : "Mira los temas o entra a competir"} · {count} {count === 1 ? "tema" : "temas"}
                 </span>
               </span>
-              {locked ? <Lock className="size-5 shrink-0 text-muted-foreground" /> : isMine ? <Check className="size-5 shrink-0 text-primary" /> : null}
+              {spectator ? <Eye className="size-5 shrink-0 text-muted-foreground" /> : isMine ? <Check className="size-5 shrink-0 text-primary" /> : null}
             </button>
           );
         })}
       </div>
 
-      {active && (
-        <div className="mt-6">
-          <h2 className="font-display text-base font-bold">Tu tema en competencia</h2>
-          {entered ? (
-            <p className="mt-2 rounded-2xl border border-primary/40 bg-card p-4 text-sm font-bold">{entered.title}</p>
-          ) : eligible.length ? (
-            <div className="mt-2 flex flex-col gap-2">
-              {eligible.map((song) => (
-                <div key={song.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card p-3">
-                  <span className="min-w-0 truncate text-sm font-bold">{song.title}</span>
-                  <KButton size="sm" disabled={busy} onClick={() => void submit(song.id)}>Inscribir</KButton>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="mt-2 rounded-2xl border border-border bg-card p-4">
-              <p className="text-xs text-muted-foreground">Sube tu tema nuevo: quedará inscrito automáticamente y también saldrá en Para Ti y en tu perfil. Los temas ya publicados no cuentan.</p>
-              <KButton size="sm" className="mt-3" onClick={() => { if (!requireNetwork()) return; try { sessionStorage.setItem(LIGA_UPLOAD_FLAG, "1"); } catch { /* none */ } setStudioOpen(true); }}>Subir tema nuevo</KButton>
-            </div>
-          )}
-        </div>
-      )}
-
       <div className="mt-6">
-        <h2 className="font-display text-base font-bold">Top de la temporada</h2>
-        <div className="mt-2 grid grid-cols-3 gap-2" role="tablist">
-          {SECTIONS.map((s) => (
-            <button key={s.id} type="button" role="tab" aria-selected={view === s.id} onClick={() => setView(s.id)}
-              className={`pressable rounded-full border px-2 py-2 text-xs font-bold ${view === s.id ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}>
-              {s.label}
-            </button>
-          ))}
+        <div className="flex items-end justify-between gap-3">
+          <h2 className="font-display text-base font-bold">Top de {selectedSection.label}</h2>
+          <span className="text-xs text-muted-foreground">{standings.length} {standings.length === 1 ? "tema" : "temas"}</span>
         </div>
-        {active && active.section !== view && (
-          <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground"><Eye className="size-3.5" /> Modo espectador: compites en {SECTIONS.find((x) => x.id === active.section)?.label}.</p>
+
+        {active ? selectedIsMine ? (
+          <div className="mt-3 rounded-2xl border border-primary/40 bg-card p-4">
+            <h3 className="font-display text-sm font-bold">Tu tema en competencia</h3>
+            {entered ? (
+              <p className="mt-2 text-sm">
+                <span className="font-bold">{entered.title}</span>
+                {ownPosition >= 0 && <span className="block text-xs text-primary">Puesto #{ownPosition + 1} en {selectedSection.label}</span>}
+              </p>
+            ) : active.songId ? (
+              <p className="mt-2 text-xs text-muted-foreground">Tu tema inscrito se está sincronizando y aparecerá en este Top.</p>
+            ) : eligible.length ? (
+              <div className="mt-2 flex flex-col gap-2">
+                {eligible.map((song) => (
+                  <div key={song.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-background p-3">
+                    <span className="min-w-0 truncate text-sm font-bold">{song.title}</span>
+                    <KButton size="sm" disabled={busy} onClick={() => void submit(song.id)}>Inscribir</KButton>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-2">
+                <p className="text-xs text-muted-foreground">Sube tu tema nuevo: quedará inscrito automáticamente y también saldrá en Para Ti y en tu perfil. Los temas ya publicados no cuentan.</p>
+                <KButton size="sm" className="mt-3" onClick={() => { if (!requireNetwork()) return; try { sessionStorage.setItem(LIGA_UPLOAD_FLAG, "1"); } catch { /* none */ } setStudioOpen(true); }}>Subir tema nuevo</KButton>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="mt-3 flex items-start gap-2 rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">
+            <Eye className="mt-0.5 size-3.5 shrink-0" />
+            Modo espectador: puedes ver este Top, pero tu tema solo compite en {SECTIONS.find((x) => x.id === active.section)?.label}.
+          </p>
+        ) : (
+          <div className="mt-3 rounded-2xl border border-border bg-card p-4">
+            <p className="flex items-start gap-2 text-xs text-muted-foreground"><Lock className="mt-0.5 size-3.5 shrink-0" /> Al entrar en {selectedSection.label}, esa será tu única sección hasta el final de la temporada.</p>
+            <KButton size="sm" className="mt-3" disabled={!loaded || busy} onClick={() => setConfirm(view)}>
+              Entrar por {LIGA_ENTRY_COST.toLocaleString("es")} KRONES
+            </KButton>
+          </div>
         )}
-        <div className="mt-2 flex flex-col gap-2">
+
+        <div className="mt-3 flex flex-col gap-2" aria-live="polite">
           {standings.length ? standings.map((e, i) => (
             <div key={e.uid} className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border bg-card p-3 ${e.uid === uid_ ? "border-primary/60" : "border-border"}`}>
               <span className="w-6 text-center font-display font-bold text-primary">{i + 1}</span>
@@ -208,7 +224,7 @@ function Liga() {
               </span>
               <span className="shrink-0 text-xs font-bold">{e.likes} 💚</span>
             </div>
-          )) : <p className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">Aún no hay temas compitiendo en esta sección.</p>}
+          )) : <p className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">Aún no hay temas compitiendo en {selectedSection.label}.</p>}
         </div>
       </div>
 
