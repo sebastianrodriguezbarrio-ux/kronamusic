@@ -8,7 +8,8 @@ import { FeedCard } from "@/components/krona/arena/FeedCard";
 import { ShareSheet } from "@/components/krona/arena/ShareSheet";
 import { Segmented, KButton, inputClass } from "@/components/krona/ui";
 import { matchesSearch } from "@/lib/krona/discovery";
-import { recommendFeed, sortFeed } from "@/lib/krona/rules";
+import { interleaveAds, recommendFeed, sortFeed } from "@/lib/krona/rules";
+import { RewardAdCard } from "@/components/krona/premium";
 import { arenaFeed } from "@/lib/krona/arena";
 import { useKrona } from "@/lib/krona/store";
 
@@ -38,7 +39,7 @@ function Arena() {
   const [tab, setTab] = useState<"para-ti" | "demos" | "duelos">("para-ti");
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<string | null>(null);
-  const { songs, artist, listeningHistory } = useKrona();
+  const { songs, artist, listeningHistory, verified } = useKrona();
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const { song: sharedSong } = Route.useSearch();
@@ -79,12 +80,17 @@ function Arena() {
                 {query ? "No hay resultados" : tab === "demos" ? "Todavía no hay demos" : "Todavía no hay lanzamientos"}
               </p>
             )}
-            {feed.map((item) => (
-              <div key={item.id} data-song-id={item.id} className="h-full snap-start pb-3">
+            {interleaveAds(feed, verified).map((entry) => entry.kind === "ad" ? (
+              <div key={`ad-${entry.slot}`} className="snap-start py-3">
+                <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Patrocinado</p>
+                <RewardAdCard />
+              </div>
+            ) : (
+              <div key={entry.item.id} data-song-id={entry.item.id} className="h-full snap-start pb-3">
                 <FeedCard
-                  song={item}
-                  onComments={() => setCommentsFor(item.id)}
-                  onShare={() => setShareFor(item.id)}
+                  song={entry.item}
+                  onComments={() => setCommentsFor(entry.item.id)}
+                  onShare={() => setShareFor(entry.item.id)}
                 />
               </div>
             ))}

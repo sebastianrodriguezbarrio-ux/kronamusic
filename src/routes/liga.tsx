@@ -51,7 +51,7 @@ function Liga() {
   const season = ligaSeason(now || Date.now());
   const active = entry && entry.season === season.index ? entry : null;
   const daysLeft = Math.max(0, Math.ceil((season.end - (now || Date.now())) / 86_400_000));
-  const mine = useMemo(() => songs.filter((s) => s.artistId === (uid ?? ME_ID)), [songs, uid]);
+  const mine = useMemo(() => songs.filter((s) => s.artistId === ME_ID || (uid !== null && s.artistId === uid)), [songs, uid]);
   const eligible = active ? mine.filter((s) => !ligaSongError(active, s, now || Date.now())) : [];
   const [view, setView] = useState<LigaSection>("single");
   const [pastSeason, setPastSeason] = useState<number | null>(null);
