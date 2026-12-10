@@ -1,5 +1,6 @@
 import * as Pitchfinder from "pitchfinder";
 import { autotune, NOTE_NAMES, type Scale } from "./autotune";
+import { analyzeAudio } from "./analysis";
 
 export type PresetId = "dry" | "trap" | "clean" | "space" | "warm";
 export interface TrackFx {
@@ -93,7 +94,7 @@ export interface StudioTrack {
   fx: TrackFx;
 }
 export function initialTracks(): StudioTrack[] {
-  return ["Beat", "Voz 1", "Voz 2", "Coros"].map((name, i) => ({
+  return ["Beat", "Voz Líder", "Apoyos", "Ad-libs"].map((name, i) => ({
     id: `track-${i}`,
     name,
     buffer: null,
@@ -165,6 +166,7 @@ export async function renderSession(
   tracks: readonly StudioTrack[],
   key: number,
   scale: Scale,
+  background = false,
 ): Promise<AudioBuffer> {
   const selected = audibleTracks(tracks);
   if (!selected.length) throw new Error("Activa al menos una pista con audio.");
@@ -187,7 +189,9 @@ export async function renderSession(
       for (let c = 0; c < t.buffer.numberOfChannels; c++)
         buffer.copyToChannel(
           new Float32Array(
-            autotune(t.buffer.getChannelData(c), t.buffer.sampleRate, {
+            background ? await analyzeAudio<Float32Array>("tune", t.buffer.getChannelData(c), t.buffer.sampleRate, {
+              key, scale, strength: t.fx.tune,
+            }) : autotune(t.buffer.getChannelData(c), t.buffer.sampleRate, {
               key,
               scale,
               strength: t.fx.tune,

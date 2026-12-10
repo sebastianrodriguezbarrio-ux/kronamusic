@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { detectPitch, snapFrequency } from "./autotune";
+import { autotune, detectPitch, snapFrequency } from "./autotune";
+import * as Pitchfinder from "pitchfinder";
 
 describe("autotune", () => {
+  it("hard tune corrige una voz desafinada a La sin cambiar duración", () => {
+    const rate = 44100;
+    const input = Float32Array.from({ length: rate }, (_, i) => 0.5 * Math.sin(2 * Math.PI * 432 * i / rate));
+    const output = autotune(input, rate, { strength: 1 });
+    const frequency = Pitchfinder.YIN({ sampleRate: rate })(output.subarray(15000, 19096));
+    expect(output.length).toBe(input.length);
+    expect(frequency).not.toBeNull();
+    expect(Math.abs((frequency ?? 0) - 440)).toBeLessThan(2);
+  });
+  it("OFF conserva exactamente la toma y el silencio no genera señal", () => {
+    const input = new Float32Array([0.2, -0.5, 0.3]);
+    expect(autotune(input, 44100, { strength: 0 })).toEqual(input);
+    const silence = autotune(new Float32Array(5000), 44100);
+    expect(silence.every((n) => n === 0)).toBe(true);
+  });
   it("snaps a slightly flat A to 440 Hz", () => {
     expect(snapFrequency(432)).toBeCloseTo(440, 1);
   });

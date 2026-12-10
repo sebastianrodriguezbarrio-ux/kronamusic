@@ -42,11 +42,8 @@ export function detectPitch(buf: Float32Array, sampleRate: number): number {
 
 const tuneCache = new WeakMap<Float32Array, Map<string, Float32Array>>();
 
-/**
- * Offline pitch correction: decimated pitch detection, median-smoothed glide
- * between notes (no clicks/octave jumps) and overlap-add grain resampling.
- * strength 0..1 (1 = hard/robotic, lower = natural). Results are cached per input.
- */
+/** Pitch-synchronous overlap-add preserves duration while changing vocal pitch.
+ * Hard mode locks immediately; natural mode glides. No live microphone monitor. */
 export function autotune(input: Float32Array, sampleRate: number, opts: { key?: number; scale?: Scale; strength?: number } = {}): Float32Array {
   const { key = 0, scale = "cromatica", strength = 1 } = opts;
   const cacheKey = `${key}|${scale}|${strength}|${sampleRate}`;
@@ -69,28 +66,33 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
     for (let k = f - 2; k <= f + 2; k++) if (k >= 0 && k < frames && raw[k]! > 0) w.push(raw[k]!);
     med[f] = raw[f]! > 0 && w.length ? w.sort((a, b) => a - b)[w.length >> 1]! : 0;
   }
-  // 3) smooth the correction ratio (retune speed)
-  const speed = 0.25 + 0.7 * strength;
+  // 3) Align grains to input pitch epochs; synthesis spacing sets the new pitch.
+  const amount = Math.max(0, Math.min(1, strength));
+  if (!amount || !frames) return input.slice();
+  const speed = amount >= 0.9 ? 1 : 0.08 + 0.65 * amount;
   const out = new Float32Array(input.length);
   const norm = new Float32Array(input.length);
-  const win = new Float32Array(size);
-  for (let i = 0; i < size; i++) win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (size - 1));
   let ratio = 1;
-  for (let f = 0; f < frames; f++) {
-    const start = f * hop;
-    const freq = med[f]!;
-    let targetRatio = 1;
-    if (freq > 0) targetRatio = 2 ** (Math.log2(snapFrequency(freq, key, scale) / freq) * strength);
-    ratio += (targetRatio - ratio) * (freq > 0 ? speed : 0.3);
-    const frame = input.subarray(start, start + size);
-    for (let i = 0; i < size; i++) {
-      const pos = (i - size / 2) * ratio + size / 2;
-      const p0 = Math.floor(pos);
-      let v = 0;
-      if (p0 >= 0 && p0 + 1 < size) v = frame[p0]! + (frame[p0 + 1]! - frame[p0]!) * (pos - p0);
-      out[start + i]! += v * win[i]!;
-      norm[start + i]! += win[i]!;
+  for (let center = 0; center < input.length;) {
+    const f = Math.max(0, Math.min(frames - 1, Math.round((center - size / 2) / hop)));
+    const freq = med[f] ?? 0;
+    if (!freq || freq < 70 || freq > 1000) { center += hop; ratio = 1; continue; }
+    const period = sampleRate / freq;
+    const target = 2 ** (Math.log2(snapFrequency(freq, key, scale) / freq) * amount);
+    ratio += (target - ratio) * speed;
+    let epoch = Math.round(center), peak = -Infinity;
+    for (let i = Math.max(0, Math.round(center - period / 2)); i < Math.min(input.length, center + period / 2); i++) {
+      if (input[i]! > peak) { peak = input[i]!; epoch = i; }
     }
+    const radius = Math.ceil(period);
+    for (let i = -radius; i <= radius; i++) {
+      const dest = Math.round(center) + i, src = epoch + i;
+      if (dest < 0 || dest >= input.length || src < 0 || src >= input.length) continue;
+      const weight = 0.5 + 0.5 * Math.cos(Math.PI * i / radius);
+      out[dest] = out[dest]! + input[src]! * weight;
+      norm[dest] = norm[dest]! + weight;
+    }
+    center += period / ratio;
   }
   for (let i = 0; i < out.length; i++) out[i] = norm[i]! > 1e-3 ? out[i]! / norm[i]! : input[i]!;
   let m = tuneCache.get(input);

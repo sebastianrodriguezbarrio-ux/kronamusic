@@ -1,15 +1,15 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { KButton } from "./ui";
 import { cn } from "@/lib/utils";
 import { waveformPeaks, type StudioTrack } from "@/lib/studio/multitrack";
 
-const TONES = ["text-primary", "text-hot", "text-chart-3", "text-gold"];
-function Wave({ track, duration }: { track: StudioTrack; duration: number }) {
+const TONES = ["text-primary", "text-primary", "text-primary", "text-primary"];
+function Wave({ track, duration, from }: { track: StudioTrack; duration: number; from: number }) {
   const peaks = useMemo(
     () => (track.buffer ? waveformPeaks(track.buffer.getChannelData(0)) : []),
     [track.buffer],
   );
-  const start = (track.offset / duration) * 1000,
+  const start = ((track.offset - from) / duration) * 1000,
     width = ((track.buffer?.duration ?? 0) / duration) * 1000;
   return (
     <g>
@@ -33,6 +33,7 @@ export function StudioTimeline({
   cursor,
   duration,
   disabled,
+  bpm,
   onSelect,
   onSeek,
   onChange,
@@ -42,17 +43,46 @@ export function StudioTimeline({
   cursor: number;
   duration: number;
   disabled: boolean;
+  bpm: number;
   onSelect: (id: string) => void;
   onSeek: (seconds: number) => void;
   onChange: (id: string, value: Partial<StudioTrack>) => void;
 }) {
+  const surface = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ zoom: 1, from: 0 });
+  const visible = duration / viewport.zoom;
+  const from = Math.min(viewport.from, duration - visible);
+  const viewRef = useRef({ zoom: viewport.zoom, from, duration });
+  viewRef.current = { zoom: viewport.zoom, from, duration };
+  useEffect(() => {
+    const el = surface.current;
+    if (!el) return;
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const view = viewRef.current;
+      const rect = el.getBoundingClientRect();
+      const anchor = Math.max(0, Math.min(1, (event.clientX - rect.left - 88) / Math.max(1, rect.width - 88)));
+      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1);
+      if (event.shiftKey) { setViewport({ zoom: view.zoom, from: Math.max(0, Math.min(view.duration - view.duration / view.zoom, view.from + delta / rect.width * view.duration / view.zoom)) }); return; }
+      const zoom = Math.max(1, Math.min(8, view.zoom * Math.exp(-delta * 0.0015)));
+      const point = view.from + anchor * view.duration / view.zoom;
+      setViewport({ zoom, from: Math.max(0, Math.min(view.duration - view.duration / zoom, point - anchor * view.duration / zoom)) });
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
   return (
     <section aria-label="Línea de tiempo" className="border-y border-border">
+      <div className="flex items-center justify-between bg-card px-3 py-1 text-[10px] text-muted-foreground">
+        <span>COMPASES · {viewport.zoom.toFixed(1)}×</span>
+        <div className="flex items-center gap-2"><button type="button" aria-label="Alejar línea de tiempo" onClick={() => setViewport((v) => ({ zoom: Math.max(1, v.zoom / 1.25), from: v.from }))}>−</button><button type="button" aria-label="Acercar línea de tiempo" onClick={() => setViewport((v) => ({ zoom: Math.min(8, v.zoom * 1.25), from: v.from }))}>+</button><button type="button" onClick={() => setViewport({ zoom: 1, from: 0 })}>Restablecer</button></div>
+      </div>
+      <div ref={surface}>
       <div className="grid grid-cols-[88px_minmax(0,1fr)] border-b border-border">
         <span className="p-2 text-[10px] text-muted-foreground">PISTAS</span>
         <div className="flex justify-between px-2 py-2 font-mono text-[10px] text-muted-foreground">
           {[0, 1, 2, 3, 4].map((n) => (
-            <span key={n}>{Math.round((duration * n) / 4)}s</span>
+            <span key={n}>{1 + Math.floor((from + visible * n / 4) / (240 / bpm))}</span>
           ))}
         </div>
       </div>
@@ -65,6 +95,7 @@ export function StudioTimeline({
           )}
         >
           <div className="flex flex-col justify-center gap-1 border-r border-border px-2 py-2">
+            <span className="text-[9px] text-muted-foreground">Pista {i + 1}</span>
             <KButton
               variant="ghost"
               disabled={disabled}
@@ -118,7 +149,7 @@ export function StudioTimeline({
                 onSeek(
                   Math.max(
                     0,
-                    Math.min(duration, ((e.clientX - bounds.left) / bounds.width) * duration),
+                    Math.min(duration, from + ((e.clientX - bounds.left) / bounds.width) * visible),
                   ),
                 );
               }}
@@ -134,10 +165,10 @@ export function StudioTimeline({
                   opacity="0.1"
                 />
               ))}
-              <Wave track={track} duration={duration} />
+              <Wave track={track} duration={visible} from={from} />
               <line
-                x1={(cursor / duration) * 1000}
-                x2={(cursor / duration) * 1000}
+                x1={((cursor - from) / visible) * 1000}
+                x2={((cursor - from) / visible) * 1000}
                 y1="0"
                 y2="60"
                 stroke="currentColor"
@@ -152,6 +183,7 @@ export function StudioTimeline({
           </div>
         </div>
       ))}
+      </div>
     </section>
   );
 }

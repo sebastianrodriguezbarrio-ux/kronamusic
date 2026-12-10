@@ -1,3 +1,9 @@
+# Mejoras aprobadas del estudio
+- [ ] Pantallas de pistas, Efectos/EQ/Mezcla y exportación según referencias.
+- [ ] Detector de tonalidad del beat con estimación y ajuste manual.
+- [ ] Afinación marcada y escucha de los mismos efectos al reproducir y exportar.
+- [ ] Pruebas de audio y comprobación del flujo en navegador.
+
 # Nuevas reglas
 - [x] Likes permanentes y +25 KRONES al autor por cada like recibido.
 - [x] Verificado entrega 50.000 KRONES al mes; modo de prueba retirado (suscripción pendiente de pasarela de pago).
