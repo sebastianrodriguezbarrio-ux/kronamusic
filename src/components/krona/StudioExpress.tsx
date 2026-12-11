@@ -128,6 +128,10 @@ export function StudioExpress() {
       setGenre(draft.genre);
       setMode(draft.mode);
       setSnippetStart(0);
+      if (draft.cover) {
+        setCover(URL.createObjectURL(draft.cover));
+        setCoverFile(draft.cover);
+      }
     }
   }, [studioOpen]);
 

@@ -5,6 +5,10 @@ import {
   encodeStereoWav,
   initialTracks,
   mixDuration,
+  pushHistory,
+  redoHistory,
+  trackChainParams,
+  undoHistory,
 } from "./multitrack";
 
 describe("estudio multipista", () => {
@@ -49,5 +53,17 @@ describe("estudio multipista", () => {
     } as AudioBuffer;
     const blob = encodeStereoWav(buffer);
     expect(blob.size).toBe(52);
+  });
+  it("deshace y rehace ajustes en orden", () => {
+    let h = pushHistory({ past: [], future: [] }, 1);
+    const u = undoHistory(h, 2);
+    expect(u?.value).toBe(1);
+    h = u!.h;
+    expect(redoHistory(h, 1)?.value).toBe(2);
+    expect(undoHistory({ past: [], future: [] }, 1)).toBeNull();
+  });
+  it("de-esser, compresor y limitador apagados no alteran la señal", () => {
+    const p = trackChainParams({ fx: { ...initialTracks()[0]!.fx } });
+    expect(p).toEqual({ deessGain: -0, compThreshold: -0, compRatio: 1, makeup: 1, limitThreshold: 0 });
   });
 });

@@ -12,6 +12,9 @@ export interface TrackFx {
   delayTime: number;
   delayFeedback: number;
   delayMix: number;
+  deess: number;
+  comp: number;
+  limit: number;
 }
 export const PRESETS: Record<PresetId, { name: string; fx: TrackFx }> = {
   dry: {
@@ -25,6 +28,9 @@ export const PRESETS: Record<PresetId, { name: string; fx: TrackFx }> = {
       delayTime: 0.25,
       delayFeedback: 0.25,
       delayMix: 0,
+      deess: 0,
+      comp: 0,
+      limit: 0,
     },
   },
   trap: {
@@ -38,6 +44,9 @@ export const PRESETS: Record<PresetId, { name: string; fx: TrackFx }> = {
       delayTime: 0.25,
       delayFeedback: 0.3,
       delayMix: 0.12,
+      deess: 0.4,
+      comp: 0.5,
+      limit: 0.4,
     },
   },
   clean: {
@@ -51,6 +60,9 @@ export const PRESETS: Record<PresetId, { name: string; fx: TrackFx }> = {
       delayTime: 0.25,
       delayFeedback: 0.2,
       delayMix: 0,
+      deess: 0.3,
+      comp: 0.35,
+      limit: 0.3,
     },
   },
   space: {
@@ -64,6 +76,9 @@ export const PRESETS: Record<PresetId, { name: string; fx: TrackFx }> = {
       delayTime: 0.375,
       delayFeedback: 0.45,
       delayMix: 0.35,
+      deess: 0.3,
+      comp: 0.3,
+      limit: 0.3,
     },
   },
   warm: {
@@ -77,6 +92,9 @@ export const PRESETS: Record<PresetId, { name: string; fx: TrackFx }> = {
       delayTime: 0.25,
       delayFeedback: 0.2,
       delayMix: 0.04,
+      deess: 0.2,
+      comp: 0.45,
+      limit: 0.3,
     },
   },
 };
@@ -202,44 +220,76 @@ export async function renderSession(
     }
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    const low = ctx.createBiquadFilter();
-    low.type = "lowshelf";
-    low.frequency.value = 200;
-    low.gain.value = t.fx.low;
-    const mid = ctx.createBiquadFilter();
-    mid.type = "peaking";
-    mid.frequency.value = 1000;
-    mid.gain.value = t.fx.mid;
-    const high = ctx.createBiquadFilter();
-    high.type = "highshelf";
-    high.frequency.value = 4000;
-    high.gain.value = t.fx.high;
-    const gain = ctx.createGain();
-    gain.gain.value = t.gain;
-    const pan = ctx.createStereoPanner();
-    pan.pan.value = t.pan;
-    source.connect(low).connect(mid).connect(high);
-    high.connect(gain).connect(pan).connect(master);
-    if (t.fx.reverb) {
-      const reverb = ctx.createConvolver();
-      reverb.buffer = makeImpulse(ctx);
-      const wet = ctx.createGain();
-      wet.gain.value = t.fx.reverb;
-      high.connect(reverb).connect(wet).connect(gain);
-    }
-    if (t.fx.delayMix) {
-      const delay = ctx.createDelay(2);
-      delay.delayTime.value = t.fx.delayTime;
-      const feedback = ctx.createGain();
-      feedback.gain.value = Math.min(0.85, t.fx.delayFeedback);
-      const wet = ctx.createGain();
-      wet.gain.value = t.fx.delayMix;
-      high.connect(delay).connect(feedback).connect(delay);
-      delay.connect(wet).connect(gain);
-    }
+    const chain = createTrackChain(ctx, master, makeImpulse(ctx));
+    chain.apply(t);
+    source.connect(chain.input);
     source.start(t.offset);
   }
   return ctx.startRendering();
+}
+/** De-esser, EQ, compressor, limiter, delay and reverb; shared by live playback and export. */
+export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, impulse: AudioBuffer) {
+  const input = ctx.createGain();
+  const deess = ctx.createBiquadFilter();
+  deess.type = "peaking"; deess.frequency.value = 6500; deess.Q.value = 2;
+  const low = ctx.createBiquadFilter(); low.type = "lowshelf"; low.frequency.value = 200;
+  const mid = ctx.createBiquadFilter(); mid.type = "peaking"; mid.frequency.value = 1000;
+  const high = ctx.createBiquadFilter(); high.type = "highshelf"; high.frequency.value = 4000;
+  const comp = ctx.createDynamicsCompressor(); comp.attack.value = 0.005; comp.release.value = 0.15;
+  const makeup = ctx.createGain();
+  const limiter = ctx.createDynamicsCompressor(); limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.001; limiter.release.value = 0.05;
+  const gain = ctx.createGain();
+  const pan = ctx.createStereoPanner();
+  input.connect(deess).connect(low).connect(mid).connect(high).connect(comp).connect(makeup).connect(limiter);
+  limiter.connect(gain).connect(pan).connect(destination);
+  const reverb = ctx.createConvolver(); reverb.buffer = impulse;
+  const reverbWet = ctx.createGain();
+  limiter.connect(reverb).connect(reverbWet).connect(gain);
+  const delay = ctx.createDelay(2), feedback = ctx.createGain(), delayWet = ctx.createGain();
+  limiter.connect(delay).connect(feedback).connect(delay);
+  delay.connect(delayWet).connect(gain);
+  const set = (param: AudioParam, value: number) => {
+    if (ctx.currentTime === 0) param.value = value;
+    else param.setTargetAtTime(value, ctx.currentTime, 0.02);
+  };
+  return {
+    input,
+    apply(t: Pick<StudioTrack, "fx" | "gain" | "pan">) {
+      const p = trackChainParams(t);
+      set(deess.gain, p.deessGain); set(low.gain, t.fx.low); set(mid.gain, t.fx.mid); set(high.gain, t.fx.high);
+      set(comp.threshold, p.compThreshold); set(comp.ratio, p.compRatio); set(makeup.gain, p.makeup);
+      set(limiter.threshold, p.limitThreshold); set(reverbWet.gain, t.fx.reverb);
+      set(delay.delayTime, t.fx.delayTime); set(feedback.gain, Math.min(0.85, t.fx.delayFeedback)); set(delayWet.gain, t.fx.delayMix);
+      set(gain.gain, t.gain); set(pan.pan, t.pan);
+    },
+  };
+}
+/** Maps 0..1 knob amounts to processor settings. */
+export function trackChainParams(t: Pick<StudioTrack, "fx">) {
+  const deess = t.fx.deess ?? 0, comp = t.fx.comp ?? 0, limit = t.fx.limit ?? 0;
+  return {
+    deessGain: -12 * deess,
+    compThreshold: -30 * comp,
+    compRatio: 1 + 7 * comp,
+    makeup: 10 ** ((9 * comp) / 20),
+    limitThreshold: limit ? -1 - 11 * limit : 0,
+  };
+}
+export function makeImpulseFor(ctx: BaseAudioContext) { return makeImpulse(ctx); }
+/** Undo/redo stacks; capped so long sessions do not keep every buffer forever. */
+export interface History<T> { past: T[]; future: T[] }
+export function pushHistory<T>(h: History<T>, current: T, limit = 40): History<T> {
+  return { past: [...h.past, current].slice(-limit), future: [] };
+}
+export function undoHistory<T>(h: History<T>, current: T): { h: History<T>; value: T } | null {
+  const value = h.past.at(-1);
+  if (value === undefined) return null;
+  return { h: { past: h.past.slice(0, -1), future: [current, ...h.future] }, value };
+}
+export function redoHistory<T>(h: History<T>, current: T): { h: History<T>; value: T } | null {
+  const value = h.future[0];
+  if (value === undefined) return null;
+  return { h: { past: [...h.past, current], future: h.future.slice(1) }, value };
 }
 export function encodeStereoWav(buffer: AudioBuffer) {
   const channels = buffer.numberOfChannels,

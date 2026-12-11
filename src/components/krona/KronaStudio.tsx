@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Circle, Download, FileAudio, Pause, Play, Repeat, Rocket, SkipBack, Sparkles, Timer } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Circle, Download, FileAudio, ImagePlus, Redo2, Undo2, Pause, Play, Repeat, Rocket, SkipBack, Sparkles, Timer } from "lucide-react";
 import { KButton } from "./ui";
 import { StudioTimeline } from "./StudioTimeline";
 import { cn } from "@/lib/utils";
 import { useKrona } from "@/lib/krona/store";
 import { NOTE_NAMES, type Scale } from "@/lib/studio/autotune";
-import { PRESETS, audibleTracks, encodeStereoWav, initialTracks, mixDuration, renderSession, type PresetId, type StudioTrack } from "@/lib/studio/multitrack";
+import { PRESETS, audibleTracks, createTrackChain, encodeStereoWav, initialTracks, makeImpulseFor, mixDuration, pushHistory, redoHistory, renderSession, undoHistory, type History, type PresetId, type StudioTrack } from "@/lib/studio/multitrack";
 import { analyzeAudio } from "@/lib/studio/analysis";
 import type { BeatKey } from "@/lib/studio/keyDetection";
 import type { PitchPoint } from "@/lib/studio/pitchCurve";
@@ -14,6 +14,7 @@ import { openBandLab } from "@/lib/studio/bandlab";
 
 const SCALES: { id: Scale; label: string }[] = [{ id: "cromatica", label: "Cromática" }, { id: "mayor", label: "Mayor" }, { id: "menor", label: "Menor" }];
 const STYLES = [{ label: "Natural", tune: 0.25 }, { label: "Pop", tune: 0.55 }, { label: "R&B", tune: 0.7 }, { label: "Hip Hop / Trap", tune: 1 }, { label: "Reggaetón", tune: 0.95 }];
+const FX_KNOBS = [["deess", "De-esser"], ["comp", "Compresor"], ["limit", "Limitador"], ["delayMix", "Delay"], ["reverb", "Reverb"]] as const;
 const fmt = (s: number) => `${Math.floor(s / 60).toString().padStart(2, "0")}:${Math.floor(s % 60).toString().padStart(2, "0")}.${Math.floor((s % 1) * 10)}`;
 
 function PitchGraph({ points, cursor, offset }: { points: PitchPoint[]; cursor: number; offset: number }) {
@@ -64,6 +65,13 @@ export function KronaStudio() {
   const streamRef = useRef<MediaStream | null>(null);
   const cache = useRef<{ tracks: StudioTrack[]; key: number; scale: Scale; out: AudioBuffer } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
+  const [cover, setCover] = useState<{ file: File; url: string } | null>(null);
+  const [history, setHistory] = useState<History<StudioTrack[]>>({ past: [], future: [] });
+  const lastEdit = useRef({ key: "", at: 0 });
+  const chains = useRef(new Map<string, ReturnType<typeof createTrackChain>>());
+  const tuned = useRef(new Map<string, { src: AudioBuffer; tune: number; key: number; scale: Scale; out: AudioBuffer }>());
+  const impulse = useRef<AudioBuffer | null>(null);
   const duration = Math.max(16, mixDuration(tracks) + 3);
   const track = tracks.find((t) => t.id === selected) ?? tracks[0];
   const ctx = () => (ctxRef.current ??= new AudioContext());
@@ -72,14 +80,42 @@ export function KronaStudio() {
     generation.current++;
     nodes.current.forEach((n) => { try { n.stop(); } catch { /* already stopped */ } });
     nodes.current = [];
+    chains.current.clear();
     cancelAnimationFrame(raf.current);
     if (mounted.current) setPlaying(false);
   }
   const update = (id: string, value: Partial<StudioTrack>) => {
-    if (playing && !recording) stop();
-    setTracks((all) => all.map((t) => t.id === id ? { ...t, ...value } : t));
+    // Knob drags coalesce into one undo step; structural edits restart playback.
+    const editKey = id + Object.keys(value).join(), now = Date.now();
+    if (editKey !== lastEdit.current.key || now - lastEdit.current.at > 800) setHistory((h) => pushHistory(h, tracks));
+    lastEdit.current = { key: editKey, at: now };
+    const liveOnly = Object.keys(value).every((k) => k === "gain" || k === "pan" || k === "fx" || k === "preset");
+    const prev = tracks.find((t) => t.id === id);
+    const tuneChanged = value.fx && prev && value.fx.tune !== prev.fx.tune;
+    const next = tracks.map((t) => t.id === id ? { ...t, ...value } : t);
+    setTracks(next);
     setOutput(null);
+    if (!playing || recording) return;
+    const chain = chains.current.get(id), t = next.find((x) => x.id === id);
+    if (liveOnly && !tuneChanged && t) { chain?.apply(t); return; }
+    void start(cursor, false, next);
   };
+  function restore(value: StudioTrack[] | undefined) {
+    if (!value) return;
+    stop(); setTracks(value); setOutput(null); lastEdit.current = { key: "", at: 0 };
+  }
+  const undo = () => { const r = undoHistory(history, tracks); if (r) { setHistory(r.h); restore(r.value); } };
+  const redo = () => { const r = redoHistory(history, tracks); if (r) { setHistory(r.h); restore(r.value); } };
+  async function tunedBuffer(t: StudioTrack) {
+    if (!t.buffer || t.fx.tune <= 0) return t.buffer;
+    const c = tuned.current.get(t.id);
+    if (c && c.src === t.buffer && c.tune === t.fx.tune && c.key === key && c.scale === scale) return c.out;
+    const out = ctx().createBuffer(t.buffer.numberOfChannels, t.buffer.length, t.buffer.sampleRate);
+    for (let ch = 0; ch < t.buffer.numberOfChannels; ch++)
+      out.copyToChannel(new Float32Array(await analyzeAudio<Float32Array>("tune", t.buffer.getChannelData(ch), t.buffer.sampleRate, { key, scale, strength: t.fx.tune })), ch);
+    tuned.current.set(t.id, { src: t.buffer, tune: t.fx.tune, key, scale, out });
+    return out;
+  }
 
   async function prepareMix() {
     if (!audibleTracks(tracks).length) return null;
@@ -89,20 +125,29 @@ export function KronaStudio() {
     return out;
   }
 
-  async function start(from: number, forRecording = false): Promise<boolean> {
+  async function start(from: number, forRecording = false, list = tracks): Promise<boolean> {
     stop();
     const job = generation.current;
     setBusy("Preparando escucha…");
     try {
       const ac = ctx();
       await ac.resume();
-      const out = await prepareMix();
+      const sel = audibleTracks(list);
+      const buffers = await Promise.all(sel.map(tunedBuffer));
       if (!mounted.current || generation.current !== job) return false;
-      const t0 = ac.currentTime;
-      if (out && from < out.duration) {
-        const src = ac.createBufferSource(); src.buffer = out; src.connect(ac.destination);
-        src.start(t0, from); nodes.current.push(src);
-      }
+      const t0 = ac.currentTime + 0.05;
+      const master = ac.createDynamicsCompressor(); master.threshold.value = -3; master.ratio.value = 12; master.connect(ac.destination);
+      impulse.current ??= makeImpulseFor(ac);
+      const mixEnd = mixDuration(sel);
+      const out = sel.length ? { duration: mixEnd } : null;
+      sel.forEach((t, i) => {
+        const buf = buffers[i];
+        if (!buf || from >= t.offset + buf.duration) return;
+        const chain = createTrackChain(ac, master, impulse.current!); chain.apply(t); chains.current.set(t.id, chain);
+        const src = ac.createBufferSource(); src.buffer = buf; src.connect(chain.input);
+        const delay = Math.max(0, t.offset - from);
+        src.start(t0 + delay, Math.max(0, from - t.offset)); nodes.current.push(src);
+      });
       if (metro) {
         const beat = 60 / bpm;
         for (let b = Math.ceil(from / beat); b * beat < (forRecording ? Math.max(duration, from + 300) : out?.duration || duration); b++) {
@@ -116,7 +161,7 @@ export function KronaStudio() {
       const end = out?.duration || duration;
       const tick = () => {
         if (!mounted.current || generation.current !== job) return;
-        const pos = from + ac.currentTime - t0;
+        const pos = from + Math.max(0, ac.currentTime - t0);
         if (pos >= end && !forRecording) {
           if (loop) { void start(0); return; }
           stop(); setCursor(0); return;
@@ -210,10 +255,11 @@ export function KronaStudio() {
   function launch() {
     if (!output) return;
     const file = new File([encodeStereoWav(output)], "krona-mezcla.wav", { type: "audio/wav" });
-    queueStudioPublication({ file, title: title.trim(), genre: "Trap", mode: "Lanzamiento" }); setStudioOpen(true);
+    queueStudioPublication({ file, title: title.trim(), genre: "Trap", mode: "Lanzamiento", cover: cover?.file }); setStudioOpen(true);
   }
   function autoMix() {
     if (playing) stop();
+    setHistory((h) => pushHistory(h, tracks));
     setTracks((all) => all.map((t, i) => t.buffer ? { ...t, gain: i === 0 ? 0.7 : 1, pan: i === 2 ? -0.25 : i === 3 ? 0.25 : 0 } : t));
     setOutput(null); toast("AutoMix aplicado: voz al frente, beat de fondo.");
   }
@@ -224,22 +270,27 @@ export function KronaStudio() {
 
   if (view === "export") return <div className="flex h-full flex-col gap-5 overflow-y-auto px-5 py-4 pb-8">
     <KButton variant="ghost" className="self-start" disabled={!!busy} onClick={() => setView("studio")}><ArrowLeft className="size-4" /> Volver al estudio</KButton>
+    <input ref={coverInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; if (cover) URL.revokeObjectURL(cover.url); setCover({ file: f, url: URL.createObjectURL(f) }); }} />
     <div className="relative mx-auto flex aspect-square w-full max-w-72 flex-col justify-end overflow-hidden rounded-3xl border border-primary/40 bg-card p-6">
-      {[1, 2, 3].map((n) => <div key={n} className="absolute left-1/2 top-1/2 rounded-full border border-primary/30" style={{ width: `${n * 28}%`, height: `${n * 28}%`, transform: "translate(-50%, -60%)" }} />)}
-      <p className="relative font-display text-3xl font-bold uppercase text-primary">{title || "Mi tema"}</p><p className="relative text-xs tracking-widest text-muted-foreground">KRONA · STUDIO MIX</p>
+      {cover && <img src={cover.url} alt="Portada del tema" className="absolute inset-0 size-full object-cover" />}
+      {!cover && [1, 2, 3].map((n) => <div key={n} className="absolute left-1/2 top-1/2 rounded-full border border-primary/30" style={{ width: `${n * 28}%`, height: `${n * 28}%`, transform: "translate(-50%, -60%)" }} />)}
+      {!cover && <><p className="relative font-display text-3xl font-bold uppercase text-primary">{title || "Mi tema"}</p><p className="relative text-xs tracking-widest text-muted-foreground">KRONA · STUDIO MIX</p></>}
     </div>
+    <KButton variant="soft" className="mx-auto h-9 rounded-full px-4 text-xs" onClick={() => coverInput.current?.click()}><ImagePlus className="size-4" /> {cover ? "Cambiar portada" : "Subir portada"}</KButton>
     <h2 className="text-center font-display text-2xl font-bold">{title || "Mi tema"}</h2>
     <p className="text-center text-sm text-muted-foreground">WAV estéreo · {output ? fmt(output.duration) : "Preparando audio"}</p>
     <div role="status" className="rounded-2xl border border-primary/30 bg-primary/10 p-4 text-center text-sm font-semibold text-primary">{busy || (output ? "Mezcla lista ✓ 100%" : "Sin mezcla")}</div>
     <KButton disabled={!output || !!busy} onClick={launch}><Rocket className="size-5" /> Lanzar tema →</KButton>
     <KButton variant="soft" disabled={!output || !!busy} onClick={download}><Download className="size-4" /> Descargar WAV</KButton>
-    <p className="text-center text-xs text-muted-foreground">Revisa título y portada al publicar. La Liga requiere una inscripción activa y un tema nuevo.</p>
+    <p className="text-center text-xs text-muted-foreground">Podrás revisar título y portada antes de publicar. La Liga requiere una inscripción activa y un tema nuevo.</p>
   </div>;
 
   return <div className="flex h-full flex-col overflow-y-auto pb-6">
     <header className="space-y-3 px-3 pt-2 pb-3">
       <div className="flex items-center gap-2"><h1 className="font-display text-xl font-bold">ESTUDIO <span className="text-primary">KRONA</span></h1>
-        <label className="ml-auto flex items-center gap-1 rounded-full border border-primary/30 bg-card px-2 py-1 text-xs"><span className="text-primary">BPM</span><input aria-label="BPM" type="number" min={40} max={220} value={bpm} disabled={playing} onChange={(e) => setBpm(Math.min(220, Math.max(40, Number(e.target.value) || 90)))} className="w-10 bg-transparent text-center font-mono outline-hidden" /></label>
+        <KButton variant="ghost" className="ml-auto size-8 rounded-full p-0" aria-label="Deshacer" disabled={!history.past.length || recording || !!busy} onClick={undo}><Undo2 className="size-4" /></KButton>
+        <KButton variant="ghost" className="size-8 rounded-full p-0" aria-label="Rehacer" disabled={!history.future.length || recording || !!busy} onClick={redo}><Redo2 className="size-4" /></KButton>
+        <label className="flex items-center gap-1 rounded-full border border-primary/30 bg-card px-2 py-1 text-xs"><span className="text-primary">BPM</span><input aria-label="BPM" type="number" min={40} max={220} value={bpm} disabled={playing} onChange={(e) => setBpm(Math.min(220, Math.max(40, Number(e.target.value) || 90)))} className="w-10 bg-transparent text-center font-mono outline-hidden" /></label>
       </div>
       <div className="flex items-center gap-2"><div className="min-w-0 flex-1"><input aria-label="Título del proyecto" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className="w-full bg-transparent text-lg font-bold outline-hidden" /><p className="text-[11px] text-muted-foreground">4 pistas · {NOTE_NAMES[key]} {SCALES.find((s) => s.id === scale)?.label.toLowerCase()}</p></div>
         <KButton variant="soft" className="h-8 rounded-full px-3 text-xs" disabled={!!busy || recording} onClick={() => void exportMix()}>Exportar <ArrowUpRight className="size-3.5" /></KButton></div>
@@ -280,7 +331,8 @@ export function KronaStudio() {
         <PitchGraph points={points} cursor={cursor} offset={track.offset} />
         <p className="text-[10px] text-muted-foreground">Escucha la toma afinada con Play. Al grabar no se monitoriza la voz afinada en directo. Para no afinar el beat, deja su AutoPitch en OFF.</p>
         <h3 className="text-[10px] font-bold tracking-widest text-muted-foreground">PRESETS DE VOZ</h3><div className="grid grid-cols-2 gap-2">{(Object.keys(PRESETS) as PresetId[]).map((id) => <button key={id} type="button" disabled={recording || !!busy} onClick={() => update(track.id, { preset: id, fx: { ...PRESETS[id].fx } })} className={cn("rounded-xl border p-2 text-left text-xs font-semibold", track.preset === id ? "border-primary bg-primary/10 text-primary" : "border-border bg-background")}>{PRESETS[id].name}</button>)}</div>
-        {(["reverb", "delayMix"] as const).map((fx) => <label key={fx} className="block text-xs text-muted-foreground">{fx === "reverb" ? "Reverb" : "Eco"} {Math.round(track.fx[fx] * 100)}%<input aria-label={fx === "reverb" ? "Reverb" : "Eco"} type="range" min={0} max={0.8} step={0.01} value={track.fx[fx]} disabled={recording || !!busy} onChange={(e) => update(track.id, { fx: { ...track.fx, [fx]: Number(e.target.value) } })} className="mt-1 w-full accent-primary" /></label>)}
+        <h3 className="text-[10px] font-bold tracking-widest text-muted-foreground">DINÁMICA Y ESPACIO · SE ESCUCHA EN VIVO</h3>
+        {FX_KNOBS.map(([fx, name]) => <label key={fx} className="block text-xs text-muted-foreground">{name} {Math.round(track.fx[fx] * 100)}%<input aria-label={name} type="range" min={0} max={fx === "reverb" || fx === "delayMix" ? 0.8 : 1} step={0.01} value={track.fx[fx]} disabled={recording || !!busy} onChange={(e) => update(track.id, { fx: { ...track.fx, [fx]: Number(e.target.value) } })} className="mt-1 w-full accent-primary" /></label>)}
       </div>}
       {panel === "eq" && <div className="space-y-5 rounded-2xl border border-border bg-card p-4">{(["low", "mid", "high"] as const).map((band, i) => <label key={band} className="block text-xs"><span>{["Graves · 200 Hz", "Medios · 1 kHz", "Agudos · 4 kHz"][i]} <strong className="float-right text-primary">{track.fx[band]} dB</strong></span><input aria-label={["Graves", "Medios", "Agudos"][i]} type="range" min={-12} max={12} step={0.5} disabled={recording || !!busy} value={track.fx[band]} onChange={(e) => update(track.id, { fx: { ...track.fx, [band]: Number(e.target.value) } })} className="mt-3 w-full accent-primary" /></label>)}</div>}
       {panel === "mix" && <div className="space-y-4 rounded-2xl border border-border bg-card p-4"><label className="block text-xs">Volumen {Math.round(track.gain * 100)}%<input type="range" min={0} max={1.5} step={0.01} aria-label="Volumen de la pista seleccionada" value={track.gain} disabled={recording || !!busy} onChange={(e) => update(track.id, { gain: Number(e.target.value) })} className="mt-2 w-full accent-primary" /></label><label className="block text-xs">Paneo {track.pan === 0 ? "Centro" : `${Math.round(Math.abs(track.pan) * 100)}% ${track.pan < 0 ? "izquierda" : "derecha"}`}<input type="range" min={-1} max={1} step={0.05} aria-label="Paneo" value={track.pan} disabled={recording || !!busy} onChange={(e) => update(track.id, { pan: Number(e.target.value) })} className="mt-2 w-full accent-primary" /></label></div>}
