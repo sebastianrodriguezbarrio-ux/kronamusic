@@ -5,7 +5,7 @@ export interface StudioPublication {
   title: string;
   genre: Genre;
   mode: UploadMode;
-  cover?: File;
+  cover?: File | undefined;
 }
 let pending: StudioPublication | null = null;
 // Explicit hand-off, never storage: audio remains on-device until publication is confirmed.

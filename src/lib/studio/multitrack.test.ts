@@ -55,7 +55,7 @@ describe("estudio multipista", () => {
     expect(blob.size).toBe(52);
   });
   it("deshace y rehace ajustes en orden", () => {
-    let h = pushHistory({ past: [], future: [] }, 1);
+    let h = pushHistory<number>({ past: [], future: [] }, 1);
     const u = undoHistory(h, 2);
     expect(u?.value).toBe(1);
     h = u!.h;
