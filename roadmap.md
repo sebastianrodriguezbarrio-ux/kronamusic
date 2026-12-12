@@ -1,8 +1,16 @@
+# Mejoras actuales del estudio
+- [x] Optimizar cambios de AutoPitch sin parar la escucha durante el cálculo.
+- [x] EQ de pista en Efectos y EQ/masterización general en escucha y exportación.
+- [x] Descargas WAV/MP3 y biblioteca local con nombres, descarga y carga de mezcla.
+- [x] Corregir afinación y comprobar reproducción, guardado y descargas.
+
+- [ ] Comprobar escucha y descargas en teléfono Android real (espera dispositivo; navegador comprobado con cuenta simulada).
+
 # Mejoras aprobadas del estudio
-- [ ] Pantallas de pistas, Efectos/EQ/Mezcla y exportación según referencias.
-- [ ] Detector de tonalidad del beat con estimación y ajuste manual.
-- [ ] Afinación marcada y escucha de los mismos efectos al reproducir y exportar.
-- [ ] Pruebas de audio y comprobación del flujo en navegador.
+- [x] Pantallas de pistas, Efectos/EQ/Mezcla y exportación según referencias.
+- [x] Detector de tonalidad del beat con estimación y ajuste manual.
+- [x] Afinación marcada y escucha de los mismos efectos al reproducir y exportar.
+- [x] Pruebas de audio y comprobación del flujo en navegador.
 
 # Nuevas reglas
 - [x] Likes permanentes y +25 KRONES al autor por cada like recibido.

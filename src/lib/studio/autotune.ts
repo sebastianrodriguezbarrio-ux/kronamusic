@@ -1,3 +1,4 @@
+import * as Pitchfinder from "pitchfinder";
 /** Pure pitch helpers for the free Auto-Tune (tested in autotune.test.ts). */
 export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
 export type Scale = "cromatica" | "mayor" | "menor";
@@ -27,17 +28,7 @@ export function detectPitch(buf: Float32Array, sampleRate: number): number {
   let rms = 0;
   for (let i = 0; i < buf.length; i++) rms += buf[i]! * buf[i]!;
   if (Math.sqrt(rms / buf.length) < 0.01) return 0;
-  const minLag = Math.floor(sampleRate / 1000);
-  const maxLag = Math.min(Math.floor(sampleRate / 70), buf.length - 1);
-  let bestLag = 0, best = 0, energy = 0;
-  for (let i = 0; i < buf.length; i++) energy += buf[i]! * buf[i]!;
-  for (let lag = minLag; lag <= maxLag; lag++) {
-    let sum = 0;
-    for (let i = 0; i + lag < buf.length; i++) sum += buf[i]! * buf[i + lag]!;
-    if (sum > best) { best = sum; bestLag = lag; }
-  }
-  if (!bestLag || best / energy < 0.3) return 0;
-  return sampleRate / bestLag;
+  return Pitchfinder.YIN({ sampleRate, threshold: 0.12 })(buf) ?? 0;
 }
 
 const tuneCache = new WeakMap<Float32Array, Map<string, Float32Array>>();

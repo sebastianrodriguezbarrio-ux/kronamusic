@@ -1,6 +1,7 @@
 import * as Pitchfinder from "pitchfinder";
 import { autotune, NOTE_NAMES, type Scale } from "./autotune";
 import { analyzeAudio } from "./analysis";
+import { createMasterChain, DEFAULT_MASTER, type MasterSettings } from "./mastering";
 
 export type PresetId = "dry" | "trap" | "clean" | "space" | "warm";
 export interface TrackFx {
@@ -185,6 +186,7 @@ export async function renderSession(
   key: number,
   scale: Scale,
   background = false,
+  mastering: MasterSettings = DEFAULT_MASTER,
 ): Promise<AudioBuffer> {
   const selected = audibleTracks(tracks);
   if (!selected.length) throw new Error("Activa al menos una pista con audio.");
@@ -195,10 +197,8 @@ export async function renderSession(
     Math.ceil((mixDuration(selected) + tail) * sampleRate),
     sampleRate,
   );
-  const master = ctx.createDynamicsCompressor();
-  master.threshold.value = -3;
-  master.ratio.value = 12;
-  master.connect(ctx.destination);
+  const master = createMasterChain(ctx, ctx.destination);
+  master.apply(mastering);
   for (const t of selected) {
     if (!t.buffer) continue;
     let buffer = t.buffer;
@@ -220,7 +220,7 @@ export async function renderSession(
     }
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    const chain = createTrackChain(ctx, master, makeImpulse(ctx));
+    const chain = createTrackChain(ctx, master.input, makeImpulse(ctx));
     chain.apply(t);
     source.connect(chain.input);
     source.start(t.offset);
@@ -254,6 +254,7 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
   };
   return {
     input,
+    disconnect() { for (const n of [input, deess, low, mid, high, comp, makeup, limiter, gain, pan, reverb, reverbWet, delay, feedback, delayWet]) n.disconnect(); },
     apply(t: Pick<StudioTrack, "fx" | "gain" | "pan">) {
       const p = trackChainParams(t);
       set(deess.gain, p.deessGain); set(low.gain, t.fx.low); set(mid.gain, t.fx.mid); set(high.gain, t.fx.high);

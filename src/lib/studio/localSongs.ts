@@ -7,6 +7,8 @@ export interface LocalSong {
   seconds: number;
   blob: Blob;
   note?: string;
+  owner?: string;
+  mp3?: Blob;
 }
 const DB = "krona_studio",
   STORE = "songs";
@@ -40,8 +42,8 @@ async function tx<T>(
     };
   });
 }
-export const listLocalSongs = async () =>
-  (await tx<LocalSong[]>("readonly", (s) => s.getAll() as IDBRequest<LocalSong[]>)).sort(
+export const listLocalSongs = async (owner: string) =>
+  (await tx<LocalSong[]>("readonly", (s) => s.getAll() as IDBRequest<LocalSong[]>)).filter((song) => song.owner === owner).sort(
     (a, b) => b.createdAt - a.createdAt,
   );
 export const saveLocalSong = (song: LocalSong) => tx("readwrite", (s) => s.put(song));
