@@ -1,3 +1,11 @@
+# Prioridades del estudio de hoy
+- [ ] Rack modular y efectos nuevos con bypass independiente.
+- [ ] AutoPitch: sustitución de voz sin reiniciar otras pistas y mismo sonido.
+- [ ] Presets personales locales por cuenta.
+- [ ] Menús oscuros KRONA en estudio y confirmaciones.
+- [ ] Biblioteca: reproducción estable y descargas WAV/MP3.
+- [ ] Pruebas de efectos y revisión en navegador.
+
 # Mejoras actuales del estudio
 - [x] Optimizar cambios de AutoPitch sin parar la escucha durante el cálculo.
 - [x] EQ de pista en Efectos y EQ/masterización general en escucha y exportación.

@@ -2,3 +2,8 @@
 - Use mastering.ts for the shared live/export final bus so EQ and presets remain identical.
 - The library holds account-scoped device-only final WAV/MP3 mixes in IndexedDB, not separate multitrack sessions; never upload before publishing.
 - Debounce tuning, preserve current playback during analysis, and disconnect old track/master chains to avoid accumulated effects.
+
+- Track FX use independent value-preserving bypass and the shared live/export chain; gate runs in the audio thread.
+- Tuning swaps only voice sources against the existing clock with short crossfades; never tune the instrumental or restart other sources for FX edits.
+- Personal presets use account-scoped device-only IndexedDB and include FX/bypass/key/scale; browser storage is read only after mounting.
+- Studio selectors portal into AppShell overlay; library audio object URLs live until their Blob changes or unmounts, not until each render.
