@@ -7,3 +7,4 @@
 - Tuning swaps only voice sources against the existing clock with short crossfades; never tune the instrumental or restart other sources for FX edits.
 - Personal presets use account-scoped device-only IndexedDB and include FX/bypass/key/scale; browser storage is read only after mounting.
 - Studio selectors portal into AppShell overlay; library audio object URLs live until their Blob changes or unmounts, not until each render.
+- Fresh takes get an 80 Hz low-cut and AGC off; track/master limiters keep a -1.5 dB ceiling and autotune crossfades ~6 ms at voiced edges, to avoid clicks and clipping. Native downloads write to Documents/KRONA via @capacitor/filesystem because the WebView blocks blob: downloads.

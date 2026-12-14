@@ -32,3 +32,14 @@ describe("autotune", () => {
     expect(detectPitch(buf, sr)).toBeLessThan(230);
   });
 });
+
+describe("transiciones sin chasquidos", () => {
+  it("no hay saltos bruscos al pasar de voz a silencio", () => {
+    const sr = 22050, n = sr, x = new Float32Array(n);
+    for (let i = 0; i < n / 2; i++) x[i] = 0.5 * Math.sin(2 * Math.PI * 233 * i / sr);
+    const y = autotune(x, sr, { strength: 1 });
+    let maxJump = 0;
+    for (let i = 1; i < n; i++) maxJump = Math.max(maxJump, Math.abs(y[i]! - y[i - 1]!));
+    expect(maxJump).toBeLessThan(0.2);
+  });
+});

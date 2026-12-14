@@ -64,6 +64,6 @@ describe("estudio multipista", () => {
   });
   it("de-esser, compresor y limitador apagados no alteran la señal", () => {
     const p = trackChainParams({ fx: { ...initialTracks()[0]!.fx } });
-    expect(p).toEqual({ deessGain: -0, compThreshold: -0, compRatio: 1, makeup: 1, limitThreshold: 0 });
+    expect(p).toEqual({ deessGain: -0, compThreshold: -0, compRatio: 1, makeup: 1, limitThreshold: -1.5 });
   });
 });

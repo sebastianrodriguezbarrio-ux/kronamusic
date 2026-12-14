@@ -317,8 +317,8 @@ export function trackChainParams(t: Pick<StudioTrack, "fx">) {
     deessGain: -12 * deess,
     compThreshold: -30 * comp,
     compRatio: 1 + 7 * comp,
-    makeup: 10 ** ((9 * comp) / 20),
-    limitThreshold: limit ? -1 - 11 * limit : 0,
+    makeup: 10 ** ((6 * comp) / 20),
+    limitThreshold: limit ? -1.5 - 10.5 * limit : -1.5,
   };
 }
 export function makeImpulseFor(ctx: BaseAudioContext) { return makeImpulse(ctx); }

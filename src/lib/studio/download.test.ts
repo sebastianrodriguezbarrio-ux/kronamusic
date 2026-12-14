@@ -6,7 +6,7 @@ describe("descarga directa", () => {
     const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:descarga");
     const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { expect(this.download).toBe("Mi voz.wav"); expect(this.href).toBe("blob:descarga"); });
-    await deliverAudio(new Blob(["wav"], { type: "audio/wav" }), "Mi voz.wav");
+    expect(await deliverAudio(new Blob(["wav"], { type: "audio/wav" }), "Mi voz.wav")).toBe("Descargando Mi voz.wav");
     expect(click).toHaveBeenCalledOnce(); expect(create).toHaveBeenCalledOnce(); expect(revoke).not.toHaveBeenCalled();
     vi.advanceTimersByTime(30000); expect(revoke).toHaveBeenCalledWith("blob:descarga");
     vi.restoreAllMocks(); vi.useRealTimers();

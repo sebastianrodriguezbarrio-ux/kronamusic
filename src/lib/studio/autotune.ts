@@ -85,7 +85,16 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
     }
     center += period / ratio;
   }
-  for (let i = 0; i < out.length; i++) out[i] = norm[i]! > 1e-3 ? out[i]! / norm[i]! : input[i]!;
+  // 4) Crossfade (~6 ms) between tuned and untouched audio so voiced/unvoiced edges never click.
+  const glide = Math.max(1, Math.round(sampleRate * 0.006)), w = new Float32Array(out.length);
+  let env = 0;
+  for (let i = 0; i < out.length; i++) { const t = norm[i]! > 0.25 ? 1 : 0; env += (t - env) / glide; w[i] = env; }
+  env = w[out.length - 1] ?? 0;
+  for (let i = out.length - 1; i >= 0; i--) { env += (Math.min(w[i]!, norm[i]! > 0.25 ? 1 : 0) - env) / glide; w[i] = Math.min(w[i]!, Math.max(env, 0)); }
+  for (let i = 0; i < out.length; i++) {
+    const tuned = norm[i]! > 1e-3 ? out[i]! / norm[i]! : input[i]!;
+    out[i] = tuned * w[i]! + input[i]! * (1 - w[i]!);
+  }
   let m = tuneCache.get(input);
   if (!m) { m = new Map(); tuneCache.set(input, m); }
   m.set(cacheKey, out);

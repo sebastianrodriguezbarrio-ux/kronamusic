@@ -16,6 +16,15 @@ import { queueStudioPublication } from "@/lib/studio/session";
 import { openBandLab } from "@/lib/studio/bandlab";
 import { createMasterChain, DEFAULT_MASTER, MASTER_STYLES, type MasterSettings } from "@/lib/studio/mastering";
 import { audioName, deliverAudio } from "@/lib/studio/download";
+/** 80 Hz low-cut on fresh takes: removes air bumps and screen taps before tuning and compression. */
+async function lowCut(buffer: AudioBuffer) {
+  const off = new OfflineAudioContext(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+  const src = off.createBufferSource(), hp = off.createBiquadFilter();
+  hp.type = "highpass"; hp.frequency.value = 80; hp.Q.value = 0.707;
+  src.buffer = buffer; src.connect(hp).connect(off.destination); src.start();
+  return off.startRendering();
+}
+function saveAudio(blob: Blob, name: string) { return deliverAudio(blob, name).then((m) => toast(m), () => toast("No se pudo guardar el audio en el teléfono.")); }
 import { encodeMp3 } from "@/lib/krona/audio-conversion";
 import { deleteLocalSong, listLocalSongs, saveLocalSong, type LocalSong } from "@/lib/studio/localSongs";
 
@@ -271,7 +280,7 @@ export function KronaStudio() {
     if (!file || !track) return;
     const id = track.id;
     try {
-      const buffer = await ctx().decodeAudioData(await file.arrayBuffer());
+      const buffer = await lowCut(await ctx().decodeAudioData(await file.arrayBuffer());
       if (!mounted.current) return;
       update(id, { buffer, fileName: file.name, offset: 0 });
       if (id === "track-0") void detectKey(buffer);
@@ -282,17 +291,17 @@ export function KronaStudio() {
     if (recording) { recorder.current?.stop(); return; }
     if (!track || busy) return;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000, channelCount: 1 } });
       if (!mounted.current) { stream.getTracks().forEach((s) => s.stop()); return; }
       streamRef.current = stream;
-      const chunks: Blob[] = [], rec = new MediaRecorder(stream), offset = cursor, id = track.id;
+      const chunks: Blob[] = [], rec = new MediaRecorder(stream, { audioBitsPerSecond: 256000 }), offset = cursor, id = track.id;
       rec.ondataavailable = (e) => chunks.push(e.data);
       rec.onstop = async () => {
         stream.getTracks().forEach((s) => s.stop()); streamRef.current = null; recorder.current = null;
         if (!mounted.current) return;
         setRecording(false); stop();
         try {
-          const buffer = await ctx().decodeAudioData(await new Blob(chunks, { type: rec.mimeType }).arrayBuffer());
+          const buffer = await lowCut(await ctx().decodeAudioData(await new Blob(chunks, { type: rec.mimeType }).arrayBuffer()));
           if (mounted.current) update(id, { buffer, offset, fileName: "Grabación" });
         } catch { if (mounted.current) toast("No se pudo guardar la toma."); }
       };
@@ -342,7 +351,7 @@ export function KronaStudio() {
   async function loadSong(song: LocalSong) {
     stop(); setBusy("Abriendo canción…");
     try {
-      const buffer = await ctx().decodeAudioData(await song.blob.arrayBuffer());
+      const buffer = await lowCut(await ctx().decodeAudioData(await song.blob.arrayBuffer());
       const next = initialTracks(); next[0] = { ...next[0]!, buffer, gain: 1, fileName: audioName(song.title, "wav") };
       setHistory((h) => pushHistory(h, { tracks, mastering })); setTracks(next); setTitle(song.title); setMastering(DEFAULT_MASTER); setOutput(null); setCursor(0); setLibraryOpen(false); setView("studio");
       toast("Mezcla cargada en Beat. No recupera las pistas separadas.");
@@ -361,7 +370,7 @@ export function KronaStudio() {
     finally { if (mounted.current) setBusy(""); }
   }
   function download() {
-    if (output) void deliverAudio(encodeStereoWav(output), audioName(title, "wav"));
+    if (output) void saveAudio(encodeStereoWav(output), audioName(title, "wav"));
   }
   function launch() {
     if (!output) return;
@@ -401,7 +410,7 @@ export function KronaStudio() {
       <input aria-label={`Nombre de ${song.title}`} defaultValue={song.title} maxLength={80} onBlur={(e) => { if (e.target.value !== song.title) void renameSong(song, e.target.value); }} className="w-full rounded-lg bg-background p-2 font-bold" />
       <p className="text-xs text-muted-foreground">{fmt(song.seconds)} · {new Date(song.createdAt).toLocaleDateString("es")}</p>
       <LibraryAudio blob={song.blob} title={song.title} />
-      <div className="flex flex-wrap gap-2"><KButton variant="soft" disabled={!!busy} onClick={() => void deliverAudio(song.blob, audioName(song.title, "wav"))}>Descargar WAV</KButton>{song.mp3 && <KButton variant="soft" onClick={() => void deliverAudio(song.mp3!, audioName(song.title, "mp3"))}>Descargar MP3</KButton>}<KButton variant="soft" disabled={!!busy} onClick={() => void loadSong(song)}>Cargar mezcla</KButton><KButton variant="ghost" disabled={!!busy} onClick={() => setDeleteSong(song)}>Eliminar</KButton></div>
+      <div className="flex flex-wrap gap-2"><KButton variant="soft" disabled={!!busy} onClick={() => void saveAudio(song.blob, audioName(song.title, "wav"))}>Descargar WAV</KButton>{song.mp3 && <KButton variant="soft" onClick={() => void saveAudio(song.mp3!, audioName(song.title, "mp3"))}>Descargar MP3</KButton>}<KButton variant="soft" disabled={!!busy} onClick={() => void loadSong(song)}>Cargar mezcla</KButton><KButton variant="ghost" disabled={!!busy} onClick={() => setDeleteSong(song)}>Eliminar</KButton></div>
     </div>)}
   </div>;
   if (view === "export") return <div className="flex h-full flex-col gap-5 overflow-y-auto px-5 py-4 pb-8 [&>*]:shrink-0">
@@ -419,7 +428,7 @@ export function KronaStudio() {
     <div role="status" className="rounded-2xl border border-primary/30 bg-primary/10 p-4 text-center text-sm font-semibold text-primary">{busy || (output ? "Mezcla lista ✓ 100%" : "Sin mezcla")}</div>
     <KButton disabled={!output || !!busy} onClick={launch}><Rocket className="size-5" /> Lanzar tema →</KButton>
     <KButton variant="soft" disabled={!output || !!busy} onClick={download}><Download className="size-4" /> Descargar WAV</KButton>
-    <KButton variant="soft" disabled={!mp3 || !!busy} onClick={() => mp3 && void deliverAudio(mp3, audioName(title, "mp3"))}>Descargar MP3</KButton>
+    <KButton variant="soft" disabled={!mp3 || !!busy} onClick={() => mp3 && void saveAudio(mp3, audioName(title, "mp3"))}>Descargar MP3</KButton>
     <KButton disabled={!output || !mp3 || !!busy || !title.trim()} onClick={() => void saveMix()}>Guardar en biblioteca</KButton>
     <KButton variant="ghost" disabled={!!busy} onClick={() => setLibraryOpen(true)}>Mi biblioteca ({library.length})</KButton>
     <p className="text-center text-xs text-muted-foreground">Podrás revisar título y portada antes de publicar. La Liga requiere una inscripción activa y un tema nuevo.</p>
