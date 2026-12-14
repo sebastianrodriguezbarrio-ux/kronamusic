@@ -24,7 +24,6 @@ async function lowCut(buffer: AudioBuffer) {
   src.buffer = buffer; src.connect(hp).connect(off.destination); src.start();
   return off.startRendering();
 }
-function saveAudio(blob: Blob, name: string) { return deliverAudio(blob, name).then((m) => toast(m), () => toast("No se pudo guardar el audio en el teléfono.")); }
 import { encodeMp3 } from "@/lib/krona/audio-conversion";
 import { deleteLocalSong, listLocalSongs, saveLocalSong, type LocalSong } from "@/lib/studio/localSongs";
 
@@ -52,6 +51,7 @@ function PitchGraph({ points, cursor, offset }: { points: PitchPoint[]; cursor: 
 
 export function KronaStudio() {
   const { setStudioOpen, toast, user } = useKrona();
+  const saveAudio = (blob: Blob, name: string) => deliverAudio(blob, name).then((m) => toast(m), () => toast("No se pudo guardar el audio en el teléfono."));
   const [tracks, setTracks] = useState<StudioTrack[]>(initialTracks);
   const [selected, setSelected] = useState("track-0");
   const [title, setTitle] = useState("Mi Tema 01");
@@ -280,7 +280,7 @@ export function KronaStudio() {
     if (!file || !track) return;
     const id = track.id;
     try {
-      const buffer = await lowCut(await ctx().decodeAudioData(await file.arrayBuffer());
+      const buffer = await ctx().decodeAudioData(await file.arrayBuffer());
       if (!mounted.current) return;
       update(id, { buffer, fileName: file.name, offset: 0 });
       if (id === "track-0") void detectKey(buffer);
@@ -351,7 +351,7 @@ export function KronaStudio() {
   async function loadSong(song: LocalSong) {
     stop(); setBusy("Abriendo canción…");
     try {
-      const buffer = await lowCut(await ctx().decodeAudioData(await song.blob.arrayBuffer());
+      const buffer = await ctx().decodeAudioData(await song.blob.arrayBuffer());
       const next = initialTracks(); next[0] = { ...next[0]!, buffer, gain: 1, fileName: audioName(song.title, "wav") };
       setHistory((h) => pushHistory(h, { tracks, mastering })); setTracks(next); setTitle(song.title); setMastering(DEFAULT_MASTER); setOutput(null); setCursor(0); setLibraryOpen(false); setView("studio");
       toast("Mezcla cargada en Beat. No recupera las pistas separadas.");
