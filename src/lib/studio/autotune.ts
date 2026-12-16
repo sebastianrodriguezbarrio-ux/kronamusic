@@ -8,6 +8,9 @@ const SCALES: Record<Scale, number[]> = {
   menor: [0, 2, 3, 5, 7, 8, 10],
 };
 
+/** Pitch classes (0..11) allowed by a key and scale. */
+export function scaleNotes(key: number, scale: Scale): number[] { return SCALES[scale].map((n) => (n + key) % 12); }
+
 /** Nearest in-scale frequency for a detected frequency (key = root 0..11, C = 0). */
 export function snapFrequency(freq: number, key = 0, scale: Scale = "cromatica"): number {
   if (!(freq > 0)) return freq;
@@ -50,34 +53,63 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
     for (let i = 0; i < small.length; i++) small[i] = input[start + i * dec]!;
     raw[f] = detectPitch(small, sampleRate / dec);
   }
-  // 2) median filter removes octave glitches
-  const med = new Float32Array(frames);
+  // 2) median filter removes glitches; a wider median folds octave errors back
+  // (a frame read one octave low is what made a deep "shadow voice").
+  const near = new Float32Array(frames), med = new Float32Array(frames);
   for (let f = 0; f < frames; f++) {
     const w: number[] = [];
     for (let k = f - 2; k <= f + 2; k++) if (k >= 0 && k < frames && raw[k]! > 0) w.push(raw[k]!);
-    med[f] = raw[f]! > 0 && w.length ? w.sort((a, b) => a - b)[w.length >> 1]! : 0;
+    near[f] = raw[f]! > 0 && w.length ? w.sort((a, b) => a - b)[w.length >> 1]! : 0;
   }
-  // 3) Align grains to input pitch epochs; synthesis spacing sets the new pitch.
+  for (let f = 0; f < frames; f++) {
+    let v = near[f]!;
+    if (v > 0) {
+      const w: number[] = [];
+      for (let k = Math.max(0, f - 30); k <= Math.min(frames - 1, f + 30); k++) if (near[k]! > 0) w.push(near[k]!);
+      const ref = w.sort((a, b) => a - b)[w.length >> 1]!;
+      while (v < ref * 0.62) v *= 2;
+      while (v > ref * 1.62) v /= 2;
+    }
+    med[f] = v;
+  }
   const amount = Math.max(0, Math.min(1, strength));
   if (!amount || !frames) return input.slice();
+  const freqAt = (pos: number) => {
+    const v = med[Math.max(0, Math.min(frames - 1, Math.round((pos - size / 2) / hop)))] ?? 0;
+    return v >= 70 && v <= 1000 ? v : 0;
+  };
+  // 3) Chained pitch marks: each mark is searched one period after the previous one,
+  // so grains never hop between two similar peaks of the same cycle.
+  const marks: number[] = [];
+  for (let pos = 0, last = -1; pos < input.length;) {
+    const freq = freqAt(pos);
+    if (!freq) { pos += hop; last = -1; continue; }
+    const period = sampleRate / freq;
+    const chained = last >= 0 && pos - last < 2 * period;
+    const lo = Math.round(chained ? last + period * 0.75 : pos), hi = Math.min(input.length, Math.round(chained ? last + period * 1.25 : pos + period));
+    if (lo >= hi) break;
+    let mark = lo, peak = -Infinity;
+    for (let i = lo; i < hi; i++) if (input[i]! > peak) { peak = input[i]!; mark = i; }
+    marks.push(mark); last = mark; pos = mark + 1;
+  }
+  // Synthesis spacing sets the new pitch; every grain is copied from its nearest mark.
   const speed = amount >= 0.9 ? 1 : 0.08 + 0.65 * amount;
   const out = new Float32Array(input.length);
   const norm = new Float32Array(input.length);
-  let ratio = 1;
-  for (let center = 0; center < input.length;) {
-    const f = Math.max(0, Math.min(frames - 1, Math.round((center - size / 2) / hop)));
-    const freq = med[f] ?? 0;
-    if (!freq || freq < 70 || freq > 1000) { center += hop; ratio = 1; continue; }
+  let ratio = 1, j = 0, fresh = true;
+  for (let center = 0; center < input.length && marks.length;) {
+    const freq = freqAt(center);
+    if (!freq) { center += hop; ratio = 1; fresh = true; continue; }
     const period = sampleRate / freq;
+    while (j + 1 < marks.length && Math.abs(marks[j + 1]! - center) <= Math.abs(marks[j]! - center)) j++;
+    const epoch = marks[j]!;
+    if (Math.abs(epoch - center) > 1.5 * period) { center += period; fresh = true; continue; }
+    if (fresh) { center = epoch; fresh = false; }
     const target = 2 ** (Math.log2(snapFrequency(freq, key, scale) / freq) * amount);
     ratio += (target - ratio) * speed;
-    let epoch = Math.round(center), peak = -Infinity;
-    for (let i = Math.max(0, Math.round(center - period / 2)); i < Math.min(input.length, center + period / 2); i++) {
-      if (input[i]! > peak) { peak = input[i]!; epoch = i; }
-    }
-    const radius = Math.ceil(period);
+    const radius = Math.ceil(period), at = Math.round(center);
     for (let i = -radius; i <= radius; i++) {
-      const dest = Math.round(center) + i, src = epoch + i;
+      const dest = at + i, src = epoch + i;
       if (dest < 0 || dest >= input.length || src < 0 || src >= input.length) continue;
       const weight = 0.5 + 0.5 * Math.cos(Math.PI * i / radius);
       out[dest] = out[dest]! + input[src]! * weight;

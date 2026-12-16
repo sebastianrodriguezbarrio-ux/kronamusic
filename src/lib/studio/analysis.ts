@@ -5,11 +5,14 @@ import type { PitchPoint } from "./pitchCurve";
 /** One disposable worker per job, never imported or instantiated during SSR. */
 export function analyzeAudio<T extends BeatKey | PitchPoint[] | Float32Array | null>(
   task: "key" | "tune" | "curve", samples: Float32Array, sampleRate: number,
-  options: { key?: number; scale?: Scale; strength?: number } = {},
+  options: { key?: number; scale?: Scale; strength?: number } = {}, signal?: AbortSignal,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new Error("Cancelado")); return; }
     const worker = new Worker(new URL("./analysis.worker.ts", import.meta.url), { type: "module" });
     const copy = samples.slice();
+    // A newer knob position makes this job useless: stop it so it does not compete for the CPU.
+    signal?.addEventListener("abort", () => { worker.terminate(); reject(new Error("Cancelado")); }, { once: true });
     worker.onmessage = (event: MessageEvent<{ result: T; error?: string }>) => {
       worker.terminate();
       if (event.data.error) reject(new Error(event.data.error));

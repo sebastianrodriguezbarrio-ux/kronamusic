@@ -43,3 +43,13 @@ describe("transiciones sin chasquidos", () => {
     expect(maxJump).toBeLessThan(0.2);
   });
 });
+
+describe("sin voz grave de fondo", () => {
+  it("una voz con dos picos por ciclo no genera una sombra una octava abajo", () => {
+    const sr = 44100, n = sr, x = new Float32Array(n);
+    for (let i = 0; i < n; i++) x[i] = 0.4 * Math.sin(2 * Math.PI * 215 * i / sr) + 0.39 * Math.sin(2 * Math.PI * 430 * i / sr + 0.4);
+    const y = autotune(x, sr, { strength: 1 });
+    const level = (f: number) => { let re = 0, im = 0; for (let i = 8000; i < 36000; i++) { re += y[i]! * Math.cos(2 * Math.PI * f * i / sr); im += y[i]! * Math.sin(2 * Math.PI * f * i / sr); } return Math.hypot(re, im); };
+    expect(level(110) / level(220)).toBeLessThan(0.05);
+  });
+});

@@ -67,3 +67,10 @@ describe("estudio multipista", () => {
     expect(p).toEqual({ deessGain: -0, compThreshold: -0, compRatio: 1, makeup: 1, limitThreshold: -1.5 });
   });
 });
+describe("techo de la mezcla final", () => {
+  it("baja una mezcla que pasa de -1 dB y no toca una que ya cabe", async () => {
+    const { ceilingGain } = await import("./multitrack");
+    expect(1.288 * ceilingGain(1.288)).toBeCloseTo(0.89, 5);
+    expect(ceilingGain(0.5)).toBe(1);
+  });
+});

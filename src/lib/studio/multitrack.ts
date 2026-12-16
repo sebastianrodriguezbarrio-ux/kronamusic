@@ -222,37 +222,56 @@ export async function renderSession(
   await prepareTrackProcessors(ctx);
   const master = createMasterChain(ctx, ctx.destination);
   master.apply(mastering);
+  const reverb = createReverbBus(ctx, master.input);
   for (const original of selected) {
     const t = { ...original, fx: effectiveFx(original.fx, original.id === "track-0") };
     if (!t.buffer) continue;
     let buffer = t.buffer;
     if (t.fx.tune > 0) {
-      buffer = ctx.createBuffer(t.buffer.numberOfChannels, t.buffer.length, t.buffer.sampleRate);
-      for (let c = 0; c < t.buffer.numberOfChannels; c++)
-        buffer.copyToChannel(
-          new Float32Array(
-            background ? await analyzeAudio<Float32Array>("tune", t.buffer.getChannelData(c), t.buffer.sampleRate, {
-              key, scale, strength: t.fx.tune,
-            }) : autotune(t.buffer.getChannelData(c), t.buffer.sampleRate, {
-              key,
-              scale,
-              strength: t.fx.tune,
-            }),
-          ),
-          c,
-        );
+      const mono = monoMix(t.buffer), options = { key, scale, strength: t.fx.tune };
+      buffer = tunedCopy(ctx, t.buffer, background
+        ? await analyzeAudio<Float32Array>("tune", mono, t.buffer.sampleRate, options)
+        : autotune(mono, t.buffer.sampleRate, options));
     }
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    const chain = createTrackChain(ctx, master.input, makeImpulse(ctx));
+    const chain = createTrackChain(ctx, master.input, reverb.input);
     chain.apply(t);
     source.connect(chain.input);
     source.start(t.offset);
   }
-  return ctx.startRendering();
+  return safeCeiling(await ctx.startRendering());
+}
+/** One voice in, one voice out: tuning each stereo side separately sounded like two singers. */
+export function monoMix(buffer: AudioBuffer): Float32Array {
+  const mono = new Float32Array(buffer.length);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < mono.length; i++) mono[i] = mono[i]! + data[i]! / buffer.numberOfChannels;
+  }
+  return mono;
+}
+export function tunedCopy(ctx: BaseAudioContext, like: AudioBuffer, samples: Float32Array): AudioBuffer {
+  const out = ctx.createBuffer(like.numberOfChannels, like.length, like.sampleRate);
+  for (let c = 0; c < like.numberOfChannels; c++) out.copyToChannel(new Float32Array(samples), c);
+  return out;
+}
+/** Scale factor that keeps a finished mix under -1 dBFS without distorting it. */
+export function ceilingGain(peak: number, ceiling = 0.89): number { return peak > ceiling ? ceiling / peak : 1; }
+function safeCeiling(buffer: AudioBuffer): AudioBuffer {
+  let peak = 0;
+  for (let c = 0; c < buffer.numberOfChannels; c++) for (const n of buffer.getChannelData(c)) if (Math.abs(n) > peak) peak = Math.abs(n);
+  const gain = ceilingGain(peak);
+  if (gain < 1) for (let c = 0; c < buffer.numberOfChannels; c++) { const data = buffer.getChannelData(c); for (let i = 0; i < data.length; i++) data[i] = data[i]! * gain; }
+  return buffer;
+}
+/** One shared reverb for every track: a convolver per track made phones stutter. */
+export function createReverbBus(ctx: BaseAudioContext, destination: AudioNode) {
+  const input = ctx.createConvolver(); input.buffer = makeImpulse(ctx); input.connect(destination);
+  return { input, disconnect() { input.disconnect(); } };
 }
 /** De-esser, EQ, compressor, limiter, delay and reverb; shared by live playback and export. */
-export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, impulse: AudioBuffer) {
+export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, reverbBus: AudioNode) {
   const input = ctx.createGain();
   const gate = new AudioWorkletNode(ctx, "krona-gate");
   const saturation = ctx.createWaveShaper();
@@ -282,9 +301,8 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
   const left = ctx.createStereoPanner(), right = ctx.createStereoPanner(); left.pan.value = -1; right.pan.value = 1;
   const doubleWet = ctx.createGain();
   limiter.connect(doubleLeft).connect(left).connect(doubleWet); limiter.connect(doubleRight).connect(right).connect(doubleWet); doubleWet.connect(gain);
-  const reverb = ctx.createConvolver(); reverb.buffer = impulse;
   const reverbWet = ctx.createGain();
-  limiter.connect(reverb).connect(reverbWet).connect(gain);
+  limiter.connect(reverbWet).connect(reverbBus);
   const delay = ctx.createDelay(2), feedback = ctx.createGain(), delayWet = ctx.createGain();
   limiter.connect(delay).connect(feedback).connect(delay);
   delay.connect(delayWet).connect(gain);
@@ -294,7 +312,9 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
   };
   return {
     input,
-    disconnect() { for (const n of [input, gate, saturation, satDry, satWet, satOut, phoneLow, phoneHigh, phoneDry, phoneWet, phoneOut, doubleLeft, doubleRight, left, right, doubleWet, deess, low, mid, high, comp, makeup, limiter, gain, pan, reverb, reverbWet, delay, feedback, delayWet]) n.disconnect(); },
+    /** Live gain reduction of the compressor in dB (0 or negative). */
+    reduction: () => comp.reduction,
+    disconnect() { for (const n of [input, gate, saturation, satDry, satWet, satOut, phoneLow, phoneHigh, phoneDry, phoneWet, phoneOut, doubleLeft, doubleRight, left, right, doubleWet, deess, low, mid, high, comp, makeup, limiter, gain, pan, reverbWet, delay, feedback, delayWet]) n.disconnect(); },
     apply(original: Pick<StudioTrack, "fx" | "gain" | "pan">) {
       const t = { ...original, fx: effectiveFx(original.fx) };
       const p = trackChainParams(t);
@@ -304,7 +324,7 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
       set(doubleWet.gain, (t.fx.doubler ?? 0) * 0.35);
       set(deess.gain, p.deessGain); set(low.gain, t.fx.low); set(mid.gain, t.fx.mid); set(high.gain, t.fx.high);
       set(comp.threshold, p.compThreshold); set(comp.ratio, p.compRatio); set(makeup.gain, p.makeup);
-      set(limiter.threshold, p.limitThreshold); set(reverbWet.gain, t.fx.reverb);
+      set(limiter.threshold, p.limitThreshold); set(reverbWet.gain, t.fx.reverb * t.gain);
       set(delay.delayTime, t.fx.delayTime); set(feedback.gain, Math.min(0.85, t.fx.delayFeedback)); set(delayWet.gain, t.fx.delayMix);
       set(gain.gain, t.gain); set(pan.pan, t.pan);
     },
@@ -321,7 +341,6 @@ export function trackChainParams(t: Pick<StudioTrack, "fx">) {
     limitThreshold: limit ? -1.5 - 10.5 * limit : -1.5,
   };
 }
-export function makeImpulseFor(ctx: BaseAudioContext) { return makeImpulse(ctx); }
 /** Undo/redo stacks; capped so long sessions do not keep every buffer forever. */
 export interface History<T> { past: T[]; future: T[] }
 export function pushHistory<T>(h: History<T>, current: T, limit = 40): History<T> {

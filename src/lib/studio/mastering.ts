@@ -28,6 +28,7 @@ export function createMasterChain(ctx: BaseAudioContext, destination: AudioNode)
     const p = masterParams(settings);
     set(low.gain, p.low); set(mid.gain, p.mid); set(high.gain, p.high);
     set(comp.threshold, p.threshold); set(comp.ratio, p.ratio); set(gain.gain, p.gain);
-    set(limiter.threshold, p.limited ? -1.5 : 0); set(limiter.ratio, p.limited ? 20 : 1);
+    // "Original" keeps its sound but still gets a safety ceiling so peaks never clip.
+    set(limiter.threshold, p.limited ? -1.5 : -1); set(limiter.ratio, 20);
   }, disconnect() { for (const n of [input, low, mid, high, comp, gain, limiter]) n.disconnect(); } };
 }
