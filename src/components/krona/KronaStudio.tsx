@@ -8,7 +8,7 @@ import { StudioTimeline } from "./StudioTimeline";
 import { cn } from "@/lib/utils";
 import { useKrona } from "@/lib/krona/store";
 import { NOTE_NAMES, type Scale } from "@/lib/studio/autotune";
-import { PRESETS, effectiveFx, prepareTrackProcessors, audibleTracks, createTrackChain, encodeStereoWav, initialTracks, makeImpulseFor, mixDuration, pushHistory, redoHistory, renderSession, undoHistory, type FxModule, type History, type PresetId, type StudioTrack } from "@/lib/studio/multitrack";
+import { PRESETS, effectiveFx, prepareTrackProcessors, audibleTracks, createTrackChain, encodeStereoWav, initialTracks, createReverbBus, monoMix, tunedCopy, mixDuration, pushHistory, redoHistory, renderSession, undoHistory, type FxModule, type History, type PresetId, type StudioTrack } from "@/lib/studio/multitrack";
 import { analyzeAudio } from "@/lib/studio/analysis";
 import type { BeatKey } from "@/lib/studio/keyDetection";
 import type { PitchPoint } from "@/lib/studio/pitchCurve";
@@ -107,7 +107,7 @@ export function KronaStudio() {
   const lastEdit = useRef({ key: "", at: 0 });
   const chains = useRef(new Map<string, ReturnType<typeof createTrackChain>>());
   const tuned = useRef(new Map<string, { src: AudioBuffer; tune: number; key: number; scale: Scale; out: AudioBuffer }>());
-  const impulse = useRef<AudioBuffer | null>(null);
+  const reverbBus = useRef<ReturnType<typeof createReverbBus> | null>(null);
   const duration = Math.max(16, mixDuration(tracks) + 3);
   const track = tracks.find((t) => t.id === selected) ?? tracks[0];
   const ctx = () => (ctxRef.current ??= new AudioContext());
@@ -122,6 +122,7 @@ export function KronaStudio() {
     sources.current.forEach((s) => { s.source.disconnect(); s.envelope.disconnect(); }); sources.current.clear();
     chains.current.forEach((c) => c.disconnect());
     chains.current.clear();
+    reverbBus.current?.disconnect(); reverbBus.current = null;
     masterRef.current?.disconnect(); masterRef.current = null;
     cancelAnimationFrame(raf.current);
     if (mounted.current) setPlaying(false);
@@ -175,9 +176,7 @@ export function KronaStudio() {
     if (!t.buffer || t.fx.tune <= 0) return t.buffer;
     const c = tuned.current.get(t.id);
     if (c && c.src === t.buffer && c.tune === t.fx.tune && c.key === key && c.scale === scale) return c.out;
-    const out = ctx().createBuffer(t.buffer.numberOfChannels, t.buffer.length, t.buffer.sampleRate);
-    for (let ch = 0; ch < t.buffer.numberOfChannels; ch++)
-      out.copyToChannel(new Float32Array(await analyzeAudio<Float32Array>("tune", t.buffer.getChannelData(ch), t.buffer.sampleRate, { key, scale, strength: t.fx.tune })), ch);
+    const out = tunedCopy(ctx(), t.buffer, await analyzeAudio<Float32Array>("tune", monoMix(t.buffer), t.buffer.sampleRate, { key, scale, strength: t.fx.tune }));
     tuned.current.set(t.id, { src: t.buffer, tune: t.fx.tune, key, scale, out });
     return out;
   }
@@ -204,13 +203,13 @@ export function KronaStudio() {
       const t0 = ac.currentTime + 0.05;
       clock.current = { from, at: t0 };
       const master = createMasterChain(ac, ac.destination); master.apply(masterValue.current); masterRef.current = master;
-      impulse.current ??= makeImpulseFor(ac);
+      const reverb = createReverbBus(ac, master.input); reverbBus.current = reverb;
       const mixEnd = mixDuration(sel);
       const out = sel.length ? { duration: mixEnd } : null;
       sel.forEach((t, i) => {
         const buf = buffers[i];
         if (!buf || from >= t.offset + buf.duration) return;
-        const chain = createTrackChain(ac, master.input, impulse.current!); chain.apply(t); chains.current.set(t.id, chain);
+        const chain = createTrackChain(ac, master.input, reverb.input); chain.apply(t); chains.current.set(t.id, chain);
         const src = ac.createBufferSource(), envelope = ac.createGain(); src.buffer = buf; src.connect(envelope).connect(chain.input);
         sources.current.set(t.id, { source: src, envelope });
         const delay = Math.max(0, t.offset - from);
