@@ -6,6 +6,10 @@
 - [ ] Biblioteca: reproducción estable y descargas WAV/MP3.
 - [ ] Pruebas de efectos y revisión en navegador.
 
+# Estudio: pendientes del día anterior
+- [x] Controles de grabación abajo, carátulas propias por efecto, cancelar afinación anterior y ajuste de retraso al grabar.
+- [ ] Escuchar el ajuste de retraso en un teléfono real (depende del modelo; requiere dispositivo).
+
 # Mejoras actuales del estudio
 - [x] Optimizar cambios de AutoPitch sin parar la escucha durante el cálculo.
 - [x] EQ de pista en Efectos y EQ/masterización general en escucha y exportación.
