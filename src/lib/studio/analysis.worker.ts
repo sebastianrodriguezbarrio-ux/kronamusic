@@ -4,13 +4,13 @@ import { pitchCurve } from "./pitchCurve";
 
 self.onmessage = (event: MessageEvent<{
   id: number; task: "key" | "tune" | "curve"; samples: Float32Array; sampleRate: number;
-  key?: number; scale?: Scale; strength?: number;
+  key?: number; scale?: Scale; strength?: number; shift?: number;
 }>) => {
-  const { id, task, samples, sampleRate, key = 0, scale = "cromatica", strength = 0 } = event.data;
+  const { id, task, samples, sampleRate, key = 0, scale = "cromatica", strength = 0, shift = 0 } = event.data;
   try {
     const result = task === "key" ? detectBeatKey(samples, sampleRate)
       : task === "curve" ? pitchCurve(samples, sampleRate, key, scale)
-      : autotune(samples, sampleRate, { key, scale, strength });
+      : autotune(samples, sampleRate, { key, scale, strength, shift });
     if (result instanceof Float32Array) self.postMessage({ id, result }, { transfer: [result.buffer] });
     else self.postMessage({ id, result });
   } catch { self.postMessage({ id, error: "No se pudo analizar el audio." }); }

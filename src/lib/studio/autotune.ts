@@ -37,10 +37,11 @@ export function detectPitch(buf: Float32Array, sampleRate: number): number {
 const tuneCache = new WeakMap<Float32Array, Map<string, Float32Array>>();
 
 /** Pitch-synchronous overlap-add preserves duration while changing vocal pitch.
- * Hard mode locks immediately; natural mode glides. No live microphone monitor. */
-export function autotune(input: Float32Array, sampleRate: number, opts: { key?: number; scale?: Scale; strength?: number } = {}): Float32Array {
-  const { key = 0, scale = "cromatica", strength = 1 } = opts;
-  const cacheKey = `${key}|${scale}|${strength}|${sampleRate}`;
+ * Hard mode locks immediately; natural mode glides. No live microphone monitor.
+ * `shift` transposes the voice in semitones (+12 / -12 octave layers) keeping its duration. */
+export function autotune(input: Float32Array, sampleRate: number, opts: { key?: number; scale?: Scale; strength?: number; shift?: number } = {}): Float32Array {
+  const { key = 0, scale = "cromatica", strength = 1, shift = 0 } = opts;
+  const cacheKey = `${key}|${scale}|${strength}|${shift}|${sampleRate}`;
   const hit = tuneCache.get(input)?.get(cacheKey);
   if (hit) return hit;
   const size = 2048, hop = 512, dec = 4;
@@ -73,7 +74,8 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
     med[f] = v;
   }
   const amount = Math.max(0, Math.min(1, strength));
-  if (!amount || !frames) return input.slice();
+  const transpose = 2 ** (shift / 12), down = transpose < 1;
+  if ((!amount && !shift) || !frames) return input.slice();
   const freqAt = (pos: number) => {
     const v = med[Math.max(0, Math.min(frames - 1, Math.round((pos - size / 2) / hop)))] ?? 0;
     return v >= 70 && v <= 1000 ? v : 0;
@@ -96,16 +98,18 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
   const speed = amount >= 0.9 ? 1 : 0.08 + 0.65 * amount;
   const out = new Float32Array(input.length);
   const norm = new Float32Array(input.length);
-  let ratio = 1, j = 0, fresh = true;
+  // Lowered voices leave gaps between grains; `span` marks them as voiced so the raw take never leaks in.
+  const span = down ? new Uint8Array(input.length) : null;
+  let ratio = transpose, j = 0, fresh = true;
   for (let center = 0; center < input.length && marks.length;) {
     const freq = freqAt(center);
-    if (!freq) { center += hop; ratio = 1; fresh = true; continue; }
+    if (!freq) { center += hop; ratio = transpose; fresh = true; continue; }
     const period = sampleRate / freq;
     while (j + 1 < marks.length && Math.abs(marks[j + 1]! - center) <= Math.abs(marks[j]! - center)) j++;
     const epoch = marks[j]!;
     if (Math.abs(epoch - center) > 1.5 * period) { center += period; fresh = true; continue; }
     if (fresh) { center = epoch; fresh = false; }
-    const target = 2 ** (Math.log2(snapFrequency(freq, key, scale) / freq) * amount);
+    const target = 2 ** (Math.log2(snapFrequency(freq, key, scale) / freq) * amount) * transpose;
     ratio += (target - ratio) * speed;
     const radius = Math.ceil(period), at = Math.round(center);
     for (let i = -radius; i <= radius; i++) {
@@ -115,16 +119,18 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
       out[dest] = out[dest]! + input[src]! * weight;
       norm[dest] = norm[dest]! + weight;
     }
+    span?.fill(1, Math.max(0, at - radius), Math.min(input.length, at + Math.ceil(period / ratio)));
     center += period / ratio;
   }
   // 4) Crossfade (~6 ms) between tuned and untouched audio so voiced/unvoiced edges never click.
   const glide = Math.max(1, Math.round(sampleRate * 0.006)), w = new Float32Array(out.length);
+  const voiced = (i: number) => (span ? span[i] === 1 : norm[i]! > 0.25) ? 1 : 0;
   let env = 0;
-  for (let i = 0; i < out.length; i++) { const t = norm[i]! > 0.25 ? 1 : 0; env += (t - env) / glide; w[i] = env; }
+  for (let i = 0; i < out.length; i++) { env += (voiced(i) - env) / glide; w[i] = env; }
   env = w[out.length - 1] ?? 0;
-  for (let i = out.length - 1; i >= 0; i--) { env += (Math.min(w[i]!, norm[i]! > 0.25 ? 1 : 0) - env) / glide; w[i] = Math.min(w[i]!, Math.max(env, 0)); }
+  for (let i = out.length - 1; i >= 0; i--) { env += (Math.min(w[i]!, voiced(i)) - env) / glide; w[i] = Math.min(w[i]!, Math.max(env, 0)); }
   for (let i = 0; i < out.length; i++) {
-    const tuned = norm[i]! > 1e-3 ? out[i]! / norm[i]! : input[i]!;
+    const tuned = span ? out[i]! / Math.max(norm[i]!, 1) : norm[i]! > 1e-3 ? out[i]! / norm[i]! : input[i]!;
     out[i] = tuned * w[i]! + input[i]! * (1 - w[i]!);
   }
   let m = tuneCache.get(input);

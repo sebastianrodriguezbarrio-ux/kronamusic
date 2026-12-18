@@ -6,6 +6,13 @@ import { createMasterChain, DEFAULT_MASTER, type MasterSettings } from "./master
 export type PresetId = "dry" | "trap" | "clean" | "space" | "warm";
 export type FxModule = "tune" | "eq" | "gate" | "saturation" | "doubler" | "phone" | "deess" | "comp" | "limit" | "delayMix" | "reverb";
 export interface TrackFx {
+  /** Reverb: seconds before the room opens, room blend 0..1, low-cut in Hz and how much the voice pushes it down. */
+  reverbPre?: number;
+  reverbSize?: number;
+  reverbCut?: number;
+  reverbDuck?: number;
+  /** Voice transposition in semitones (octave layers); part of K-Tune. */
+  pitch?: number;
   gate?: number;
   saturation?: number;
   doubler?: number;
@@ -111,13 +118,21 @@ export function effectiveFx(fx: TrackFx, beat = false): TrackFx {
   for (const id of ["tune", "gate", "saturation", "doubler", "phone", "deess", "comp", "limit", "delayMix", "reverb"] as const)
     if (fx.bypass?.[id]) out[id] = 0;
   if (fx.bypass?.eq) { out.low = 0; out.mid = 0; out.high = 0; }
+  if (beat || fx.bypass?.tune) out.pitch = 0;
   if (beat) out.tune = 0;
   return out;
+}
+/** Whether a voice must go through the tuner (correction, octave layer or both). */
+export function needsTune(fx: TrackFx): boolean { return fx.tune > 0 || !!fx.pitch; }
+/** Level for a fresh take: quiet phone or cable mics are raised towards -6 dB (at most +12 dB) so every
+ * device feeds the gate and compressor alike; hot takes are left alone. */
+export function takeGain(peak: number): number {
+  return peak > 0.01 && peak < 0.5 ? Math.min(4, 0.5 / peak) : 1;
 }
 const readyContexts = new WeakMap<BaseAudioContext, Promise<void>>();
 export function prepareTrackProcessors(ctx: BaseAudioContext): Promise<void> {
   let ready = readyContexts.get(ctx);
-  if (!ready) { ready = ctx.audioWorklet.addModule("/studio-gate.js"); readyContexts.set(ctx, ready); }
+  if (!ready) { ready = ctx.audioWorklet.addModule("/studio-fx.js"); readyContexts.set(ctx, ready); }
   return ready;
 }
 
@@ -131,7 +146,7 @@ export interface StudioTrack {
   pan: number;
   mute: boolean;
   solo: boolean;
-  preset: PresetId;
+  preset: string;
   fx: TrackFx;
 }
 export function initialTracks(): StudioTrack[] {
@@ -194,12 +209,19 @@ export function analyzeNote(samples: Float32Array, sampleRate: number): Detected
   return { note: NOTE_NAMES[index] ?? "C", confidence: best / votes };
 }
 
-function makeImpulse(ctx: BaseAudioContext) {
-  const b = ctx.createBuffer(2, Math.round(ctx.sampleRate * 2), ctx.sampleRate);
+/** Seeded noise room: the same reverb live and in the export, darker as it fades so it sits behind the voice. */
+function makeImpulse(ctx: BaseAudioContext, seconds: number) {
+  const b = ctx.createBuffer(2, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
+  let seed = 0x2f6e2b1 + Math.round(seconds * 1000);
+  const noise = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return seed / 2147483648; };
   for (let c = 0; c < 2; c++) {
     const samples = b.getChannelData(c);
-    for (let i = 0; i < samples.length; i++)
-      samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length) ** 3;
+    let smooth = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / samples.length;
+      smooth += (noise() - smooth) * (0.75 - 0.5 * t);
+      samples[i] = smooth * Math.exp(-6.9 * t);
+    }
   }
   return b;
 }
@@ -213,7 +235,7 @@ export async function renderSession(
   const selected = audibleTracks(tracks);
   if (!selected.length) throw new Error("Activa al menos una pista con audio.");
   const sampleRate = 44100;
-  const tail = selected.some((t) => { const fx = effectiveFx(t.fx); return fx.reverb || fx.delayMix; }) ? 3 : 0;
+  const tail = selected.some((t) => { const fx = effectiveFx(t.fx); return fx.reverb || fx.delayMix; }) ? 4 : 0;
   const ctx = new OfflineAudioContext(
     2,
     Math.ceil((mixDuration(selected) + tail) * sampleRate),
@@ -227,15 +249,15 @@ export async function renderSession(
     const t = { ...original, fx: effectiveFx(original.fx, original.id === "track-0") };
     if (!t.buffer) continue;
     let buffer = t.buffer;
-    if (t.fx.tune > 0) {
-      const mono = monoMix(t.buffer), options = { key, scale, strength: t.fx.tune };
+    if (needsTune(t.fx)) {
+      const mono = monoMix(t.buffer), options = { key, scale, strength: t.fx.tune, shift: t.fx.pitch ?? 0 };
       buffer = tunedCopy(ctx, t.buffer, background
         ? await analyzeAudio<Float32Array>("tune", mono, t.buffer.sampleRate, options)
         : autotune(mono, t.buffer.sampleRate, options));
     }
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    const chain = createTrackChain(ctx, master.input, reverb.input);
+    const chain = createTrackChain(ctx, master.input, reverb);
     chain.apply(t);
     source.connect(chain.input);
     source.start(t.offset);
@@ -265,22 +287,51 @@ function safeCeiling(buffer: AudioBuffer): AudioBuffer {
   if (gain < 1) for (let c = 0; c < buffer.numberOfChannels; c++) { const data = buffer.getChannelData(c); for (let i = 0; i < data.length; i++) data[i] = data[i]! * gain; }
   return buffer;
 }
-/** One shared reverb for every track: a convolver per track made phones stutter. */
-export function createReverbBus(ctx: BaseAudioContext, destination: AudioNode) {
-  const input = ctx.createConvolver(); input.buffer = makeImpulse(ctx); input.connect(destination);
-  return { input, disconnect() { input.disconnect(); } };
+export interface ReverbBus { short: AudioNode; long: AudioNode; key: AudioNode; disconnect(): void }
+/** One shared reverb for every track (a convolver per track made phones stutter): a small and a large room
+ * that each track blends with its size control, followed by the ducker that lets the reverb breathe. */
+export function createReverbBus(ctx: BaseAudioContext, destination: AudioNode): ReverbBus {
+  const short = ctx.createConvolver(), long = ctx.createConvolver(), key = ctx.createGain();
+  short.buffer = makeImpulse(ctx, 0.7); long.buffer = makeImpulse(ctx, 2.4);
+  const duck = new AudioWorkletNode(ctx, "krona-duck", { numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [2] });
+  short.connect(duck, 0, 0); long.connect(duck, 0, 0); key.connect(duck, 0, 1); duck.connect(destination);
+  return { short, long, key, disconnect() { for (const n of [short, long, key, duck]) n.disconnect(); } };
 }
-/** De-esser, EQ, compressor, limiter, delay and reverb; shared by live playback and export. */
-export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, reverbBus: AudioNode) {
-  const input = ctx.createGain();
+const unit = (n: number) => Math.min(1, Math.max(0, n));
+/** Reverb controls of a track turned into send levels: pre-delay, low-cut, room blend and ducking. */
+export function reverbParams(fx: TrackFx, gain = 1) {
+  const size = unit(fx.reverbSize ?? 0.5), level = fx.reverb * gain;
+  return {
+    pre: Math.min(0.15, Math.max(0, fx.reverbPre ?? 0.02)),
+    cut: Math.min(600, Math.max(40, fx.reverbCut ?? 200)),
+    short: level * Math.cos(size * Math.PI / 2),
+    long: level * Math.sin(size * Math.PI / 2),
+    duck: fx.reverb ? unit(fx.reverbDuck ?? 0) : 0,
+  };
+}
+const SERIES = ["gate", "saturation", "phone", "deess", "eq", "comp"] as const;
+const SENDS = ["doubler", "delay", "reverb"] as const;
+export type ChainModule = (typeof SERIES)[number] | (typeof SENDS)[number];
+/** Processors a track really needs. Everything else is left out of the signal path (true bypass),
+ * so an untouched effect costs the phone nothing while mixing. */
+export function activeModules(original: TrackFx): ChainModule[] {
+  const fx = effectiveFx(original);
+  const on: Record<ChainModule, boolean> = {
+    gate: !!fx.gate, saturation: !!fx.saturation, phone: !!fx.phone, deess: !!fx.deess,
+    eq: !!(fx.low || fx.mid || fx.high), comp: !!fx.comp, doubler: !!fx.doubler, delay: !!fx.delayMix, reverb: !!fx.reverb,
+  };
+  return [...SERIES, ...SENDS].filter((id) => on[id]);
+}
+/** Gate, saturation, radio, de-esser, EQ, compressor, limiter, doubler, delay and reverb send; shared by live playback and export. */
+export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, bus: ReverbBus) {
+  const input = ctx.createGain(), pre = ctx.createGain();
   const gate = new AudioWorkletNode(ctx, "krona-gate");
   const saturation = ctx.createWaveShaper();
-  const curve = Float32Array.from({ length: 2048 }, (_, i) => Math.tanh((i / 2047 * 2 - 1) * 3) / Math.tanh(3));
-  saturation.curve = curve;
-  const satDry = ctx.createGain(), satWet = ctx.createGain(), satOut = ctx.createGain();
+  saturation.curve = Float32Array.from({ length: 2048 }, (_, i) => Math.tanh((i / 2047 * 2 - 1) * 3) / Math.tanh(3));
+  const satIn = ctx.createGain(), satDry = ctx.createGain(), satWet = ctx.createGain(), satOut = ctx.createGain();
   const phoneLow = ctx.createBiquadFilter(); phoneLow.type = "highpass"; phoneLow.frequency.value = 350;
   const phoneHigh = ctx.createBiquadFilter(); phoneHigh.type = "lowpass"; phoneHigh.frequency.value = 3200;
-  const phoneDry = ctx.createGain(), phoneWet = ctx.createGain(), phoneOut = ctx.createGain();
+  const phoneIn = ctx.createGain(), phoneDry = ctx.createGain(), phoneWet = ctx.createGain(), phoneOut = ctx.createGain();
   const deess = ctx.createBiquadFilter();
   deess.type = "peaking"; deess.frequency.value = 6500; deess.Q.value = 2;
   const low = ctx.createBiquadFilter(); low.type = "lowshelf"; low.frequency.value = 200;
@@ -291,21 +342,48 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
   const limiter = ctx.createDynamicsCompressor(); limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.001; limiter.release.value = 0.05;
   const gain = ctx.createGain();
   const pan = ctx.createStereoPanner();
-  input.connect(gate);
-  gate.connect(satDry).connect(satOut); gate.connect(saturation).connect(satWet).connect(satOut);
-  satOut.connect(phoneDry).connect(phoneOut); satOut.connect(phoneLow).connect(phoneHigh).connect(phoneWet).connect(phoneOut);
-  phoneOut.connect(deess).connect(low).connect(mid).connect(high).connect(comp).connect(makeup).connect(limiter);
-  limiter.connect(gain).connect(pan).connect(destination);
+  satIn.connect(satDry).connect(satOut); satIn.connect(saturation).connect(satWet).connect(satOut);
+  phoneIn.connect(phoneDry).connect(phoneOut); phoneIn.connect(phoneLow).connect(phoneHigh).connect(phoneWet).connect(phoneOut);
+  low.connect(mid).connect(high); comp.connect(makeup);
+  pre.connect(limiter).connect(gain).connect(pan).connect(destination);
   const doubleLeft = ctx.createDelay(0.1), doubleRight = ctx.createDelay(0.1);
   doubleLeft.delayTime.value = 0.017; doubleRight.delayTime.value = 0.029;
   const left = ctx.createStereoPanner(), right = ctx.createStereoPanner(); left.pan.value = -1; right.pan.value = 1;
   const doubleWet = ctx.createGain();
-  limiter.connect(doubleLeft).connect(left).connect(doubleWet); limiter.connect(doubleRight).connect(right).connect(doubleWet); doubleWet.connect(gain);
-  const reverbWet = ctx.createGain();
-  limiter.connect(reverbWet).connect(reverbBus);
+  doubleLeft.connect(left).connect(doubleWet); doubleRight.connect(right).connect(doubleWet); doubleWet.connect(gain);
+  // Reverb send: low-cut keeps mud out of the room, pre-delay lets the word land before the space opens.
+  const revCut = ctx.createBiquadFilter(); revCut.type = "highpass"; revCut.Q.value = 0.707;
+  const revPre = ctx.createDelay(0.2), sendShort = ctx.createGain(), sendLong = ctx.createGain(), duckKey = ctx.createGain();
+  revCut.connect(revPre); revPre.connect(sendShort).connect(bus.short); revPre.connect(sendLong).connect(bus.long); revPre.connect(duckKey).connect(bus.key);
   const delay = ctx.createDelay(2), feedback = ctx.createGain(), delayWet = ctx.createGain();
-  limiter.connect(delay).connect(feedback).connect(delay);
+  delay.connect(feedback).connect(delay);
   delay.connect(delayWet).connect(gain);
+  const stages: Record<(typeof SERIES)[number], { head: AudioNode; tail: AudioNode }> = {
+    gate: { head: gate, tail: gate }, saturation: { head: satIn, tail: satOut }, phone: { head: phoneIn, tail: phoneOut },
+    deess: { head: deess, tail: deess }, eq: { head: low, tail: high }, comp: { head: comp, tail: makeup },
+  };
+  const sends: Record<(typeof SENDS)[number], AudioNode[]> = { doubler: [doubleLeft, doubleRight], delay: [delay], reverb: [revCut] };
+  let links: [AudioNode, AudioNode][] = [], current: ChainModule[] | null = null, wanted: ChainModule[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wire = (mods: ChainModule[]) => {
+    for (const [from, to] of links) from.disconnect(to);
+    links = [];
+    let last: AudioNode = input;
+    for (const id of SERIES) if (mods.includes(id)) { links.push([last, stages[id].head]); last = stages[id].tail; }
+    links.push([last, pre]);
+    for (const id of SENDS) if (mods.includes(id)) for (const node of sends[id]) links.push([limiter, node]);
+    for (const [from, to] of links) from.connect(to);
+    current = mods;
+  };
+  const inSeries = (mods: ChainModule[]) => mods.filter((id) => (SERIES as readonly string[]).includes(id)).join();
+  /** Swaps processors in and out while the song plays: a few-millisecond dip hides the splice instead of a click. */
+  const route = (mods: ChainModule[]) => {
+    wanted = mods;
+    if (timer || current?.join() === mods.join()) return;
+    if (!current || ctx.currentTime === 0 || inSeries(current) === inSeries(mods)) { wire(mods); return; }
+    pre.gain.setTargetAtTime(0, ctx.currentTime, 0.003);
+    timer = setTimeout(() => { timer = undefined; wire(wanted); pre.gain.setTargetAtTime(1, ctx.currentTime, 0.003); }, 25);
+  };
   const set = (param: AudioParam, value: number) => {
     if (ctx.currentTime === 0) param.value = value;
     else param.setTargetAtTime(value, ctx.currentTime, 0.02);
@@ -314,17 +392,22 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
     input,
     /** Live gain reduction of the compressor in dB (0 or negative). */
     reduction: () => comp.reduction,
-    disconnect() { for (const n of [input, gate, saturation, satDry, satWet, satOut, phoneLow, phoneHigh, phoneDry, phoneWet, phoneOut, doubleLeft, doubleRight, left, right, doubleWet, deess, low, mid, high, comp, makeup, limiter, gain, pan, reverbWet, delay, feedback, delayWet]) n.disconnect(); },
+    disconnect() {
+      if (timer) clearTimeout(timer);
+      for (const n of [input, pre, gate, saturation, satIn, satDry, satWet, satOut, phoneLow, phoneHigh, phoneIn, phoneDry, phoneWet, phoneOut, doubleLeft, doubleRight, left, right, doubleWet, deess, low, mid, high, comp, makeup, limiter, gain, pan, revCut, revPre, sendShort, sendLong, duckKey, delay, feedback, delayWet]) n.disconnect();
+    },
     apply(original: Pick<StudioTrack, "fx" | "gain" | "pan">) {
       const t = { ...original, fx: effectiveFx(original.fx) };
-      const p = trackChainParams(t);
+      const p = trackChainParams(t), r = reverbParams(t.fx, t.gain);
+      route(activeModules(original.fx));
       const threshold = gate.parameters.get("threshold"); if (threshold) set(threshold, t.fx.gate ? 10 ** ((-65 + t.fx.gate * 40) / 20) : 0);
       set(satDry.gain, 1 - (t.fx.saturation ?? 0)); set(satWet.gain, t.fx.saturation ?? 0);
       set(phoneDry.gain, 1 - (t.fx.phone ?? 0)); set(phoneWet.gain, t.fx.phone ?? 0);
       set(doubleWet.gain, (t.fx.doubler ?? 0) * 0.35);
       set(deess.gain, p.deessGain); set(low.gain, t.fx.low); set(mid.gain, t.fx.mid); set(high.gain, t.fx.high);
       set(comp.threshold, p.compThreshold); set(comp.ratio, p.compRatio); set(makeup.gain, p.makeup);
-      set(limiter.threshold, p.limitThreshold); set(reverbWet.gain, t.fx.reverb * t.gain);
+      set(limiter.threshold, p.limitThreshold);
+      set(revCut.frequency, r.cut); set(revPre.delayTime, r.pre); set(sendShort.gain, r.short); set(sendLong.gain, r.long); set(duckKey.gain, r.duck);
       set(delay.delayTime, t.fx.delayTime); set(feedback.gain, Math.min(0.85, t.fx.delayFeedback)); set(delayWet.gain, t.fx.delayMix);
       set(gain.gain, t.gain); set(pan.pan, t.pan);
     },

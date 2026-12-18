@@ -5,7 +5,7 @@ import type { PitchPoint } from "./pitchCurve";
 /** One disposable worker per job, never imported or instantiated during SSR. */
 export function analyzeAudio<T extends BeatKey | PitchPoint[] | Float32Array | null>(
   task: "key" | "tune" | "curve", samples: Float32Array, sampleRate: number,
-  options: { key?: number; scale?: Scale; strength?: number } = {}, signal?: AbortSignal,
+  options: { key?: number; scale?: Scale; strength?: number; shift?: number } = {}, signal?: AbortSignal,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(new Error("Cancelado")); return; }
