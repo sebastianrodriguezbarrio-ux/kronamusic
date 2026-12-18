@@ -216,7 +216,7 @@ export function KronaStudio() {
       sel.forEach((t, i) => {
         const buf = buffers[i];
         if (!buf || from >= t.offset + buf.duration) return;
-        const chain = createTrackChain(ac, master.input, reverb.input); chain.apply(t); chains.current.set(t.id, chain);
+        const chain = createTrackChain(ac, master.input, reverb); chain.apply(t); chains.current.set(t.id, chain);
         const src = ac.createBufferSource(), envelope = ac.createGain(); src.buffer = buf; src.connect(envelope).connect(chain.input);
         sources.current.set(t.id, { source: src, envelope });
         const delay = Math.max(0, t.offset - from);
