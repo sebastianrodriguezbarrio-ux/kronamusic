@@ -2,6 +2,7 @@ import * as Pitchfinder from "pitchfinder";
 import { autotune, NOTE_NAMES, type Scale } from "./autotune";
 import { analyzeAudio } from "./analysis";
 import { createMasterChain, DEFAULT_MASTER, type MasterSettings } from "./mastering";
+import type { Clip } from "./clips";
 
 export type PresetId = "dry" | "trap" | "clean" | "space" | "warm";
 export type FxModule = "tune" | "eq" | "gate" | "saturation" | "doubler" | "phone" | "deess" | "comp" | "limit" | "delayMix" | "reverb";
@@ -148,6 +149,8 @@ export interface StudioTrack {
   solo: boolean;
   preset: string;
   fx: TrackFx;
+  /** Pieces of the take after a cut, copy or clip mute; `buffer` and `offset` are always their sum. */
+  clips?: Clip[] | undefined;
 }
 export function initialTracks(): StudioTrack[] {
   return ["Beat", "Voz Líder", "Apoyos", "Ad-libs"].map((name, i) => ({
@@ -363,29 +366,37 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
     deess: { head: deess, tail: deess }, eq: { head: low, tail: high }, comp: { head: comp, tail: makeup },
   };
   const sends: Record<(typeof SENDS)[number], AudioNode[]> = { doubler: [doubleLeft, doubleRight], delay: [delay], reverb: [revCut] };
-  let links: [AudioNode, AudioNode][] = [], current: ChainModule[] | null = null, wanted: ChainModule[] = [];
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const wire = (mods: ChainModule[]) => {
-    for (const [from, to] of links) from.disconnect(to);
-    links = [];
-    let last: AudioNode = input;
-    for (const id of SERIES) if (mods.includes(id)) { links.push([last, stages[id].head]); last = stages[id].tail; }
-    links.push([last, pre]);
-    for (const id of SENDS) if (mods.includes(id)) for (const node of sends[id]) links.push([limiter, node]);
-    for (const [from, to] of links) from.connect(to);
-    current = mods;
-  };
-  const inSeries = (mods: ChainModule[]) => mods.filter((id) => (SERIES as readonly string[]).includes(id)).join();
-  /** Swaps processors in and out while the song plays: a few-millisecond dip hides the splice instead of a click. */
+  // Every processor has a clean path beside it. Turning one on or off crossfades between the two while the
+  // song keeps playing (no gap, no click); a processor that stays off is then unplugged so it costs nothing.
+  const live = () => ctx.currentTime > 0;
+  const fade = (param: AudioParam, value: number) => { if (live()) param.setTargetAtTime(value, ctx.currentTime, 0.006); else param.value = value; };
+  const slots = new Map<ChainModule, { feed: AudioNode; heads: AudioNode[]; dry?: GainNode; wet?: GainNode; on: boolean; linked: boolean; timer?: ReturnType<typeof setTimeout> }>();
+  let last: AudioNode = input;
+  for (const id of SERIES) {
+    const dry = ctx.createGain(), wet = ctx.createGain(), sum = ctx.createGain();
+    wet.gain.value = 0;
+    last.connect(dry).connect(sum); stages[id].tail.connect(wet).connect(sum);
+    slots.set(id, { feed: last, heads: [stages[id].head], dry, wet, on: false, linked: false });
+    last = sum;
+  }
+  last.connect(pre);
+  for (const id of SENDS) slots.set(id, { feed: limiter, heads: sends[id], on: false, linked: false });
   const route = (mods: ChainModule[]) => {
-    wanted = mods;
-    if (timer || current?.join() === mods.join()) return;
-    if (!current || ctx.currentTime === 0 || inSeries(current) === inSeries(mods)) { wire(mods); return; }
-    pre.gain.setTargetAtTime(0, ctx.currentTime, 0.003);
-    timer = setTimeout(() => { timer = undefined; wire(wanted); pre.gain.setTargetAtTime(1, ctx.currentTime, 0.003); }, 25);
+    for (const [id, slot] of slots) {
+      const want = mods.includes(id);
+      if (want === slot.on) continue;
+      slot.on = want;
+      if (slot.timer) { clearTimeout(slot.timer); delete slot.timer; }
+      const unplug = () => { delete slot.timer; if (slot.linked) for (const head of slot.heads) slot.feed.disconnect(head); slot.linked = false; };
+      if (want) { if (!slot.linked) for (const head of slot.heads) slot.feed.connect(head); slot.linked = true; }
+      else if (live()) slot.timer = setTimeout(unplug, 120);
+      else unplug();
+      if (slot.wet && slot.dry) { fade(slot.wet.gain, want ? 1 : 0); fade(slot.dry.gain, want ? 0 : 1); }
+    }
   };
+  let fresh = true;
   const set = (param: AudioParam, value: number) => {
-    if (ctx.currentTime === 0) param.value = value;
+    if (fresh || !live()) param.value = value;
     else param.setTargetAtTime(value, ctx.currentTime, 0.02);
   };
   return {
@@ -393,7 +404,7 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
     /** Live gain reduction of the compressor in dB (0 or negative). */
     reduction: () => comp.reduction,
     disconnect() {
-      if (timer) clearTimeout(timer);
+      for (const slot of slots.values()) { if (slot.timer) clearTimeout(slot.timer); slot.dry?.disconnect(); slot.wet?.disconnect(); }
       for (const n of [input, pre, gate, saturation, satIn, satDry, satWet, satOut, phoneLow, phoneHigh, phoneIn, phoneDry, phoneWet, phoneOut, doubleLeft, doubleRight, left, right, doubleWet, deess, low, mid, high, comp, makeup, limiter, gain, pan, revCut, revPre, sendShort, sendLong, duckKey, delay, feedback, delayWet]) n.disconnect();
     },
     apply(original: Pick<StudioTrack, "fx" | "gain" | "pan">) {
@@ -410,6 +421,7 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
       set(revCut.frequency, r.cut); set(revPre.delayTime, r.pre); set(sendShort.gain, r.short); set(sendLong.gain, r.long); set(duckKey.gain, r.duck);
       set(delay.delayTime, t.fx.delayTime); set(feedback.gain, Math.min(0.85, t.fx.delayFeedback)); set(delayWet.gain, t.fx.delayMix);
       set(gain.gain, t.gain); set(pan.pan, t.pan);
+      fresh = false;
     },
   };
 }

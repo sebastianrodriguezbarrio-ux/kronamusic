@@ -4,7 +4,7 @@ class KronaGate extends AudioWorkletProcessor {
   constructor() { super(); this.envelope = 0; this.gain = 1; }
   process(inputs, outputs, parameters) {
     const input = inputs[0], output = outputs[0], threshold = parameters.threshold[0];
-    if (!output) return true;
+    if (!output || !input || !input.length) return true;
     for (let i = 0; i < output[0].length; i++) {
       let peak = 0;
       for (const channel of input || []) peak = Math.max(peak, Math.abs(channel[i] || 0));
