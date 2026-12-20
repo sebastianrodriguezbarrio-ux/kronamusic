@@ -13,7 +13,7 @@ import {
 
 describe("estudio multipista", () => {
   it("crea beat, dos voces y coros", () => {
-    expect(initialTracks().map((t) => t.name)).toEqual(["Beat", "Voz Líder", "Apoyos", "Ad-libs"]);
+    expect(initialTracks().map((t) => t.name)).toEqual(["Beat", "Voz Líder", "Apoyos", "Ad-libs", "Voz Líder 2"]);
   });
   it("solo y mute determinan las pistas de la mezcla", () => {
     const tracks = initialTracks().map((t) => ({ ...t, buffer: { duration: 2 } as AudioBuffer }));
@@ -22,7 +22,7 @@ describe("estudio multipista", () => {
     solo.solo = true;
     expect(audibleTracks(tracks).map((t) => t.name)).toEqual(["Voz Líder"]);
     solo.mute = true;
-    expect(audibleTracks(tracks).map((t) => t.name)).toEqual(["Beat", "Apoyos", "Ad-libs"]);
+    expect(audibleTracks(tracks).map((t) => t.name)).toEqual(["Beat", "Apoyos", "Ad-libs", "Voz Líder 2"]);
   });
   it("incluye el desplazamiento de cada toma en la duración", () => {
     expect(

@@ -1,3 +1,11 @@
+# Bloque maestro del estudio aprobado
+- [ ] Conectar 21 presets, Space completo y octavas K-Tune.
+- [ ] Hueco vocal del beat compartido entre escucha y exportación.
+- [ ] Canal de voz adicional y menú de clips.
+- [ ] Sugerencias de mezcla con aceptar/rechazar.
+- [ ] Guardar/reabrir proyectos multipista y aviso al salir.
+- [ ] Pruebas del bloque y revisión en navegador.
+
 # Prioridades del estudio de hoy
 - [ ] Rack modular y efectos nuevos con bypass independiente.
 - [ ] AutoPitch: sustitución de voz sin reiniciar otras pistas y mismo sonido.

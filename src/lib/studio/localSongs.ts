@@ -1,3 +1,4 @@
+import type { StudioProject } from "./projects";
 /** Studio recordings live only on this device (IndexedDB), never in the cloud. */
 export interface LocalSong {
   id: string;
@@ -9,6 +10,7 @@ export interface LocalSong {
   note?: string;
   owner?: string;
   mp3?: Blob;
+  project?: StudioProject;
 }
 const DB = "krona_studio",
   STORE = "songs";

@@ -3,6 +3,7 @@ import { autotune, NOTE_NAMES, type Scale } from "./autotune";
 import { analyzeAudio } from "./analysis";
 import { createMasterChain, DEFAULT_MASTER, type MasterSettings } from "./mastering";
 import type { Clip } from "./clips";
+import { createPocket } from "./pocket";
 
 export type PresetId = "dry" | "trap" | "clean" | "space" | "warm";
 export type FxModule = "tune" | "eq" | "gate" | "saturation" | "doubler" | "phone" | "deess" | "comp" | "limit" | "delayMix" | "reverb";
@@ -153,7 +154,7 @@ export interface StudioTrack {
   clips?: Clip[] | undefined;
 }
 export function initialTracks(): StudioTrack[] {
-  return ["Beat", "Voz Líder", "Apoyos", "Ad-libs"].map((name, i) => ({
+  return ["Beat", "Voz Líder", "Apoyos", "Ad-libs", "Voz Líder 2"].map((name, i) => ({
     id: `track-${i}`,
     name,
     buffer: null,
@@ -234,6 +235,7 @@ export async function renderSession(
   scale: Scale,
   background = false,
   mastering: MasterSettings = DEFAULT_MASTER,
+  pocket = false,
 ): Promise<AudioBuffer> {
   const selected = audibleTracks(tracks);
   if (!selected.length) throw new Error("Activa al menos una pista con audio.");
@@ -262,7 +264,7 @@ export async function renderSession(
     source.buffer = buffer;
     const chain = createTrackChain(ctx, master.input, reverb);
     chain.apply(t);
-    source.connect(chain.input);
+    source.connect(pocket && t.id === "track-0" ? createPocket(ctx, chain.input, selected, mixDuration(selected)) : chain.input);
     source.start(t.offset);
   }
   return safeCeiling(await ctx.startRendering());

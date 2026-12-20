@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { KButton } from "./ui";
 import { cn } from "@/lib/utils";
+import { trackClips, clipEnd } from "@/lib/studio/clips";
 import { waveformPeaks, type StudioTrack } from "@/lib/studio/multitrack";
 
 const TONES = ["text-primary", "text-primary", "text-primary", "text-primary"];
@@ -37,6 +38,7 @@ export function StudioTimeline({
   onSelect,
   onSeek,
   onChange,
+  onClip,
 }: {
   tracks: StudioTrack[];
   selected: string;
@@ -47,6 +49,7 @@ export function StudioTimeline({
   onSelect: (id: string) => void;
   onSeek: (seconds: number) => void;
   onChange: (id: string, value: Partial<StudioTrack>) => void;
+  onClip: (track: StudioTrack, at: number) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ zoom: 1, from: 0 });
@@ -146,6 +149,8 @@ export function StudioTimeline({
                 if (disabled) return;
                 const bounds = e.currentTarget.getBoundingClientRect();
                 onSelect(track.id);
+                const at = Math.max(0, Math.min(duration, from + ((e.clientX - bounds.left) / bounds.width) * visible));
+                if (track.buffer || track.clips?.length) onClip(track, at);
                 onSeek(
                   Math.max(
                     0,
@@ -165,6 +170,7 @@ export function StudioTimeline({
                   opacity="0.1"
                 />
               ))}
+              {trackClips(track).map((c) => <rect key={c.id} x={(c.start - from) / visible * 1000} y="1" width={(clipEnd(c) - c.start) / visible * 1000} height="58" fill="currentColor" fillOpacity={c.mute ? 0.03 : 0.12} stroke="currentColor" strokeWidth="1" />)}
               <Wave track={track} duration={visible} from={from} />
               <line
                 x1={((cursor - from) / visible) * 1000}
