@@ -130,7 +130,8 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
   env = w[out.length - 1] ?? 0;
   for (let i = out.length - 1; i >= 0; i--) { env += (Math.min(w[i]!, voiced(i)) - env) / glide; w[i] = Math.min(w[i]!, Math.max(env, 0)); }
   for (let i = 0; i < out.length; i++) {
-    const tuned = span ? out[i]! / Math.max(norm[i]!, 1) : norm[i]! > 1e-3 ? out[i]! / norm[i]! : input[i]!;
+    // Sparse grain edges must not amplify tiny residual weights into metallic bursts.
+    const tuned = out[i]! / Math.max(norm[i]!, 1);
     out[i] = tuned * w[i]! + input[i]! * (1 - w[i]!);
   }
   let m = tuneCache.get(input);

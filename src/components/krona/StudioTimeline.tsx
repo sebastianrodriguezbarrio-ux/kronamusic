@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { trackClips, clipEnd } from "@/lib/studio/clips";
 import { waveformPeaks, type StudioTrack } from "@/lib/studio/multitrack";
 
-const TONES = ["text-primary", "text-primary", "text-primary", "text-primary"];
+const TONES = ["text-primary", "text-primary", "text-primary", "text-primary", "text-primary"];
 function Wave({ track, duration, from }: { track: StudioTrack; duration: number; from: number }) {
   const peaks = useMemo(
     () => (track.buffer ? waveformPeaks(track.buffer.getChannelData(0)) : []),

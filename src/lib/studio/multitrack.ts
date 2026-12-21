@@ -154,8 +154,8 @@ export interface StudioTrack {
   clips?: Clip[] | undefined;
 }
 export function initialTracks(): StudioTrack[] {
-  return ["Beat", "Voz Líder", "Apoyos", "Ad-libs", "Voz Líder 2"].map((name, i) => ({
-    id: `track-${i}`,
+  return ["Beat", "Voz Líder 1", "Voz Líder 2", "Apoyos", "Ad-libs"].map((name, i) => ({
+    id: `track-${[0, 1, 4, 2, 3][i]}`,
     name,
     buffer: null,
     fileName: "",
@@ -361,7 +361,7 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
   const revPre = ctx.createDelay(0.2), sendShort = ctx.createGain(), sendLong = ctx.createGain(), duckKey = ctx.createGain();
   revCut.connect(revPre); revPre.connect(sendShort).connect(bus.short); revPre.connect(sendLong).connect(bus.long); revPre.connect(duckKey).connect(bus.key);
   const delay = ctx.createDelay(2), feedback = ctx.createGain(), delayWet = ctx.createGain();
-  delay.connect(feedback).connect(delay);
+  delay.connect(feedback);
   delay.connect(delayWet).connect(gain);
   const stages: Record<(typeof SERIES)[number], { head: AudioNode; tail: AudioNode }> = {
     gate: { head: gate, tail: gate }, saturation: { head: satIn, tail: satOut }, phone: { head: phoneIn, tail: phoneOut },
@@ -373,9 +373,11 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
   const live = () => ctx.currentTime > 0;
   const fade = (param: AudioParam, value: number) => { if (live()) param.setTargetAtTime(value, ctx.currentTime, 0.006); else param.value = value; };
   const slots = new Map<ChainModule, { feed: AudioNode; heads: AudioNode[]; dry?: GainNode; wet?: GainNode; on: boolean; linked: boolean; timer?: ReturnType<typeof setTimeout> }>();
+  const routingNodes: AudioNode[] = [];
   let last: AudioNode = input;
   for (const id of SERIES) {
     const dry = ctx.createGain(), wet = ctx.createGain(), sum = ctx.createGain();
+    routingNodes.push(dry, wet, sum);
     wet.gain.value = 0;
     last.connect(dry).connect(sum); stages[id].tail.connect(wet).connect(sum);
     slots.set(id, { feed: last, heads: [stages[id].head], dry, wet, on: false, linked: false });
@@ -389,8 +391,8 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
       if (want === slot.on) continue;
       slot.on = want;
       if (slot.timer) { clearTimeout(slot.timer); delete slot.timer; }
-      const unplug = () => { delete slot.timer; if (slot.linked) for (const head of slot.heads) slot.feed.disconnect(head); slot.linked = false; };
-      if (want) { if (!slot.linked) for (const head of slot.heads) slot.feed.connect(head); slot.linked = true; }
+      const unplug = () => { delete slot.timer; if (slot.linked) { for (const head of slot.heads) slot.feed.disconnect(head); if (id === "delay") feedback.disconnect(delay); } slot.linked = false; };
+      if (want) { if (!slot.linked) { for (const head of slot.heads) slot.feed.connect(head); if (id === "delay") feedback.connect(delay); } slot.linked = true; }
       else if (live()) slot.timer = setTimeout(unplug, 120);
       else unplug();
       if (slot.wet && slot.dry) { fade(slot.wet.gain, want ? 1 : 0); fade(slot.dry.gain, want ? 0 : 1); }
@@ -406,7 +408,8 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
     /** Live gain reduction of the compressor in dB (0 or negative). */
     reduction: () => comp.reduction,
     disconnect() {
-      for (const slot of slots.values()) { if (slot.timer) clearTimeout(slot.timer); slot.dry?.disconnect(); slot.wet?.disconnect(); }
+      for (const slot of slots.values()) { if (slot.timer) clearTimeout(slot.timer); }
+      for (const node of routingNodes) node.disconnect();
       for (const n of [input, pre, gate, saturation, satIn, satDry, satWet, satOut, phoneLow, phoneHigh, phoneIn, phoneDry, phoneWet, phoneOut, doubleLeft, doubleRight, left, right, doubleWet, deess, low, mid, high, comp, makeup, limiter, gain, pan, revCut, revPre, sendShort, sendLong, duckKey, delay, feedback, delayWet]) n.disconnect();
     },
     apply(original: Pick<StudioTrack, "fx" | "gain" | "pan">) {

@@ -53,3 +53,14 @@ describe("sin voz grave de fondo", () => {
     expect(level(110) / level(220)).toBeLessThan(0.05);
   });
 });
+
+ describe("bordes de grano seguros", () => {
+  it("no amplifica residuos en una voz que se desvanece", () => {
+    const sr = 22050;
+    const x = Float32Array.from({ length: sr }, (_, i) => 0.6 * Math.max(0, 1 - i / (sr * 0.65)) * Math.sin(2 * Math.PI * 237 * i / sr));
+    const y = autotune(x, sr, { strength: 1 });
+    expect(y.every(Number.isFinite)).toBe(true);
+    expect(Math.max(...y.map(Math.abs))).toBeLessThanOrEqual(0.601);
+    expect(Math.max(...y.slice(17000).map(Math.abs))).toBeLessThan(0.001);
+  });
+});

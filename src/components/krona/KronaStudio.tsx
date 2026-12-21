@@ -3,7 +3,8 @@ import { useBlocker } from "@tanstack/react-router";
 import { FACTORY_PRESETS, PRESET_GROUPS, searchPresets, type PresetGroup } from "@/lib/studio/factoryPresets";
 import { createPocket } from "@/lib/studio/pocket";
 import { packProject, unpackProject } from "@/lib/studio/projects";
-import { suggestMix, type MixSuggestion } from "@/lib/studio/suggestions";
+import type { EqProposal } from "@/lib/studio/autoEq";
+import { showInterstitialAd } from "@/lib/admobRewarded";
 import { trackClips, clipEnd, clipDb, splitClip, withClipDb, composeClips, type Clip } from "@/lib/studio/clips";
 import { ArrowLeft, ArrowUpRight, Circle, Download, FileAudio, ImagePlus, Redo2, Undo2, Pause, Play, Repeat, Rocket, SkipBack, Sparkles, Timer } from "lucide-react";
 import { KButton, Sheet } from "./ui";
@@ -58,7 +59,7 @@ function PitchGraph({ points, cursor, offset }: { points: PitchPoint[]; cursor: 
 }
 
 export function KronaStudio() {
-  const { setStudioOpen, toast, user } = useKrona();
+  const { setStudioOpen, toast, user, verified } = useKrona();
   const saveAudio = async (blob: Blob, name: string) => { setBusy("Guardando archivo…"); try { toast(await deliverAudio(blob, name)); } catch { toast("No se pudo guardar el audio en el teléfono."); } finally { setBusy(""); } };
   const [tracks, setTracks] = useState<StudioTrack[]>(initialTracks);
   const [selected, setSelected] = useState("track-0");
@@ -88,7 +89,9 @@ export function KronaStudio() {
   const [presetQuery, setPresetQuery] = useState("");
   const [presetGroup, setPresetGroup] = useState<PresetGroup>("base");
   const [pocket, setPocket] = useState(true);
-  const [suggestions, setSuggestions] = useState<MixSuggestion[] | null>(null);
+  const [eqProposal, setEqProposal] = useState<{ result: EqProposal; tracks: StudioTrack[]; mastering: MasterSettings; key: number; scale: Scale; pocket: boolean } | null>(null);
+  const [notice, setNotice] = useState(false);
+  const [recordCorrection, setRecordCorrection] = useState(0);
   const [clipMenu, setClipMenu] = useState<{ trackId: string; clipId: string } | null>(null);
   const [saved, setSaved] = useState<{ tracks: StudioTrack[]; mastering: MasterSettings; key: number; scale: Scale; bpm: number; title: string; pocket: boolean } | null>(null);
   const dirty = recording || ((tracks.some((t) => t.buffer || t.clips?.length) || !!saved?.tracks.some((t) => t.buffer || t.clips?.length)) && (!saved || saved.tracks !== tracks || saved.mastering !== mastering || saved.key !== key || saved.scale !== scale || saved.bpm !== bpm || saved.title !== title || saved.pocket !== pocket));
@@ -336,10 +339,19 @@ export function KronaStudio() {
       if (!await start(offset, true)) { stream.getTracks().forEach((s) => s.stop()); recorder.current = null; return; }
       // The take starts before the beat is heard; that head is removed so the voice lands on the beat.
       const ac = ctx(), input = (stream.getAudioTracks()[0]?.getSettings() as { latency?: number } | undefined)?.latency;
-      head = takeLatency({ playAt: clock.current.at, recAt: ac.currentTime, base: ac.baseLatency, output: ac.outputLatency, ...(input ? { input } : {}) });
+      head = takeLatency({ playAt: clock.current.at, recAt: ac.currentTime, base: ac.baseLatency, output: ac.outputLatency, ...(input ? { input } : {}), correction: recordCorrection / 1000 });
+      rec.onstart = () => {
+        head = takeLatency({ playAt: clock.current.at, recAt: ac.currentTime, base: ac.baseLatency, output: ac.outputLatency, ...(input ? { input } : {}), correction: recordCorrection / 1000 });
+      };
       rec.start(); setRecording(true);
     } catch { streamRef.current?.getTracks().forEach((s) => s.stop()); recorder.current = null; stop(); toast("Permite el micrófono para grabar."); }
   }
+
+  useEffect(() => {
+    setNotice(localStorage.getItem(`krona-studio-notice-${owner}`) !== "1");
+    const stored = Number(localStorage.getItem(`krona-record-correction-${owner}`));
+    setRecordCorrection(Number.isFinite(stored) ? Math.max(-200, Math.min(500, stored)) : 0);
+  }, [owner]);
 
   useEffect(() => {
     let cancelled = false;
@@ -400,6 +412,8 @@ export function KronaStudio() {
     try {
       if (song.project) {
         const p = song.project, next = unpackProject(p, (channels, length, rate) => ctx().createBuffer(channels, length, rate));
+        next.sort((a, b) => ["track-0", "track-1", "track-4", "track-2", "track-3"].indexOf(a.id) - ["track-0", "track-1", "track-4", "track-2", "track-3"].indexOf(b.id));
+        for (const t of next) { if (t.id === "track-1") t.name = "Voz Líder 1"; }
         setTracks(next); setMastering(p.mastering); setKey(p.key); setScale(p.scale); setBpm(p.bpm); setPocket(p.pocket); setCursor(p.cursor); setTitle(song.title);
         setHistory({ past: [], future: [] }); setSaved({ tracks: next, mastering: p.mastering, key: p.key, scale: p.scale, bpm: p.bpm, title: song.title, pocket: p.pocket });
         if (cover) URL.revokeObjectURL(cover.url);
@@ -418,8 +432,11 @@ export function KronaStudio() {
     catch { toast("No se pudo eliminar la canción."); }
   }
   async function exportMix() {
-    stop(); setView("export"); setOutput(null); setMp3(null); setBusy("Mezclando tu tema…");
-    try { const out = await prepareMix(); if (!out) throw new Error("Activa al menos una pista con audio."); const encoded = await encodeMp3(Array.from({ length: Math.min(2, out.numberOfChannels) }, (_, c) => out.getChannelData(c)), out.sampleRate, audioName(title, "mp3"));
+    stop(); setView("export"); setOutput(null); setMp3(null); setBusy(verified ? "Mezclando tu tema…" : "Mezclando tu tema… Puede aparecer un anuncio en Android.");
+    try {
+      // Rendering and the ad are independent: a failed ad must never discard the mix.
+      if (!verified && audibleTracks(tracks).length) void showInterstitialAd().catch(() => {});
+      const out = await prepareMix(); if (!out) throw new Error("Activa al menos una pista con audio."); const encoded = await encodeMp3(Array.from({ length: Math.min(2, out.numberOfChannels) }, (_, c) => out.getChannelData(c)), out.sampleRate, audioName(title, "mp3"));
       if (mounted.current) { setOutput(out); setMp3(encoded); } }
     catch (e) { toast(e instanceof Error ? e.message : "No se pudo mezclar."); setView("studio"); }
     finally { if (mounted.current) setBusy(""); }
@@ -435,7 +452,7 @@ export function KronaStudio() {
   function autoMix() {
     if (playing) stop();
     setHistory((h) => pushHistory(h, { tracks, mastering }));
-    setTracks((all) => all.map((t, i) => t.buffer ? { ...t, gain: i === 0 ? 0.7 : 1, pan: i === 2 ? -0.25 : i === 3 ? 0.25 : 0 } : t));
+    setTracks((all) => all.map((t, i) => t.buffer ? { ...t, gain: i === 0 ? 0.7 : 1, pan: t.id === "track-2" ? -0.25 : t.id === "track-3" ? 0.25 : 0 } : t));
     setPocket(true); setOutput(null); setMp3(null); toast("AutoMix aplicado: voz al frente y hueco automático en el beat.");
   }
   if (!track) return null;
@@ -447,9 +464,22 @@ export function KronaStudio() {
   const liveNote = sung && sung.time - (cursor - track.offset) < 0.2 ? ((Math.round(sung.target) % 12) + 12) % 12 : null;
   const tonalChange = (change: () => void) => { manualKey.current++; change(); setOutput(null); setMp3(null); };
 
+  async function analyzeMaster() {
+    stop(); setBusy("Analizando la mezcla completa con sus efectos…");
+    try {
+      const out = await prepareMix();
+      if (!out) { toast("Activa al menos una pista con audio."); return; }
+      const result = await analyzeAudio<EqProposal>("eq", monoMix(out), out.sampleRate);
+      if (mounted.current) setEqProposal({ result, tracks, mastering, key, scale, pocket });
+    } catch { toast("No se pudo analizar la mezcla. Tus ajustes se conservan."); }
+    finally { if (mounted.current) setBusy(""); }
+  }
+
   const masterPanel = <div className="space-y-3 rounded-2xl border border-primary/30 bg-card p-4" aria-label="Masterización general">
     <h3 className="text-sm font-bold text-primary">EQ / MASTER · CANCIÓN COMPLETA</h3>
     <p className="text-xs text-muted-foreground">Afecta todas las pistas y se conserva al exportar. Ajustes orientativos: compara antes de publicar.</p>
+    <KButton variant="soft" disabled={recording || !!busy} onClick={() => void analyzeMaster()}><Sparkles className="size-4" /> Analizar mezcla · Auto-EQ</KButton>
+    <p className="text-[10px] text-muted-foreground">Analiza el audio mezclado con sus efectos y propone solo EQ general. Tú decides si aplicarlo.</p>
     <label className="block text-xs">Estilo de masterización<StudioSelect label="Estilo de masterización" value={mastering.style} disabled={recording || !!busy} onChange={(style) => changeMaster({ ...mastering, style: style as MasterSettings["style"] })} options={MASTER_STYLES.map((s) => ({ value: s.id, label: s.name }))} /></label>
     {(["low", "mid", "high"] as const).map((band, i) => <label key={band} className="block text-xs">{["Graves", "Medios", "Agudos"][i]} general · {mastering[band]} dB<input aria-label={`${["Graves", "Medios", "Agudos"][i]} general`} type="range" min={-12} max={12} step={0.5} disabled={recording || !!busy} value={mastering[band]} onChange={(e) => changeMaster({ ...mastering, [band]: Number(e.target.value) })} className="mt-2 w-full accent-primary" /></label>)}
   </div>;
@@ -458,7 +488,16 @@ export function KronaStudio() {
   const activeClip = clips.find((c) => c.id === clipMenu?.clipId);
   const dialogs = <>
     <Sheet open={blocker.status === "blocked"} onClose={() => blocker.reset?.()} title="¿Seguro que quieres salir?"><p className="mb-4 text-sm">Se perderán los archivos y cambios si no están guardados en la biblioteca.</p><div className="flex gap-2"><KButton variant="soft" onClick={() => blocker.reset?.()}>Seguir en el estudio</KButton><KButton variant="danger" onClick={() => { stop(); blocker.proceed?.(); }}>Salir sin guardar</KButton></div></Sheet>
-    <Sheet open={suggestions !== null} onClose={() => setSuggestions(null)} title="Sugerencias de mezcla"><p className="mb-3 text-xs text-muted-foreground">Análisis local de niveles y acumulación de efectos. No modifica nada sin tu permiso.</p>{suggestions?.length === 0 && <p>No se detectaron ajustes necesarios en estas comprobaciones.</p>}{suggestions?.map((s) => <div key={s.id} className="mb-3 space-y-2 rounded-xl border border-border p-3"><p className="text-sm">{s.text}</p><div className="flex gap-2"><KButton onClick={() => { const t = tracks.find((t) => t.id === s.trackId); if (t) update(t.id, { ...(s.gain !== undefined ? { gain: s.gain } : {}), ...(s.fx ? { fx: { ...t.fx, ...s.fx } } : {}) }); setSuggestions((all) => all?.filter((x) => x.id !== s.id) ?? []); }}>Aplicar mejora</KButton><KButton variant="ghost" onClick={() => setSuggestions((all) => all?.filter((x) => x.id !== s.id) ?? [])}>Rechazar</KButton></div></div>)}</Sheet>
+    <Sheet open={notice} onClose={() => { localStorage.setItem(`krona-studio-notice-${owner}`, "1"); setNotice(false); }} title="Aviso importante">
+      <div className="space-y-3 text-sm"><p className="font-bold text-primary">Tu voz, tu estilo, tus herramientas.</p><p>Cada artista sonará diferente. Explora los efectos hasta encontrar tu estilo: KRONA te da herramientas para grabar, afinar y mezclar.</p><p>La calidad también depende del micrófono, el espacio y tu teléfono. Usa audífonos con cable y desactiva con bypass los efectos que no necesitas. Muchos efectos a la vez pueden ralentizar algunos teléfonos.</p><p>Si escuchas cortes, prueba menos efectos y exporta para comparar. No necesitas aceptar fallos ni forzar tu voz.</p><KButton className="w-full" onClick={() => { localStorage.setItem(`krona-studio-notice-${owner}`, "1"); setNotice(false); }}>Entendido · Entrar al estudio</KButton></div>
+    </Sheet>
+    <Sheet open={eqProposal !== null} onClose={() => setEqProposal(null)} title="Auto-EQ · Mezcla completa">
+      {eqProposal && <div className="space-y-3 text-sm"><p>Análisis del balance de energía del audio renderizado, incluidos efectos y master. Es orientativo, no compara con una canción profesional.</p><p>{eqProposal.result.silent ? "No hay señal suficiente para proponer cambios." : "Ajuste propuesto sobre tu EQ actual:"}</p><p className="text-primary">Graves {eqProposal.result.low} dB · Medios {eqProposal.result.mid} dB · Agudos {eqProposal.result.high} dB</p><p>Solo cambia el EQ general; conserva el estilo de masterización y los efectos.</p><div className="flex gap-2"><KButton disabled={eqProposal.result.silent} onClick={() => {
+        if (eqProposal.tracks !== tracks || eqProposal.mastering !== mastering || eqProposal.key !== key || eqProposal.scale !== scale || eqProposal.pocket !== pocket) { toast("La mezcla cambió. Analízala de nuevo antes de aplicar."); setEqProposal(null); return; }
+        const clamp = (v: number) => Math.max(-12, Math.min(12, v));
+        changeMaster({ ...mastering, low: clamp(mastering.low + eqProposal.result.low), mid: clamp(mastering.mid + eqProposal.result.mid), high: clamp(mastering.high + eqProposal.result.high) }); setEqProposal(null);
+      }}>Aplicar mejora</KButton><KButton variant="ghost" onClick={() => setEqProposal(null)}>Rechazar</KButton></div></div>}
+    </Sheet>
     <Sheet open={!!clipMenu} onClose={() => setClipMenu(null)} title={`Editar audio · ${clipTrack?.name ?? ""}`}>
       <p className="mb-3 text-xs text-muted-foreground">Selecciona un fragmento. Dividir usa la posición del reloj del estudio.</p>
       <div className="mb-3 flex flex-wrap gap-2">{clips.map((c, i) => <KButton key={c.id} variant={activeClip?.id === c.id ? "primary" : "soft"} onClick={() => setClipMenu({ trackId: clipTrack!.id, clipId: c.id })}>Fragmento {i + 1} · {fmt(c.start)}</KButton>)}</div>
@@ -530,7 +569,7 @@ export function KronaStudio() {
       <div className="flex items-center justify-between gap-2"><div className="min-w-0"><h2 className="font-bold">{track.name} · Pista {tracks.indexOf(track) + 1}</h2><p className="truncate text-[10px] text-muted-foreground">{track.fileName || "Sin audio: graba o importa"}</p></div><KButton variant="soft" className="h-8 shrink-0 rounded-full px-3 text-xs" disabled={recording || !!busy} onClick={() => fileInput.current?.click()}><FileAudio className="size-3.5" /> Importar</KButton><input ref={fileInput} type="file" accept="audio/*" hidden onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} /></div>
       <div className="flex border-b border-border" role="group" aria-label="Paneles de la pista">{(["fx", "eq", "mix"] as const).map((p) => <button key={p} type="button" aria-pressed={panel === p} onClick={() => setPanel(p)} className={cn("flex-1 border-b-2 py-2 text-sm font-semibold", panel === p ? "border-primary text-primary" : "border-transparent text-muted-foreground")}>{p === "fx" ? "Efectos" : p === "eq" ? "EQ / Master" : "Mezcla"}</button>)}</div>
       {track.id === "track-0" && <KButton variant={pocket ? "primary" : "soft"} aria-pressed={pocket} disabled={recording || !!busy} onClick={() => { if (playing) stop(); setPocket((v) => !v); setOutput(null); setMp3(null); }}>Hueco automático para la voz · {pocket ? "Activado" : "Desactivado"}</KButton>}
-      {track.buffer && <KButton variant="soft" disabled={recording || !!busy} onClick={() => { const c = trackClips(track)[0]; if (c) setClipMenu({ trackId: track.id, clipId: c.id }); }}>Editar audio grabado</KButton>}
+      {panel !== "eq" && track.buffer && <KButton variant="soft" disabled={recording || !!busy} onClick={() => { const c = trackClips(track)[0]; if (c) setClipMenu({ trackId: track.id, clipId: c.id }); }}>Editar audio grabado</KButton>}
       {panel === "fx" && <div className="space-y-4 rounded-2xl border border-border bg-card p-3">
         <FxSection name="KRONA K-Tune" description={track.id === "track-0" ? "Beat protegido: afinación solo para voces" : "AutoPitch: el sonido KRONA, sin reiniciar la mezcla"} enabled={fxEnabled("tune") && knob > 0} disabled={recording || !!busy || track.id === "track-0"} onToggle={() => { if (!knob) update(track.id, { fx: { ...track.fx, tune: 1, bypass: { ...track.fx.bypass, tune: false } } }); else toggleFx("tune"); }} open={track.id !== "track-0"}>
         <fieldset disabled={recording || !!busy || track.id === "track-0"} className="space-y-3 disabled:opacity-50">
@@ -562,7 +601,6 @@ export function KronaStudio() {
           ] as const).map(([field, label, caption, min, max, step, fallback]) => <Knob key={field} label={label} caption={caption} min={min} max={max} step={step} value={track.fx[field] ?? fallback} display={field === "reverbPre" ? `${Math.round((track.fx[field] ?? fallback) * 1000)} ms` : field === "reverbCut" ? `${track.fx[field] ?? fallback} Hz` : `${Math.round((track.fx[field] ?? fallback) * 100)}%`} disabled={recording || !!busy} onChange={(v) => update(track.id, { fx: { ...track.fx, [field]: v } })} />)}</div>}</FxSection>)}
       </div>}
       {panel === "eq" && masterPanel}
-      {panel === "mix" && <KButton variant="soft" disabled={recording || !!busy} onClick={() => setSuggestions(suggestMix(tracks))}><Sparkles className="size-4" /> Analizar mezcla</KButton>}
       {panel === "mix" && <div className="space-y-4 rounded-2xl border border-border bg-card p-4"><label className="block text-xs">Volumen {Math.round(track.gain * 100)}%<input type="range" min={0} max={1.5} step={0.01} aria-label="Volumen de la pista seleccionada" value={track.gain} disabled={recording || !!busy} onChange={(e) => update(track.id, { gain: Number(e.target.value) })} className="mt-2 w-full accent-primary" /></label><label className="block text-xs">Paneo {track.pan === 0 ? "Centro" : `${Math.round(Math.abs(track.pan) * 100)}% ${track.pan < 0 ? "izquierda" : "derecha"}`}<input type="range" min={-1} max={1} step={0.05} aria-label="Paneo" value={track.pan} disabled={recording || !!busy} onChange={(e) => update(track.id, { pan: Number(e.target.value) })} className="mt-2 w-full accent-primary" /></label></div>}
       <KButton className="w-full" disabled={recording || !!busy} onClick={() => void exportMix()}><Rocket className="size-4" /> Preparar mezcla y lanzar</KButton>
       <KButton variant="ghost" className="w-full text-xs" onClick={() => void openBandLab().catch(() => toast("No se pudo abrir BandLab."))}><ArrowUpRight className="size-4" /> Abrir en BandLab</KButton>
@@ -578,6 +616,7 @@ export function KronaStudio() {
         <KButton variant={metro ? "primary" : "ghost"} className="size-8 rounded-full p-0" aria-label="Metrónomo" aria-pressed={metro} disabled={playing} onClick={() => setMetro((m) => !m)}><Timer className="size-4" /></KButton>
       </div>
       {busy && <p role="status" className="text-center text-xs text-primary">{busy}</p>}
+      <details className="text-[10px] text-muted-foreground"><summary>Sincronizar grabación · {recordCorrection} ms</summary><label>Si la voz entra tarde, aumenta la compensación. Haz una toma corta con audífonos para calibrar este teléfono.<input aria-label="Compensación adicional de grabación" type="range" min={-200} max={500} step={10} value={recordCorrection} disabled={recording || !!busy} onChange={(e) => { const value = Number(e.target.value); setRecordCorrection(value); localStorage.setItem(`krona-record-correction-${owner}`, String(value)); }} className="w-full accent-primary" /></label></details>
       {recording && <p role="status" className="text-center text-xs font-bold text-destructive">● REC · usa audífonos para evitar que el beat entre al micrófono</p>}
     </footer>
   </div>;

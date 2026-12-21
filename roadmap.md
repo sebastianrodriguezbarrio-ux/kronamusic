@@ -1,3 +1,13 @@
+# Ajustes de sonido aprobados hoy
+- [ ] Afinación segura en transiciones y presets vocales balanceados.
+- [ ] Compensación ajustable de grabación y orden/color de voces.
+- [ ] Bypass y limpieza de conexiones en vivo.
+- [ ] Aviso inicial honesto del estudio.
+- [ ] Auto-EQ de mezcla renderizada con aceptar/rechazar en Master; retirar botón de edición en esa pestaña.
+- [ ] Intersticial Android durante exportación sin bloquear si no está disponible.
+- [ ] Pruebas y revisión de pantalla.
+- [ ] Escucha y anuncios en teléfono real (requiere dispositivo del propietario).
+
 # Bloque maestro del estudio aprobado
 - [ ] Conectar 21 presets, Space completo y octavas K-Tune.
 - [ ] Hueco vocal del beat compartido entre escucha y exportación.

@@ -1,10 +1,11 @@
 import type { Scale } from "./autotune";
 import type { BeatKey } from "./keyDetection";
 import type { PitchPoint } from "./pitchCurve";
+import type { EqProposal } from "./autoEq";
 
 /** One disposable worker per job, never imported or instantiated during SSR. */
-export function analyzeAudio<T extends BeatKey | PitchPoint[] | Float32Array | null>(
-  task: "key" | "tune" | "curve", samples: Float32Array, sampleRate: number,
+export function analyzeAudio<T extends BeatKey | PitchPoint[] | Float32Array | EqProposal | null>(
+  task: "key" | "tune" | "curve" | "eq", samples: Float32Array, sampleRate: number,
   options: { key?: number; scale?: Scale; strength?: number; shift?: number } = {}, signal?: AbortSignal,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
