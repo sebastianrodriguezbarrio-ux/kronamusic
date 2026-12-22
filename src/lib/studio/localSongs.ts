@@ -11,6 +11,7 @@ export interface LocalSong {
   owner?: string;
   mp3?: Blob;
   project?: StudioProject;
+  deletedAt?: number;
 }
 const DB = "krona_studio",
   STORE = "songs";
@@ -44,9 +45,27 @@ async function tx<T>(
     };
   });
 }
-export const listLocalSongs = async (owner: string) =>
-  (await tx<LocalSong[]>("readonly", (s) => s.getAll() as IDBRequest<LocalSong[]>)).filter((song) => song.owner === owner).sort(
+export const listLocalSongs = async (owner: string, trash = false) =>
+  (await tx<LocalSong[]>("readonly", (s) => s.getAll() as IDBRequest<LocalSong[]>)).filter((song) => song.owner === owner && Boolean(song.deletedAt) === trash).sort(
     (a, b) => b.createdAt - a.createdAt,
   );
 export const saveLocalSong = (song: LocalSong) => tx("readwrite", (s) => s.put(song));
 export const deleteLocalSong = (id: string) => tx("readwrite", (s) => s.delete(id));
+/** Read and change in one transaction; another account can never move or erase the item. */
+export async function changeLibraryItem(owner: string, id: string, action: "trash" | "restore" | "delete") {
+  const db = await open();
+  return new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(STORE, "readwrite");
+    const store = transaction.objectStore(STORE);
+    const request = store.get(id) as IDBRequest<LocalSong | undefined>;
+    request.onsuccess = () => {
+      const song = request.result;
+      if (!song || song.owner !== owner || (action === "delete" && !song.deletedAt)) { transaction.abort(); return; }
+      if (action === "delete") store.delete(id);
+      else if (action === "trash") store.put({ ...song, deletedAt: Date.now() });
+      else { const { deletedAt: _deleted, ...restored } = song; store.put(restored); }
+    };
+    transaction.oncomplete = () => { db.close(); resolve(); };
+    transaction.onabort = transaction.onerror = () => { db.close(); reject(new Error("No se pudo cambiar el archivo de tu biblioteca.")); };
+  });
+}

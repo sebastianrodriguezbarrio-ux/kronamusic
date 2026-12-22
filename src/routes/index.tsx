@@ -9,7 +9,7 @@ import { ShareSheet } from "@/components/krona/arena/ShareSheet";
 import { Segmented, KButton, inputClass } from "@/components/krona/ui";
 import { matchesSearch } from "@/lib/krona/discovery";
 import { interleaveAds, recommendFeed, sortFeed } from "@/lib/krona/rules";
-import { RewardAdCard } from "@/components/krona/premium";
+import { NativeFeedCard } from "@/components/krona/arena/NativeFeedCard";
 import { arenaFeed } from "@/lib/krona/arena";
 import { useKrona } from "@/lib/krona/store";
 
@@ -81,10 +81,7 @@ function Arena() {
               </p>
             )}
             {interleaveAds(feed, verified).map((entry) => entry.kind === "ad" ? (
-              <div key={`ad-${entry.slot}`} className="snap-start py-3">
-                <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Patrocinado</p>
-                <RewardAdCard />
-              </div>
+              <NativeFeedCard key={`ad-${entry.slot}`} />
             ) : (
               <div key={entry.item.id} data-song-id={entry.item.id} className="h-full snap-start pb-3">
                 <FeedCard

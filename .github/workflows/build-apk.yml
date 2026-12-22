@@ -48,6 +48,8 @@ jobs:
             gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${release.versionCode}`).replace(/versionName\s+"[^"]+"/, `versionName "${release.versionName}"`);
             fs.writeFileSync(path, gradle);
           '
+          mkdir -p android/app/src/main/java/com/kronamusic/app
+          cp native/android/KronaNativeFeedPlugin.java android/app/src/main/java/com/kronamusic/app/
           mkdir -p android/app/src/main/res/drawable
           cp public/android-notifications/*.xml android/app/src/main/res/drawable/
           cat > android/app/src/main/res/drawable/ic_stat_krona.xml <<'XML'
@@ -122,6 +124,7 @@ jobs:
 
             @Override
             public void onCreate(Bundle savedInstanceState) {
+              registerPlugin(KronaNativeFeedPlugin.class);
               super.onCreate(savedInstanceState);
               bridge.addWebViewListener(new WebViewListener() {
                 @Override

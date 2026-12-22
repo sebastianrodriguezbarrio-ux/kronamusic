@@ -6,11 +6,12 @@ export const ADMOB_KRONA_CONFIG = {
   // Rewarded unit confirmed in the user's AdMob creation screenshot.
   rewarded500KronoAdUnitId: "ca-app-pub-1734479041134442/3369361687",
   interstitialAdUnitId: "ca-app-pub-1734479041134442/9719147617",
+  nativeAdUnitId: "ca-app-pub-1734479041134442/5313255906",
   useTestAdInDebug: !import.meta.env.PROD,
 };
 
 let initialization: Promise<void> | null = null;
-async function getNativeAdMob() {
+export async function getNativeAdMob() {
   const { Capacitor } = await import("@capacitor/core");
   if (Capacitor.getPlatform() !== "android") {
     throw new Error("Los anuncios reales están disponibles en la APK de Android, no en la web.");

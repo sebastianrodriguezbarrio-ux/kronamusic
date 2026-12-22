@@ -47,7 +47,7 @@ use the editor.
 - Arena track metadata and duel events reuse the messages payload with kind arena; exclude them from conversations and derive results from Appwrite creation timestamps, so no new tables or client-supplied vote times are needed.
 - Arena events are create-only with signed-in read plus the creator's individual read permission (no row update/delete); derive authors from that permission and use deterministic acceptance/vote IDs, so ordinary client writes cannot replace accepted duels or saved votes. Table-wide update/delete permissions must remain disabled in Appwrite.
 - Demo audio is decoded and cropped in the browser before upload; store only the resulting segment and its duration, while launch uploads keep the whole media file.
-- The studio route mounts the in-app multitrack studio (KronaStudio over src/lib/studio engine) with BandLab kept as a secondary launcher; export hands the mix to StudioExpress via queueStudioPublication so audio never goes to storage before publishing.
+- The studio route mounts the in-app multitrack studio (KronaStudio over src/lib/studio engine) without external BandLab launchers; export hands the mix to StudioExpress via queueStudioPublication so audio never goes to storage before publishing.
 - Profiles open from any name/photo via the single ProfileViewerProvider in AppShell (social-ui.tsx); presence is the public profile's lastSeen republished every minute, so online status is approximate and never server-verified.
 - Weekly artist stats are stored as per-week counters in each listener's likes payload (pure helpers in rules.ts), so no new tables are needed.
 - Juez and weekly clan awards use create-only arena receipts; clan weeks use UTC and the last like's roster. Account prefs hold the wallet and claimed receipts with a scoped retry cache, preventing repeat credits on reload. Client accounting is not server-verified fraud protection.
@@ -55,3 +55,5 @@ use the editor.
 - Safety prefs hydrate first; bilateral block/reset tokens invalidate follows without editing others' rows. Serialize profile writes; songs stay public. Reports use email, not isolation.
 - Song shares use the index route's validated song search parameter; discovery matching is shared and accent-insensitive to keep links and search consistent.
 - WelcomeSheet runs once per account inside the AppShell overlay; store imagery uses actual UI captures, never fabricated screens.
+
+- Native feed ads use the app-owned Capacitor plugin source under native/android, copied and registered by the APK workflow; keep UMP gating, SDK-rendered assets, exact slot positioning and disposal so ads never fake impressions or cover app controls.

@@ -40,6 +40,8 @@ import { formatCount, ME_ID, type Tone } from "@/lib/krona/data";
 import { duelWins, publishedAgo, topSongs, isSongArtist, type Streak } from "@/lib/krona/rules";
 import { useKrona, usePlayer, type Profile } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
+import { StudioLibrary } from "@/components/krona/StudioLibrary";
+import { queueLibraryItem } from "@/lib/studio/session";
 
 export const Route = createFileRoute("/perfil")({
   head: () => ({
@@ -67,6 +69,7 @@ const PROMO_PACKS = [
 function Perfil() {
   const [shopOpen, setShopOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [profileTab, setProfileTab] = useState<"temas" | "estudio">("temas");
   const krona = useKrona();
   const {
     artist,
@@ -327,18 +330,10 @@ function Perfil() {
           >
             <Handshake className="size-4" /> Colaborar
           </KButton>
-          <a
-            href={profile.links.bandlab || "https://www.bandlab.com"}
-            target="_blank"
-            rel="noreferrer"
-            onClick={(event) => { if (!krona.requireNetwork()) event.preventDefault(); }}
-            className={cn(kbutton({ variant: "outline", size: "lg" }), "flex-1")}
-          >
-            BandLab <ExternalLink className="size-4" />
-          </a>
+          <KButton variant="outline" size="lg" className="flex-1" onClick={() => void navigate({ to: "/estudio" })}>Estudio KRONA</KButton>
         </div>
 
-        <SocialLinkChips links={profile.links} className="mt-3" />
+        <SocialLinkChips links={{ ...profile.links, bandlab: "" }} className="mt-3" />
 
         <div className="mt-4 space-y-2">
           <VerifiedPromo />
@@ -428,6 +423,8 @@ function Perfil() {
           )}
         </Sheet>
 
+        <div className="mt-6 grid grid-cols-2 gap-2" role="tablist" aria-label="Contenido del perfil"><KButton role="tab" aria-selected={profileTab === "temas"} variant={profileTab === "temas" ? "primary" : "soft"} onClick={() => setProfileTab("temas")}>Mis temas</KButton><KButton role="tab" aria-selected={profileTab === "estudio"} variant={profileTab === "estudio" ? "primary" : "soft"} onClick={() => setProfileTab("estudio")}>Estudio</KButton></div>
+        {profileTab === "estudio" ? <div className="mt-4" role="tabpanel" aria-label="Estudio"><StudioLibrary onOpen={(song) => { queueLibraryItem(krona.user?.uid ?? "test", song.id); void navigate({ to: "/estudio" }); }} /></div> : <>
         <div className="mt-6 flex items-center justify-between">
           <h2 className="font-display text-sm font-bold">Mis temas</h2>
           <span className="text-xs text-muted-foreground">{mySongs.length} temas</span>
@@ -502,6 +499,7 @@ function Perfil() {
             );
           })}
         </ul>
+        </>}
       </div>
 
       <Sheet
