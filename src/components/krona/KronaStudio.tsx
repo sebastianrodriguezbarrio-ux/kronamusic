@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { useKrona } from "@/lib/krona/store";
 import { NOTE_NAMES, type Scale } from "@/lib/studio/autotune";
 import { effectiveFx, needsTune, prepareTrackProcessors, audibleTracks, createTrackChain, encodeStereoWav, initialTracks, createReverbBus, monoMix, tunedCopy, mixDuration, pushHistory, redoHistory, renderSession, undoHistory, type FxModule, type History, type StudioTrack } from "@/lib/studio/multitrack";
-import { analyzeAudio } from "@/lib/studio/analysis";
+import { analyzeAudio, tuneAudio } from "@/lib/studio/analysis";
 import type { BeatKey } from "@/lib/studio/keyDetection";
 import type { PitchPoint } from "@/lib/studio/pitchCurve";
 import { queueStudioPublication, takeLibraryItem } from "@/lib/studio/session";
@@ -130,7 +130,8 @@ export function KronaStudio() {
   const reverbBus = useRef<ReturnType<typeof createReverbBus> | null>(null);
   const duration = Math.max(16, mixDuration(tracks) + 3);
   const track = tracks.find((t) => t.id === selected) ?? tracks[0];
-  const ctx = () => (ctxRef.current ??= new AudioContext());
+  // Larger audio blocks than the default: effects have room to run, so busy phones drop out far less.
+  const ctx = () => (ctxRef.current ??= new AudioContext({ latencyHint: "playback" }));
 
   function stop() {
     generation.current++;
@@ -201,7 +202,7 @@ export function KronaStudio() {
     if (!t.buffer || !needsTune(t.fx)) return t.buffer;
     const c = tuned.current.get(t.id);
     if (c && c.src === t.buffer && c.tune === t.fx.tune && c.pitch === (t.fx.pitch ?? 0) && c.key === key && c.scale === scale) return c.out;
-    const out = tunedCopy(ctx(), t.buffer, await analyzeAudio<Float32Array>("tune", monoMix(t.buffer), t.buffer.sampleRate, { key, scale, strength: t.fx.tune, shift: t.fx.pitch ?? 0 }, signal));
+    const out = tunedCopy(ctx(), t.buffer, await tuneAudio(t.buffer, monoMix(t.buffer), t.buffer.sampleRate, { key, scale, strength: t.fx.tune, shift: t.fx.pitch ?? 0 }, signal));
     tuned.current.set(t.id, { src: t.buffer, tune: t.fx.tune, pitch: t.fx.pitch ?? 0, key, scale, out });
     return out;
   }
@@ -263,7 +264,7 @@ export function KronaStudio() {
           stop(); setCursor(0); return;
         }
         playPosition.current = Math.max(from, pos);
-        if (pos - lastPaint >= 1 / 30) { setCursor(playPosition.current); lastPaint = pos; }
+        if (pos - lastPaint >= 1 / 20) { setCursor(playPosition.current); lastPaint = pos; }
         raf.current = requestAnimationFrame(tick);
       };
       raf.current = requestAnimationFrame(tick);
@@ -537,6 +538,7 @@ export function KronaStudio() {
         <KButton variant="soft" className="h-8 rounded-full px-3 text-xs" disabled={!!busy || recording} onClick={() => void exportMix()}>Exportar <ArrowUpRight className="size-3.5" /></KButton></div>
     </header>
     <StudioTimeline tracks={tracks} selected={selected} cursor={Math.min(cursor, duration)} duration={duration} disabled={recording || !!busy} bpm={bpm} onSelect={setSelected} onSeek={(s) => { setCursor(s); if (playing) void start(s); }} onChange={update} onClip={(t, at) => { const list = trackClips(t); const c = list.find((c) => at >= c.start && at <= clipEnd(c)) ?? list[0]; if (c) setClipMenu({ trackId: t.id, clipId: c.id }); }} />
+    <details className="mx-3 mt-2 text-[10px] text-muted-foreground"><summary>Sincronizar grabación · {recordCorrection} ms</summary><label>Si la voz entra tarde, aumenta la compensación. Haz una toma corta con audífonos para calibrar este teléfono.<input aria-label="Compensación adicional de grabación" type="range" min={-200} max={500} step={10} value={recordCorrection} disabled={recording || !!busy} onChange={(e) => { const value = Number(e.target.value); setRecordCorrection(value); localStorage.setItem(`krona-record-correction-${owner}`, String(value)); }} className="w-full accent-primary" /></label></details>
     <section className="mx-3 mt-3 rounded-2xl border border-border bg-card p-3" aria-label="Mezcla rápida">
       <div className="mb-2 flex items-center justify-between"><span className="text-[10px] font-semibold tracking-widest text-muted-foreground">MEZCLA · NIVELES PRE-FX</span><KButton variant="ghost" className="h-6 px-2 text-[10px]" disabled={recording || !!busy} onClick={autoMix}><Sparkles className="size-3" /> AutoMix</KButton></div>
       <div className="grid grid-cols-5 gap-2">{tracks.map((t, i) => {
@@ -597,7 +599,6 @@ export function KronaStudio() {
         <KButton variant={metro ? "primary" : "ghost"} className="size-8 rounded-full p-0" aria-label="Metrónomo" aria-pressed={metro} disabled={playing} onClick={() => setMetro((m) => !m)}><Timer className="size-4" /></KButton>
       </div>
       {busy && <p role="status" className="text-center text-xs text-primary">{busy}</p>}
-      <details className="text-[10px] text-muted-foreground"><summary>Sincronizar grabación · {recordCorrection} ms</summary><label>Si la voz entra tarde, aumenta la compensación. Haz una toma corta con audífonos para calibrar este teléfono.<input aria-label="Compensación adicional de grabación" type="range" min={-200} max={500} step={10} value={recordCorrection} disabled={recording || !!busy} onChange={(e) => { const value = Number(e.target.value); setRecordCorrection(value); localStorage.setItem(`krona-record-correction-${owner}`, String(value)); }} className="w-full accent-primary" /></label></details>
       {recording && <p role="status" className="text-center text-xs font-bold text-destructive">● REC · usa audífonos para evitar que el beat entre al micrófono</p>}
     </footer>
   </div>;

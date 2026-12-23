@@ -1,6 +1,6 @@
 import * as Pitchfinder from "pitchfinder";
 import { autotune, NOTE_NAMES, type Scale } from "./autotune";
-import { analyzeAudio } from "./analysis";
+import { tuneAudio } from "./analysis";
 import { createMasterChain, DEFAULT_MASTER, type MasterSettings } from "./mastering";
 import type { Clip } from "./clips";
 import { createPocket } from "./pocket";
@@ -257,7 +257,7 @@ export async function renderSession(
     if (needsTune(t.fx)) {
       const mono = monoMix(t.buffer), options = { key, scale, strength: t.fx.tune, shift: t.fx.pitch ?? 0 };
       buffer = tunedCopy(ctx, t.buffer, background
-        ? await analyzeAudio<Float32Array>("tune", mono, t.buffer.sampleRate, options)
+        ? await tuneAudio(t.buffer, mono, t.buffer.sampleRate, options)
         : autotune(mono, t.buffer.sampleRate, options));
     }
     const source = ctx.createBufferSource();

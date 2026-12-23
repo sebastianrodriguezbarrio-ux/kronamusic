@@ -36,15 +36,16 @@ export function detectPitch(buf: Float32Array, sampleRate: number): number {
 
 const tuneCache = new WeakMap<Float32Array, Map<string, Float32Array>>();
 
-/** Pitch-synchronous overlap-add preserves duration while changing vocal pitch.
- * Hard mode locks immediately; natural mode glides. No live microphone monitor.
- * `shift` transposes the voice in semitones (+12 / -12 octave layers) keeping its duration. */
-export function autotune(input: Float32Array, sampleRate: number, opts: { key?: number; scale?: Scale; strength?: number; shift?: number } = {}): Float32Array {
-  const { key = 0, scale = "cromatica", strength = 1, shift = 0 } = opts;
-  const cacheKey = `${key}|${scale}|${strength}|${shift}|${sampleRate}`;
-  const hit = tuneCache.get(input)?.get(cacheKey);
-  if (hit) return hit;
-  const size = 2048, hop = 512, dec = 4;
+/** What the singer sang: pitch per frame and the pitch marks of the take. It depends only on the audio,
+ * so it is measured once per take and reused for every knob position, key and scale. */
+export interface VoiceMap { med: Float32Array; marks: Int32Array }
+const SIZE = 2048, HOP = 512;
+const frameFreq = (med: Float32Array, pos: number) => {
+  const v = med[Math.max(0, Math.min(med.length - 1, Math.round((pos - SIZE / 2) / HOP)))] ?? 0;
+  return v >= 70 && v <= 1000 ? v : 0;
+};
+export function analyzeVoice(input: Float32Array, sampleRate: number): VoiceMap {
+  const size = SIZE, hop = HOP, dec = 4;
   const frames = Math.max(0, Math.floor((input.length - size) / hop) + 1);
   // 1) detect pitch on decimated frames (16x cheaper)
   const small = new Float32Array(size / dec);
@@ -73,18 +74,11 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
     }
     med[f] = v;
   }
-  const amount = Math.max(0, Math.min(1, strength));
-  const transpose = 2 ** (shift / 12), down = transpose < 1;
-  if ((!amount && !shift) || !frames) return input.slice();
-  const freqAt = (pos: number) => {
-    const v = med[Math.max(0, Math.min(frames - 1, Math.round((pos - size / 2) / hop)))] ?? 0;
-    return v >= 70 && v <= 1000 ? v : 0;
-  };
   // 3) Chained pitch marks: each mark is searched one period after the previous one,
   // so grains never hop between two similar peaks of the same cycle.
   const marks: number[] = [];
-  for (let pos = 0, last = -1; pos < input.length;) {
-    const freq = freqAt(pos);
+  for (let pos = 0, last = -1; frames && pos < input.length;) {
+    const freq = frameFreq(med, pos);
     if (!freq) { pos += hop; last = -1; continue; }
     const period = sampleRate / freq;
     const chained = last >= 0 && pos - last < 2 * period;
@@ -94,6 +88,24 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
     for (let i = lo; i < hi; i++) if (input[i]! > peak) { peak = input[i]!; mark = i; }
     marks.push(mark); last = mark; pos = mark + 1;
   }
+  return { med, marks: Int32Array.from(marks) };
+}
+
+/** Pitch-synchronous overlap-add preserves duration while changing vocal pitch.
+ * Hard mode locks immediately; natural mode glides. No live microphone monitor.
+ * `shift` transposes the voice in semitones (+12 / -12 octave layers) keeping its duration.
+ * `map` reuses an earlier analysis of the same take instead of listening to it again. */
+export function autotune(input: Float32Array, sampleRate: number, opts: { key?: number; scale?: Scale; strength?: number; shift?: number; map?: VoiceMap | undefined } = {}): Float32Array {
+  const { key = 0, scale = "cromatica", strength = 1, shift = 0 } = opts;
+  const cacheKey = `${key}|${scale}|${strength}|${shift}|${sampleRate}`;
+  const hit = tuneCache.get(input)?.get(cacheKey);
+  if (hit) return hit;
+  const hop = HOP;
+  const amount = Math.max(0, Math.min(1, strength));
+  const transpose = 2 ** (shift / 12), down = transpose < 1;
+  if ((!amount && !shift) || input.length < SIZE) return input.slice();
+  const { med, marks } = opts.map ?? analyzeVoice(input, sampleRate);
+  const freqAt = (pos: number) => frameFreq(med, pos);
   // Synthesis spacing sets the new pitch; every grain is copied from its nearest mark.
   const speed = amount >= 0.9 ? 1 : 0.08 + 0.65 * amount;
   const out = new Float32Array(input.length);
