@@ -184,7 +184,7 @@ export function VerifiedSheet() {
             className="w-full"
             disabled
           >
-            <Crown className="size-4" /> Suscripción disponible muy pronto
+            <Crown className="size-4" /> Pagos en trámite legal
           </KButton>
         )
       }
@@ -230,6 +230,11 @@ export function VerifiedSheet() {
         </ul>
 
 
+        {!verified && (
+          <p className="rounded-2xl border border-primary/30 bg-primary/10 p-3 text-center text-xs font-semibold text-primary">
+            {PURCHASES_SOON_MESSAGE}
+          </p>
+        )}
         <p className="text-center text-[11px] text-muted-foreground">
           La insignia de Verificado solo se obtiene con la suscripción. No se puede ganar ni comprar
           con Krones.

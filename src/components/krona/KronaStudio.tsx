@@ -5,7 +5,7 @@ import { createPocket } from "@/lib/studio/pocket";
 import { packProject, unpackProject } from "@/lib/studio/projects";
 import type { EqProposal } from "@/lib/studio/autoEq";
 import { showInterstitialAd } from "@/lib/admobRewarded";
-import { trackClips, clipEnd, clipDb, splitClip, withClipDb, composeClips, type Clip } from "@/lib/studio/clips";
+import { trackClips, clipEnd, clipDb, splitClip, withClipDb, composeClips, moveClip, type Clip } from "@/lib/studio/clips";
 import { ArrowLeft, ArrowUpRight, Circle, Download, FileAudio, ImagePlus, Redo2, Undo2, Pause, Play, Repeat, Rocket, SkipBack, Sparkles, Timer } from "lucide-react";
 import { KButton, Sheet } from "./ui";
 import { FxSection, StudioSelect } from "./StudioControls";
@@ -25,6 +25,7 @@ import { queueStudioPublication, takeLibraryItem } from "@/lib/studio/session";
 import { StudioLibrary } from "./StudioLibrary";
 import { createMasterChain, DEFAULT_MASTER, MASTER_STYLES, type MasterSettings } from "@/lib/studio/mastering";
 import { audioName, deliverAudio } from "@/lib/studio/download";
+import { VIDEO_FORMATS, recordVideo, videoName, type VideoFormat } from "@/lib/studio/videoExport";
 /** 80 Hz low-cut on fresh takes: removes air bumps and screen taps before tuning and compression. */
 async function lowCut(buffer: AudioBuffer) {
   const off = new OfflineAudioContext(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
@@ -121,6 +122,8 @@ export function KronaStudio() {
   const cache = useRef<{ tracks: StudioTrack[]; key: number; scale: Scale; mastering: MasterSettings; pocket: boolean; out: AudioBuffer } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const coverInput = useRef<HTMLInputElement>(null);
+  const videoAbort = useRef<AbortController | null>(null);
+  const [videoBusy, setVideoBusy] = useState(false);
   const [cover, setCover] = useState<{ file: File; url: string } | null>(null);
   const [history, setHistory] = useState<History<StudioSnapshot>>({ past: [], future: [] });
   const lastEdit = useRef({ key: "", at: 0 });
@@ -275,7 +278,7 @@ export function KronaStudio() {
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; keyJob.current++; stop(); recorder.current?.stop(); streamRef.current?.getTracks().forEach((s) => s.stop()); void ctxRef.current?.close(); };
+    return () => { mounted.current = false; videoAbort.current?.abort(); keyJob.current++; stop(); recorder.current?.stop(); streamRef.current?.getTracks().forEach((s) => s.stop()); void ctxRef.current?.close(); };
   }, []);
 
   useEffect(() => {
@@ -388,11 +391,31 @@ export function KronaStudio() {
     } catch { toast("No se pudo guardar el proyecto. Revisa el espacio del dispositivo."); }
     finally { setBusy(""); }
   }
-  function editClips(id: string, clips: Clip[]) {
+  function takeOf(clips: Clip[]) {
     const take = composeClips(clips);
     let buffer: AudioBuffer | null = null;
     if (take) { buffer = ctx().createBuffer(take.channels.length, take.channels[0]!.length, take.sampleRate); take.channels.forEach((c, i) => buffer!.copyToChannel(new Float32Array(c), i)); }
-    update(id, { clips, buffer, offset: take?.offset ?? 0 });
+    return { buffer, offset: take?.offset ?? 0 };
+  }
+  function editClips(id: string, clips: Clip[]) {
+    update(id, { clips, ...takeOf(clips) });
+  }
+  /** Long-press drag on the timeline: both channels change in one undo step. */
+  function dropClip(fromId: string, clipId: string, toId: string, at: number) {
+    const source = tracks.find((t) => t.id === fromId), target = tracks.find((t) => t.id === toId);
+    if (!source || !target) return;
+    const moved = moveClip(trackClips(source), fromId === toId ? null : trackClips(target), clipId, at, crypto.randomUUID());
+    if (!moved) return;
+    setHistory((h) => pushHistory(h, { tracks, mastering })); lastEdit.current = { key: "", at: 0 };
+    const next = tracks.map((t) => {
+      const clips = t.id === fromId ? moved.from : t.id === toId ? moved.to : null;
+      if (!clips) return t;
+      if (!clips.length) return { ...t, clips: undefined, buffer: null, offset: 0, fileName: "" };
+      return { ...t, clips, ...takeOf(clips), fileName: t.fileName || source.fileName || "Audio" };
+    });
+    latestTracks.current = next; setTracks(next); setOutput(null); setMp3(null); setSelected(toId);
+    if (fromId !== toId) toast(`Audio pasado a ${target.name}`);
+    if (playing && !recording) void start(playPosition.current, false, next);
   }
   async function saveMix() {
     if (!output || !mp3 || !title.trim()) { toast("Ponle un nombre y prepara la mezcla primero."); return; }
@@ -432,6 +455,16 @@ export function KronaStudio() {
       if (mounted.current) { setOutput(out); setMp3(encoded); } }
     catch (e) { toast(e instanceof Error ? e.message : "No se pudo mezclar."); setView("studio"); }
     finally { if (mounted.current) setBusy(""); }
+  }
+  async function makeVideo(format: VideoFormat) {
+    if (!output) return;
+    const abort = new AbortController(); videoAbort.current = abort;
+    setVideoBusy(true); setBusy("Creando video… 0%");
+    try {
+      const { blob, ext } = await recordVideo({ buffer: output, cover: cover?.file ?? null, title, format, signal: abort.signal, onProgress: (p) => { if (mounted.current && !abort.signal.aborted) setBusy(`Creando video… ${Math.round(p * 100)}%`); } });
+      if (mounted.current) toast(await deliverAudio(blob, videoName(title, format, ext)));
+    } catch (e) { if (mounted.current && !abort.signal.aborted) toast(e instanceof Error ? e.message : "No se pudo crear el video."); }
+    finally { videoAbort.current = null; if (mounted.current) { setVideoBusy(false); setBusy(""); } }
   }
   function download() {
     if (output) void saveAudio(encodeStereoWav(output), audioName(title, "wav"));
@@ -520,6 +553,11 @@ export function KronaStudio() {
     <KButton disabled={!output || !!busy} onClick={launch}><Rocket className="size-5" /> Lanzar tema →</KButton>
     <KButton variant="soft" disabled={!output || !!busy} onClick={download}><Download className="size-4" /> Descargar WAV</KButton>
     <KButton variant="soft" disabled={!mp3 || !!busy} onClick={() => mp3 && void saveAudio(mp3, audioName(title, "mp3"))}>Descargar MP3</KButton>
+    <section aria-label="Crear video" className="space-y-3 rounded-2xl border border-border bg-card p-4">
+      <div><p className="text-sm font-bold">Crear video</p><p className="text-xs text-muted-foreground">Tu portada con ondas de sonido al ritmo. Tarda lo mismo que dura el tema: deja la pantalla abierta.</p></div>
+      <div className="grid grid-cols-3 gap-2">{VIDEO_FORMATS.map((f) => <KButton key={f.id} variant="soft" className="h-auto flex-col gap-0.5 px-1 py-2 text-xs" disabled={!output || !!busy} onClick={() => void makeVideo(f)}><span>{f.label}</span><span className="text-[10px] font-normal text-muted-foreground">{f.hint}</span></KButton>)}</div>
+      {videoBusy && <KButton variant="ghost" className="w-full" onClick={() => videoAbort.current?.abort()}>Cancelar video</KButton>}
+    </section>
     <KButton disabled={!output || !mp3 || !!busy || !title.trim()} onClick={() => void saveMix()}>Guardar en biblioteca</KButton>
     <KButton variant="ghost" disabled={!!busy} onClick={() => setLibraryOpen(true)}>Mi biblioteca ({library.length})</KButton>
     <p className="text-center text-xs text-muted-foreground">Podrás revisar título y portada antes de publicar. La Liga requiere una inscripción activa y un tema nuevo.</p>
@@ -537,7 +575,7 @@ export function KronaStudio() {
       <div className="flex items-center gap-2"><div className="min-w-0 flex-1"><input aria-label="Título del proyecto" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className="w-full bg-transparent text-lg font-bold outline-hidden" /><p className="text-[11px] text-muted-foreground">{tracks.length} pistas · {NOTE_NAMES[key]} {SCALES.find((s) => s.id === scale)?.label.toLowerCase()}</p></div>
         <KButton variant="soft" className="h-8 rounded-full px-3 text-xs" disabled={!!busy || recording} onClick={() => void exportMix()}>Exportar <ArrowUpRight className="size-3.5" /></KButton></div>
     </header>
-    <StudioTimeline tracks={tracks} selected={selected} cursor={Math.min(cursor, duration)} duration={duration} disabled={recording || !!busy} bpm={bpm} onSelect={setSelected} onSeek={(s) => { setCursor(s); if (playing) void start(s); }} onChange={update} onClip={(t, at) => { const list = trackClips(t); const c = list.find((c) => at >= c.start && at <= clipEnd(c)) ?? list[0]; if (c) setClipMenu({ trackId: t.id, clipId: c.id }); }} />
+    <StudioTimeline tracks={tracks} selected={selected} cursor={Math.min(cursor, duration)} duration={duration} disabled={recording || !!busy} bpm={bpm} onSelect={setSelected} onSeek={(s) => { setCursor(s); if (playing) void start(s); }} onChange={update} onClip={(t, at) => { const list = trackClips(t); const c = list.find((c) => at >= c.start && at <= clipEnd(c)) ?? list[0]; if (c) setClipMenu({ trackId: t.id, clipId: c.id }); }} onMove={dropClip} />
     <details className="mx-3 mt-2 text-[10px] text-muted-foreground"><summary>Sincronizar grabación · {recordCorrection} ms</summary><label>Si la voz entra tarde, aumenta la compensación. Haz una toma corta con audífonos para calibrar este teléfono.<input aria-label="Compensación adicional de grabación" type="range" min={-200} max={500} step={10} value={recordCorrection} disabled={recording || !!busy} onChange={(e) => { const value = Number(e.target.value); setRecordCorrection(value); localStorage.setItem(`krona-record-correction-${owner}`, String(value)); }} className="w-full accent-primary" /></label></details>
     <section className="mx-3 mt-3 rounded-2xl border border-border bg-card p-3" aria-label="Mezcla rápida">
       <div className="mb-2 flex items-center justify-between"><span className="text-[10px] font-semibold tracking-widest text-muted-foreground">MEZCLA · NIVELES PRE-FX</span><KButton variant="ghost" className="h-6 px-2 text-[10px]" disabled={recording || !!busy} onClick={autoMix}><Sparkles className="size-3" /> AutoMix</KButton></div>

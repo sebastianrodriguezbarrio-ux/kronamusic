@@ -55,3 +55,11 @@ export function composeClips(clips: readonly Clip[]): ComposedTake | null {
   }
   return { offset: from / rate, sampleRate: rate, channels };
 }
+/** Moves a clip to a new start, on its own track (`to` null) or onto another one. Null when there is nothing to move. */
+export function moveClip(from: readonly Clip[], to: readonly Clip[] | null, clipId: string, start: number, freshId: string): { from: Clip[]; to: Clip[] | null } | null {
+  const clip = from.find((c) => c.id === clipId);
+  if (!clip) return null;
+  const moved = { ...clip, start: Math.max(0, start) };
+  if (!to) return { from: from.map((c) => (c.id === clipId ? moved : c)), to: null };
+  return { from: from.filter((c) => c.id !== clipId), to: [...to, to.some((c) => c.id === clipId) ? { ...moved, id: freshId } : moved] };
+}

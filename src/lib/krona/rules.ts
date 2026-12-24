@@ -679,7 +679,7 @@ export function packTotal(pack: KronesPack): number {
 
 /** Flip to false once a real checkout (Google Play Billing or a payment link) is wired up. */
 export const PURCHASES_SOON = true;
-export const PURCHASES_SOON_MESSAGE = "Las compras se activan muy pronto";
+export const PURCHASES_SOON_MESSAGE = "Estamos completando los pasos legales para activar los pagos. Todavía no se cobra nada.";
 
 /**
  * What happens when someone taps a combo. While purchases are not live nobody is

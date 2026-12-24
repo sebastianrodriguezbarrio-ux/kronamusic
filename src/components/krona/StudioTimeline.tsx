@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { KButton } from "./ui";
 import { cn } from "@/lib/utils";
-import { trackClips, clipEnd } from "@/lib/studio/clips";
+import { trackClips, clipEnd, type Clip } from "@/lib/studio/clips";
 import { waveformPeaks, type StudioTrack } from "@/lib/studio/multitrack";
 
 const TONES = ["text-primary", "text-primary", "text-primary", "text-primary", "text-primary"];
@@ -39,6 +39,7 @@ export function StudioTimeline({
   onSeek,
   onChange,
   onClip,
+  onMove,
 }: {
   tracks: StudioTrack[];
   selected: string;
@@ -50,6 +51,8 @@ export function StudioTimeline({
   onSeek: (seconds: number) => void;
   onChange: (id: string, value: Partial<StudioTrack>) => void;
   onClip: (track: StudioTrack, at: number) => void;
+  /** Long-press drag: a clip dropped at a new start, on its own track or another one. */
+  onMove: (fromId: string, clipId: string, toId: string, start: number) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ zoom: 1, from: 0 });
@@ -57,6 +60,48 @@ export function StudioTimeline({
   const from = Math.min(viewport.from, duration - visible);
   const viewRef = useRef({ zoom: viewport.zoom, from, duration });
   viewRef.current = { zoom: viewport.zoom, from, duration };
+  const rows = useRef(new Map<string, HTMLElement>());
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; trackId: string; clip: Clip; width: number } | null>(null);
+  const dragRef = useRef<{ clipId: string; fromId: string; toId: string; start: number; length: number } | null>(null);
+  const skipClick = useRef(false);
+  const [drag, setDragState] = useState(dragRef.current);
+  const setDrag = (value: typeof dragRef.current) => { dragRef.current = value; setDragState(value); };
+  const endPress = () => { if (press.current) clearTimeout(press.current.timer); press.current = null; };
+  useEffect(() => endPress, []);
+  const pressDown = (e: ReactPointerEvent<SVGSVGElement>, track: StudioTrack) => {
+    if (disabled || !e.isPrimary) return;
+    const el = e.currentTarget, bounds = el.getBoundingClientRect(), pointer = e.pointerId;
+    const at = from + ((e.clientX - bounds.left) / bounds.width) * visible;
+    const clip = trackClips(track).find((c) => at >= c.start && at <= clipEnd(c));
+    endPress();
+    if (!clip) return;
+    press.current = {
+      x: e.clientX, y: e.clientY, trackId: track.id, clip, width: bounds.width,
+      timer: setTimeout(() => {
+        try { el.setPointerCapture(pointer); } catch { /* pointer already gone */ }
+        navigator.vibrate?.(15);
+        onSelect(track.id);
+        setDrag({ clipId: clip.id, fromId: track.id, toId: track.id, start: clip.start, length: clipEnd(clip) - clip.start });
+      }, 450),
+    };
+  };
+  const pressMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const p = press.current;
+    if (!p) return;
+    if (!dragRef.current) { if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) endPress(); return; }
+    let toId = dragRef.current.toId;
+    for (const [id, row] of rows.current) { const r = row.getBoundingClientRect(); if (e.clientY >= r.top && e.clientY < r.bottom) toId = id; }
+    setDrag({ ...dragRef.current, toId, start: Math.max(0, p.clip.start + ((e.clientX - p.x) / p.width) * visible) });
+  };
+  const pressUp = () => {
+    const p = press.current, d = dragRef.current;
+    endPress();
+    if (!p || !d) return;
+    skipClick.current = true;
+    setTimeout(() => { skipClick.current = false; }, 400);
+    setDrag(null);
+    if (d.toId !== d.fromId || Math.abs(d.start - p.clip.start) > 0.01) onMove(d.fromId, d.clipId, d.toId, d.start);
+  };
   useEffect(() => {
     const el = surface.current;
     if (!el) return;
@@ -71,13 +116,16 @@ export function StudioTimeline({
       const point = view.from + anchor * view.duration / view.zoom;
       setViewport({ zoom, from: Math.max(0, Math.min(view.duration - view.duration / zoom, point - anchor * view.duration / zoom)) });
     };
+    // Once a clip is held, the finger moves the clip instead of scrolling the studio.
+    const touch = (event: TouchEvent) => { if (dragRef.current) event.preventDefault(); };
     el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
+    el.addEventListener("touchmove", touch, { passive: false });
+    return () => { el.removeEventListener("wheel", wheel); el.removeEventListener("touchmove", touch); };
   }, []);
   return (
     <section aria-label="Línea de tiempo" className="border-y border-border">
       <div className="flex items-center justify-between bg-card px-3 py-1 text-[10px] text-muted-foreground">
-        <span>COMPASES · {viewport.zoom.toFixed(1)}×</span>
+        <span>COMPASES · {viewport.zoom.toFixed(1)}× · mantén presionado un audio para moverlo</span>
         <div className="flex items-center gap-2"><button type="button" aria-label="Alejar línea de tiempo" onClick={() => setViewport((v) => ({ zoom: Math.max(1, v.zoom / 1.25), from: v.from }))}>−</button><button type="button" aria-label="Acercar línea de tiempo" onClick={() => setViewport((v) => ({ zoom: Math.min(8, v.zoom * 1.25), from: v.from }))}>+</button><button type="button" onClick={() => setViewport({ zoom: 1, from: 0 })}>Restablecer</button></div>
       </div>
       <div ref={surface}>
@@ -134,18 +182,26 @@ export function StudioTimeline({
             </div>
           </div>
           <div
+            ref={(el) => { if (el) rows.current.set(track.id, el); else rows.current.delete(track.id); }}
             className={cn(
               "relative flex min-h-20 items-center overflow-hidden px-1",
               TONES[i],
               track.mute && "opacity-35",
+              drag?.toId === track.id && "bg-primary/10",
             )}
           >
             <svg
               aria-label={`${track.name}: ${track.buffer ? `${track.buffer.duration.toFixed(1)} segundos` : "sin audio"}`}
               viewBox="0 0 1000 60"
               preserveAspectRatio="none"
-              className="h-16 w-full"
+              className="h-16 w-full touch-pan-y select-none"
+              onPointerDown={(e) => pressDown(e, track)}
+              onPointerMove={pressMove}
+              onPointerUp={pressUp}
+              onPointerCancel={() => { endPress(); setDrag(null); }}
+              onContextMenu={(e) => e.preventDefault()}
               onClick={(e) => {
+                if (skipClick.current) { skipClick.current = false; return; }
                 if (disabled) return;
                 const bounds = e.currentTarget.getBoundingClientRect();
                 onSelect(track.id);
@@ -170,7 +226,8 @@ export function StudioTimeline({
                   opacity="0.1"
                 />
               ))}
-              {trackClips(track).map((c) => <rect key={c.id} x={(c.start - from) / visible * 1000} y="1" width={(clipEnd(c) - c.start) / visible * 1000} height="58" fill="currentColor" fillOpacity={c.mute ? 0.03 : 0.12} stroke="currentColor" strokeWidth="1" />)}
+              {trackClips(track).map((c) => <rect key={c.id} x={(c.start - from) / visible * 1000} y="1" width={(clipEnd(c) - c.start) / visible * 1000} height="58" fill="currentColor" fillOpacity={drag?.clipId === c.id && drag.fromId === track.id ? 0.03 : c.mute ? 0.03 : 0.12} stroke="currentColor" strokeWidth="1" />)}
+              {drag?.toId === track.id && <rect data-testid="clip-ghost" x={(drag.start - from) / visible * 1000} y="1" width={drag.length / visible * 1000} height="58" fill="currentColor" fillOpacity="0.4" stroke="currentColor" strokeWidth="2" strokeDasharray="8 6" />}
               <Wave track={track} duration={visible} from={from} />
               <line
                 x1={((cursor - from) / visible) * 1000}

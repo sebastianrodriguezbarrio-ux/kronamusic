@@ -12,27 +12,31 @@ import { interleaveAds, recommendFeed, sortFeed } from "@/lib/krona/rules";
 import { NativeFeedCard } from "@/components/krona/arena/NativeFeedCard";
 import { arenaFeed } from "@/lib/krona/arena";
 import { useKrona } from "@/lib/krona/store";
+import { getSharedSong } from "@/lib/krona/share.functions";
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "Arena · KRONA" },
-      {
-        name: "description",
-        content:
-          "Escucha temas completos, demos de 30 segundos y duelos urbanos con votación de 24 horas en KRONA.",
-      },
-      { property: "og:title", content: "Arena · KRONA" },
-      {
-        property: "og:description",
-        content: "Lanzamientos completos, demos y batallas 1v1 entre artistas urbanos emergentes.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
-  component: Arena,
   validateSearch: (search: Record<string, unknown>): { song?: string } => typeof search["song"] === "string" ? { song: search["song"] } : {},
+  loaderDeps: ({ search }) => ({ song: search.song }),
+  // A shared link (?song=…) previews that song; anything that fails falls back to the Arena preview.
+  loader: async ({ deps }) => (deps.song && /^[A-Za-z0-9._-]{1,64}$/.test(deps.song) ? await getSharedSong({ data: { id: deps.song } }).catch(() => null) : null),
+  head: ({ loaderData }) => {
+    const title = loaderData ? `${loaderData.title} · ${loaderData.artist} · KRONA` : "Arena · KRONA";
+    const description = loaderData
+      ? `Escucha «${loaderData.title}» de ${loaderData.artist} en KRONA.`
+      : "Escucha temas completos, demos de 30 segundos y duelos urbanos con votación de 24 horas en KRONA.";
+    return {
+      meta: [
+        { title },
+        { name: "description", content: description },
+        { property: "og:title", content: title },
+        { property: "og:description", content: loaderData ? description : "Lanzamientos completos, demos y batallas 1v1 entre artistas urbanos emergentes." },
+        { property: "og:type", content: loaderData ? "music.song" : "website" },
+        { name: "twitter:card", content: "summary_large_image" },
+        ...(loaderData?.cover ? [{ property: "og:image", content: loaderData.cover }, { name: "twitter:image", content: loaderData.cover }] : []),
+      ],
+    };
+  },
+  component: Arena,
 });
 
 function Arena() {
