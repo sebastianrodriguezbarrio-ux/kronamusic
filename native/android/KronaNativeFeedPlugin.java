@@ -35,7 +35,8 @@ public class KronaNativeFeedPlugin extends Plugin {
     private final Map<String, Slot> slots = new HashMap<>();
     private static class Slot {
         NativeAd ad;
-        NativeAdView view;
+        NativeAdView adView;
+        FrameLayout view;
     }
     private int dp(double value) { return (int) Math.round(value * getContext().getResources().getDisplayMetrics().density); }
     private TextView text(String value, int size, int color) {
@@ -44,14 +45,14 @@ public class KronaNativeFeedPlugin extends Plugin {
     private void remove(String id) {
         Slot slot = slots.remove(id);
         if (slot == null) return;
-        if (slot.view != null) {
-            if (slot.view.getParent() instanceof ViewGroup) ((ViewGroup) slot.view.getParent()).removeView(slot.view);
-            slot.view.destroy();
+        if (slot.view != null && slot.view.getParent() instanceof ViewGroup) {
+            ((ViewGroup) slot.view.getParent()).removeView(slot.view);
         }
+        if (slot.adView != null) slot.adView.destroy();
         if (slot.ad != null) slot.ad.destroy();
     }
-    private NativeAdView makeView(NativeAd ad) {
-        NativeAdView view = new NativeAdView(getContext()) {
+    private FrameLayout makeView(NativeAd ad, Slot slot) {
+        FrameLayout wrapper = new FrameLayout(getContext()) {
             float startY;
             MotionEvent down;
             boolean scrolling;
@@ -82,6 +83,7 @@ public class KronaNativeFeedPlugin extends Plugin {
                 return true;
             }
         };
+        NativeAdView view = new NativeAdView(getContext());
         GradientDrawable background = new GradientDrawable(); background.setColor(Color.rgb(20,20,20)); background.setCornerRadius(dp(16)); view.setBackground(background);
         LinearLayout content = new LinearLayout(getContext()); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16), dp(12), dp(16), dp(12));
         view.addView(content, new FrameLayout.LayoutParams(-1,-1));
@@ -97,7 +99,11 @@ public class KronaNativeFeedPlugin extends Plugin {
         if (ad.getCallToAction() != null) {
             Button cta = new Button(getContext()); cta.setText(ad.getCallToAction()); cta.setTextColor(Color.BLACK); cta.setBackgroundColor(Color.rgb(184,255,0)); content.addView(cta,new LinearLayout.LayoutParams(-1,dp(44))); view.setCallToActionView(cta);
         }
-        view.setNativeAd(ad); view.setVisibility(View.GONE); return view;
+        view.setNativeAd(ad);
+        slot.adView = view;
+        wrapper.addView(view, new FrameLayout.LayoutParams(-1,-1));
+        wrapper.setVisibility(View.GONE);
+        return wrapper;
     }
     @PluginMethod public void load(PluginCall call) {
         String id = call.getString("id");
@@ -111,7 +117,7 @@ public class KronaNativeFeedPlugin extends Plugin {
             String unit = debug ? "ca-app-pub-3940256099942544/2247696110" : "ca-app-pub-1734479041134442/5313255906";
             new AdLoader.Builder(getContext(),unit).forNativeAd(ad -> {
                 if (getActivity().isFinishing() || getActivity().isDestroyed() || slots.get(id) != slot) { ad.destroy(); call.reject("Slot disposed"); return; }
-                slot.ad = ad; slot.view = makeView(ad);
+                slot.ad = ad; slot.view = makeView(ad, slot);
                 ((ViewGroup)getBridge().getWebView().getParent()).addView(slot.view,new FrameLayout.LayoutParams(dp(300),dp(340)));
                 call.resolve();
             }).withNativeAdOptions(new NativeAdOptions.Builder().setAdChoicesPlacement(NativeAdOptions.ADCHOICES_TOP_RIGHT).build()).withAdListener(new AdListener() {
