@@ -106,8 +106,13 @@ jobs:
           cat > $DIR/MainActivity.java <<'JAVA'
           package com.kronamusic.app;
 
-          import android.os.Bundle;
+          import android.content.Context;
+          import android.graphics.Color;
+          import android.net.ConnectivityManager;
+          import android.net.Network;
+          import android.net.NetworkCapabilities;
           import android.net.Uri;
+          import android.os.Bundle;
           import android.webkit.WebView;
           import com.getcapacitor.BridgeActivity;
           import com.getcapacitor.WebViewListener;
@@ -115,6 +120,18 @@ jobs:
 
           public class MainActivity extends BridgeActivity {
             private String returnUrl = "https://kronamusic.app/";
+            private static final String OFFLINE_URL = "file:///android_asset/public/offline.html";
+
+            private boolean hasInternet() {
+              ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+              if (cm == null) return false;
+              Network network = cm.getActiveNetwork();
+              if (network == null) return false;
+              NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+              return caps != null
+                  && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                  && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            }
 
             private void rememberUrl(String value) {
               if (value == null) return;
@@ -130,6 +147,10 @@ jobs:
             public void onCreate(Bundle savedInstanceState) {
               registerPlugin(KronaNativeFeedPlugin.class);
               super.onCreate(savedInstanceState);
+              WebView webView = bridge.getWebView();
+              if (webView != null) {
+                webView.setBackgroundColor(Color.parseColor("#0A0A0A"));
+              }
               bridge.addWebViewListener(new WebViewListener() {
                 @Override
                 public void onPageStarted(WebView view) {
@@ -144,13 +165,17 @@ jobs:
                 @Override
                 public void onPageLoaded(WebView view) {
                   String url = view.getUrl();
-                  if (url != null && "/offline.html".equals(Uri.parse(url).getPath())) {
+                  if (url != null && url.endsWith("/offline.html")) {
                     view.evaluateJavascript("window.kronaSetReturnUrl && window.kronaSetReturnUrl(" + JSONObject.quote(returnUrl) + ");", null);
                   } else {
                     rememberUrl(url);
                   }
                 }
               });
+              if (!hasInternet() && webView != null) {
+                webView.stopLoading();
+                webView.loadUrl(OFFLINE_URL);
+              }
               // No permission prompt at launch: the WebView asks for the microphone when the artist records.
             }
           }
