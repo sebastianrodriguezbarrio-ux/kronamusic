@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { requestStudioMicrophone } from "@/lib/studio/microphone";
 import { useBlocker } from "@tanstack/react-router";
 import { FACTORY_PRESETS, PRESET_GROUPS, searchPresets, type PresetGroup } from "@/lib/studio/factoryPresets";
 import { createPocket } from "@/lib/studio/pocket";
@@ -61,6 +62,7 @@ function PitchGraph({ points, cursor, offset }: { points: PitchPoint[]; cursor: 
 
 export function KronaStudio() {
   const { setStudioOpen, toast, user, verified } = useKrona();
+  useEffect(() => { void requestStudioMicrophone(); }, []);
   const saveAudio = async (blob: Blob, name: string) => { setBusy("Guardando archivo…"); try { toast(await deliverAudio(blob, name)); } catch { toast("No se pudo guardar el audio en el teléfono."); } finally { setBusy(""); } };
   const [tracks, setTracks] = useState<StudioTrack[]>(initialTracks);
   const [selected, setSelected] = useState("track-0");
