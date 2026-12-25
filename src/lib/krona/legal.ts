@@ -1,5 +1,5 @@
 export const LEGAL_VERSION = "2026-11-29";
-export const LEGAL_DATE = "29 de noviembre de 2026";
+export const LEGAL_DATE = "24 de diciembre de 2026";
 export const PRIVACY_EMAIL = "kronamusic01@gmail.com";
 
 export interface LegalChoices { terms: boolean; privacy: boolean; age: boolean }

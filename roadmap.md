@@ -1,6 +1,6 @@
 # Solicitud actual
 - [ ] Perfil: pestaña Estudio y biblioteca compartida con papelera, recuperación y apertura de canales.
-- [ ] Retirar accesos de BandLab y botón Editar audio de Mezcla.
+- [x] Retirar accesos de BandLab y botón Editar audio de Mezcla.
 - [ ] Anuncio nativo real: integración de feed y plugin Android; prueba física requiere APK nueva y dispositivo.
 - [ ] Microvideos por sección: espera elección de formato del propietario.
 - [ ] Seguridad de KRONES/Liga: permisos administrativos comprobados; espera decisión sobre migración de saldos antes de activar cobros y premios protegidos.

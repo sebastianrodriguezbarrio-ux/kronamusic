@@ -34,7 +34,7 @@ export function TermsContent() {
         <p>Verificado es el plan de pago anunciado en la aplicación, con precio previsto de US$1 al mes. La versión actual no tiene una pasarela de cobro real conectada: una activación de prueba no realiza cargos ni crea una renovación de pago. Los Krones no son una forma de adquirir dinero real.</p>
       </Block>
       <Block title="6. Servicios externos">
-        <p>KRONA puede abrir servicios como BandLab, Google Play o redes sociales, que tienen sus propios términos.</p>
+        <p>KRONA puede abrir servicios como Google Play o las redes sociales y enlaces de los artistas, que tienen sus propios términos.</p>
       </Block>
       <Block title="7. Responsabilidad y cambios">
         <p>KRONA puede cambiar o interrumpirse. Esto no excluye garantías, responsabilidades ni derechos que la legislación aplicable no permita excluir. Publicaremos las revisiones con su fecha y notificaremos cambios relevantes, solicitando nueva aceptación cuando corresponda.</p>

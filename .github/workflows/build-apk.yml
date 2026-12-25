@@ -74,11 +74,10 @@ jobs:
               const fs = require("fs");
               const p = "android/app/src/main/AndroidManifest.xml";
               let xml = fs.readFileSync(p, "utf8");
-              if (!xml.includes("com.bandlab.bandlab")) {
-                const query = `<package android:name="com.bandlab.bandlab" />`;
-                xml = xml.includes("</queries>")
-                  ? xml.replace("</queries>", `${query}\n    </queries>`)
-                  : xml.replace("<application", `<queries>${query}</queries>\n    <application`);
+              // Play Store: no package-visibility queries and no broad media access; pickers and Documents/KRONA need none.
+              xml = xml.replace(/\s*<package android:name="com\.bandlab\.bandlab"\s*\/>/g, "");
+              for (const gone of ["READ_MEDIA_AUDIO", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO"]) {
+                xml = xml.replace(new RegExp(`\\s*<uses-permission[^>]*android\\.permission\\.${gone}[^>]*/>`, "g"), "");
               }
               const appId = "ca-app-pub-1734479041134442~6979476237";
               const metaTag = `        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${appId}" />`;
@@ -90,7 +89,7 @@ jobs:
               } else if (xml.includes("</application>")) {
                 xml = xml.replace("</application>", `${metaTag}\n    </application>`);
               }
-              const perms = ["android.permission.RECORD_AUDIO","android.permission.MODIFY_AUDIO_SETTINGS","android.permission.READ_MEDIA_AUDIO","android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO"];
+              const perms = ["android.permission.RECORD_AUDIO","android.permission.MODIFY_AUDIO_SETTINGS"];
               for (const perm of perms) {
                 if (!xml.includes(perm)) xml = xml.replace("<application", `<uses-permission android:name="${perm}" />\n    <application`);
               }
@@ -100,22 +99,18 @@ jobs:
             '
           fi
 
-      - name: Request microphone permission natively
+      - name: Write MainActivity (no launch permission prompts)
         run: |
           DIR=android/app/src/main/java/com/kronamusic/app
           mkdir -p $DIR
           cat > $DIR/MainActivity.java <<'JAVA'
           package com.kronamusic.app;
 
-          import android.Manifest;
-          import android.content.pm.PackageManager;
-          import android.os.Build;
           import android.os.Bundle;
           import android.net.Uri;
           import android.webkit.WebView;
           import com.getcapacitor.BridgeActivity;
           import com.getcapacitor.WebViewListener;
-          import java.util.ArrayList;
           import org.json.JSONObject;
 
           public class MainActivity extends BridgeActivity {
@@ -156,18 +151,7 @@ jobs:
                   }
                 }
               });
-              ArrayList<String> perms = new ArrayList<>();
-              perms.add(Manifest.permission.RECORD_AUDIO);
-              perms.add(Manifest.permission.MODIFY_AUDIO_SETTINGS);
-              if (Build.VERSION.SDK_INT >= 33) {
-                perms.add("android.permission.READ_MEDIA_AUDIO");
-                perms.add("android.permission.READ_MEDIA_IMAGES");
-              } else {
-                perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
-              }
-              ArrayList<String> missing = new ArrayList<>();
-              for (String p : perms) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) missing.add(p);
-              if (!missing.isEmpty()) requestPermissions(missing.toArray(new String[0]), 7001);
+              // No permission prompt at launch: the WebView asks for the microphone when the artist records.
             }
           }
           JAVA

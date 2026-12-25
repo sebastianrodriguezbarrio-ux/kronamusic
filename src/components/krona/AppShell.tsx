@@ -88,19 +88,13 @@ function useLoginStreak(signedIn: boolean) {
   }, [signedIn]);
 }
 
-/** Ask once for microphone (Estudio) and persistent storage (saved songs). */
+/** Ask once for persistent storage (saved songs); the microphone is requested only when recording. */
 function useStartupPermissions() {
   useEffect(() => {
     const KEY = "krona_perms_asked_v1";
     if (localStorage.getItem(KEY)) return;
     const t = setTimeout(async () => {
       localStorage.setItem(KEY, "1");
-      try {
-        const stream = await navigator.mediaDevices?.getUserMedia({ audio: true });
-        stream?.getTracks().forEach((tr) => tr.stop());
-      } catch {
-        /* user denied; Estudio will ask again when recording */
-      }
       try {
         await navigator.storage?.persist?.();
       } catch {
