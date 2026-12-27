@@ -11,4 +11,6 @@
 - Keep the wallet append-only in `wallet.ts`: the balance is always derived from the movement log, never stored, and every credit or debit carries a deterministic id so polling and reloads cannot pay it twice.
 - The cloud copy is authoritative on load; a local copy may only add movements it never managed to sync, never replace the balance, because an edited phone copy is not authorization.
 - Legacy `{ balance, claimed }` prefs migrate by folding the old balance into a baseline entry, so existing accounts keep their Krones and already-applied receipts are never repaid.
-- This raises the bar on casual tampering but is still client-side accounting, not server-verified fraud protection.
+- The KRONES server function in `functions/krona-wallet` decides every movement: the phone sends only a reason and a key, while the amount, the limits and the like verification live in the function, and its log is the only balance the app shows.
+- When the function ID is not pasted in `APPWRITE_CONFIG.walletFunctionId` or the server cannot answer, the app falls back to the local append-only wallet; movements that never reached the server queue in an outbox and are replayed, never re-invented.
+- The server still pays `juez_like`, `clan_win` and `liga_win` once per id without checking they happened, and the one-time migration adopts whatever balance the account already had, so this is not server-verified fraud protection end to end.

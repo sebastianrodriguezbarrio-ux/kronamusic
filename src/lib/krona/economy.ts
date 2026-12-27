@@ -1,8 +1,15 @@
-// Loads and saves the KRONES wallet. The cloud copy is authoritative: a edited
-// local copy can only add movements it never managed to sync, never set a balance.
+// Loads and saves the KRONES wallet. The server is authoritative: it decides every
+// movement. The phone's copy is only used while the server cannot answer.
 import { getUserPrefs, mergeUserPrefs } from "@/lib/appwrite";
 import { STARTING_KRONES } from "./rules";
-import { mergeWallets, parseWallet, walletFromBalance, type Wallet } from "./wallet";
+import { mergeWallets, parseWallet, walletBalance, walletFromBalance, type Wallet } from "./wallet";
+import {
+  clearWalletOutbox,
+  readWalletOutbox,
+  serverWalletApply,
+  serverWalletGet,
+  serverWalletMigrate,
+} from "./wallet-server";
 
 const cacheKey = (uid: string) => `krona_economy_${uid}`;
 
@@ -28,12 +35,46 @@ function legacyDeviceWallet(uid: string): Wallet {
   return walletFromBalance(balance);
 }
 
+/** The wallet this account had on the phone: cloud prefs, then the local cache. */
+async function phoneWallet(uid: string): Promise<Wallet | null> {
+  try {
+    const prefs = await getUserPrefs();
+    return mergeWallets(parseWallet(prefs["economy"]), readCache(uid));
+  } catch {
+    return null;
+  }
+}
+
 export async function loadEconomy(uid: string): Promise<Wallet> {
-  const prefs = await getUserPrefs();
-  const wallet = mergeWallets(parseWallet(prefs["economy"]), readCache(uid));
-  if (wallet) {
-    cacheEconomy(uid, wallet);
-    return wallet;
+  const phone = await phoneWallet(uid);
+
+  const remote = await serverWalletGet();
+  if (remote.status === "ok") {
+    // A server log that has never seen this account adopts the balance it already had, once.
+    if (remote.wallet.entries.length === 0 && phone) {
+      const adopted = await serverWalletMigrate(walletBalance(phone));
+      if (adopted.status === "ok") {
+        cacheEconomy(uid, adopted.wallet);
+        return adopted.wallet;
+      }
+    }
+    // Movements the phone never managed to send are replayed, never invented again.
+    const pending = readWalletOutbox(uid);
+    if (pending.length > 0) {
+      const flushed = await serverWalletApply(pending);
+      if (flushed.status === "ok") {
+        clearWalletOutbox(uid);
+        cacheEconomy(uid, flushed.wallet);
+        return flushed.wallet;
+      }
+    }
+    cacheEconomy(uid, remote.wallet);
+    return remote.wallet;
+  }
+
+  if (phone) {
+    cacheEconomy(uid, phone);
+    return phone;
   }
   const fresh = legacyDeviceWallet(uid);
   cacheEconomy(uid, fresh);

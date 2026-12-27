@@ -3,6 +3,14 @@ import { readOfflineSnapshot, writeOfflineSnapshot, clearOfflineSnapshot, type O
 import { economyReceipts, juezBoard, withJuezBonus } from "./juez";
 import { cacheEconomy, loadEconomy, saveEconomy } from "./economy";
 import { appendEntry, emptyWallet, settleWallet, walletBalance, type Wallet } from "./wallet";
+import { isWalletFunctionConfigured } from "@/lib/appwrite";
+import {
+  queueWalletRequests,
+  serverWalletApply,
+  walletRequestFromReceipt,
+  walletRequestsForReceipts,
+  type WalletRequest,
+} from "./wallet-server";
 import { DUEL_VOTE_REWARD, JUEZ_UPLOAD_COST, globalLikeReceipts, ligaEntries, ligaPrizeReceipts, nextLikes } from "./rules";
 import { canContact, effectiveFollowing, filterBlocked, interactionBlocks, loadBlocked, saveBlocked } from "./safety";
 import {
@@ -173,10 +181,10 @@ interface KronaState {
   finishAd: () => void;
   cancelAd: () => void;
   krones: number;
-  earn: (amount: number, reason: string) => void;
+  earn: (amount: number, reason: string, id?: string) => void;
   /** Opens nothing; credits the external-listen reward for a song (once per song, daily cap). */
   rewardExternalListen: (songId: string) => void;
-  spend: (amount: number, reason: string) => boolean;
+  spend: (amount: number, reason: string, id?: string) => boolean;
   artists: Artist[];
   artist: (id: string) => Artist;
   songs: Song[];
@@ -443,6 +451,33 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     [economyAccount, persistEconomy],
   );
 
+  /** Asks the server for a movement and applies the balance it answers with. */
+  const requestWallet = useCallback(
+    (requests: WalletRequest[], label: (delta: number) => string) => {
+      const uid = userRef.current?.uid;
+      if (!uid || requests.length === 0) return;
+      void serverWalletApply(requests).then((result) => {
+        if (result.status === "ok") {
+          const before = walletBalance(economyRef.current);
+          applyWallet(result.wallet);
+          const delta = walletBalance(result.wallet) - before;
+          if (delta !== 0) toast(label(delta), "krones");
+          return;
+        }
+        if (result.status === "rejected") {
+          toast(
+            result.error === "funds" ? "No tienes Krones suficientes" : "Ese movimiento ya no est\u00e1 disponible",
+            "error",
+          );
+          return;
+        }
+        queueWalletRequests(uid, requests);
+        toast("Se acreditar\u00e1 al conectarte", "info");
+      });
+    },
+    [applyWallet, toast],
+  );
+
   useEffect(() => {
     if (!networkReady || !hasConnection()) return;
     setEconomyAccount(null);
@@ -624,13 +659,24 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const [presenceBeat, setPresenceBeat] = useState(0);
   useEffect(() => {
     if (!networkReady || !hasConnection() || !user || economyAccount !== user.uid || socialReady !== user.uid) return;
+    const receipts = [
+      ...economyReceipts(social.messages, user.uid, Date.now()),
+      ...globalLikeReceipts(social.likes, (id) => songs.find((x) => x.id === id)?.artistId, user.uid),
+      ...ligaPrizeReceipts(ligaEntries(social.messages), (id) => songs.find((x) => x.id === id)?.likes ?? 0, user.uid, Date.now()),
+    ];
+    if (isWalletFunctionConfigured()) {
+      const requests = walletRequestsForReceipts(receipts, economyRef.current.entries);
+      if (requests.length === 0) return;
+      requestWallet(requests, (delta) => `+${delta.toLocaleString("es")} KRONES · Likes y premios`);
+      return;
+    }
     const previous = economyRef.current;
-    const next = settleWallet(previous, [...economyReceipts(social.messages, user.uid, Date.now()), ...globalLikeReceipts(social.likes, (id) => songs.find((x) => x.id === id)?.artistId, user.uid), ...ligaPrizeReceipts(ligaEntries(social.messages), (id) => songs.find((x) => x.id === id)?.likes ?? 0, user.uid, Date.now())]);
+    const next = settleWallet(previous, receipts);
     if (next === previous) return;
     applyWallet(next);
     const gained = walletBalance(next) - walletBalance(previous);
     if (gained > 0) toast(`+${gained.toLocaleString("es")} KRONES · Likes y premios`, "krones");
-  }, [social.messages, social.likes, songs, socialReady, economyAccount, user?.uid, presenceBeat, applyWallet, toast, networkReady]);
+  }, [social.messages, social.likes, songs, socialReady, economyAccount, user?.uid, presenceBeat, applyWallet, requestWallet, toast, networkReady]);
   useEffect(() => {
     if (!user) return;
     const id = setInterval(() => {
@@ -968,15 +1014,18 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const earn = useCallback(
     (amount: number, reason: string, id?: string) => {
       if (!requireNetwork()) return;
-      const next = appendEntry(economyRef.current, {
-        id: id ?? `earn:${Date.now()}:${Math.random().toString(36).slice(2)}`,
-        amount,
-      });
+      const receiptId = id ?? `earn:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+      const request = walletRequestFromReceipt(receiptId);
+      if (request && isWalletFunctionConfigured()) {
+        requestWallet([request], () => `+${amount} Krones · ${reason}`);
+        return;
+      }
+      const next = appendEntry(economyRef.current, { id: receiptId, amount });
       if (next === economyRef.current) return;
       applyWallet(next);
       toast(`+${amount} Krones · ${reason}`, "krones");
     },
-    [requireNetwork, applyWallet, toast],
+    [requireNetwork, applyWallet, requestWallet, toast],
   );
 
   const externalRewarded = useRef<Set<string>>(new Set());
@@ -1011,13 +1060,28 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         toast("No tienes Krones suficientes", "error");
         return false;
       }
-      const next = appendEntry(economyRef.current, {
-        id: id ?? `spend:${Date.now()}:${Math.random().toString(36).slice(2)}`,
-        amount: -amount,
-      });
-      if (next === economyRef.current) return false;
+      const receiptId = id ?? `spend:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+      const previous = economyRef.current;
+      const next = appendEntry(previous, { id: receiptId, amount: -amount });
+      if (next === previous) return false;
       applyWallet(next);
       toast(`−${amount} Krones · ${reason}`, "krones");
+      const uid = userRef.current?.uid;
+      const request = walletRequestFromReceipt(receiptId);
+      if (uid && request && isWalletFunctionConfigured()) {
+        void serverWalletApply([request]).then((result) => {
+          if (result.status === "ok") {
+            applyWallet(result.wallet);
+            return;
+          }
+          if (result.status === "rejected") {
+            if (economyRef.current === next) applyWallet(previous);
+            toast("No tienes Krones suficientes", "error");
+            return;
+          }
+          queueWalletRequests(uid, [request]);
+        });
+      }
       return true;
     },
     [toast, economyAccount, requireNetwork, applyWallet],
@@ -1034,13 +1098,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const now = new Date();
       const grant = verifiedGrant(lastGrantMonth, now);
       setLastGrantMonth(monthKey(now));
-      if (grant > 0) {
-        const next = appendEntry(economyRef.current, { id: `verified:${monthKey(now)}`, amount: grant });
-        if (next !== economyRef.current) applyWallet(next);
-        toast(`¡Verificado! +${grant.toLocaleString("es")} Krones del mes`, "krones");
-      } else toast("Verificado activado", "success");
+      if (grant > 0) earn(grant, "Krones del mes de Verificado", `verified:${monthKey(now)}`);
+      else toast("Verificado activado", "success");
     },
-    [lastGrantMonth, toast, applyWallet],
+    [lastGrantMonth, toast, earn],
   );
 
   const registerUpload = useCallback(() => {

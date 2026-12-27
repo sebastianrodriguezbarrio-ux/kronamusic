@@ -83,7 +83,7 @@ function Liga() {
     setBusy(true);
     const next: LigaEntry = { season: season.index, section, enteredAt: Date.now() };
     try {
-      if (!spend(LIGA_ENTRY_COST, "Entrada a la Liga")) return;
+      if (!spend(LIGA_ENTRY_COST, "Entrada a la Liga", `liga:${season.index}:${uid}`)) return;
       await saveLigaEntry(uid, next);
       setEntry(next);
       setConfirm(null);

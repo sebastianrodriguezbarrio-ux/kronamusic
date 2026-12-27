@@ -1,7 +1,7 @@
 // Appwrite backend for KRONA (accounts, profile prefs, tracks table and covers bucket).
 // These IDs are public identifiers; access is controlled by Appwrite permissions.
 // The SDK is loaded lazily in the browser only, so server rendering never touches it.
-import type { Account, Models, Storage, TablesDB } from "appwrite";
+import type { Account, Functions, Models, Storage, TablesDB } from "appwrite";
 import { hasConnection, CONNECTION_REQUIRED } from "./krona/connectivity";
 
 export const APPWRITE_CONFIG = {
@@ -12,11 +12,18 @@ export const APPWRITE_CONFIG = {
   coversBucketId: "6b04d2bf0010ed3becb0",
   /** Bucket for uploaded song files. Uses the covers bucket until a separate audios bucket exists. */
   audiosBucketId: "6b04d2bf0010ed3becb0",
+  /** Function that decides every KRONES movement. Paste its ID here to turn the server on. */
+  walletFunctionId: "PEGA_AQUI",
 };
 
 /** False until a real database ID is set above; track calls are skipped meanwhile. */
 export function isTracksConfigured() {
   return Boolean(APPWRITE_CONFIG.databaseId) && !APPWRITE_CONFIG.databaseId.startsWith("PEGA_AQUI");
+}
+
+/** False until the wallet function ID is pasted above; the local wallet keeps working meanwhile. */
+export function isWalletFunctionConfigured() {
+  return Boolean(APPWRITE_CONFIG.walletFunctionId) && !APPWRITE_CONFIG.walletFunctionId.startsWith("PEGA_AQUI");
 }
 
 type Sdk = typeof import("appwrite");
@@ -25,10 +32,12 @@ export interface AppwriteHandles {
   account: Account;
   tablesDB: TablesDB;
   storage: Storage;
+  functions: Functions;
   ID: Sdk["ID"];
   Query: Sdk["Query"];
   Permission: Sdk["Permission"];
   Role: Sdk["Role"];
+  ExecutionMethod: Sdk["ExecutionMethod"];
 }
 
 let handles: Promise<AppwriteHandles> | null = null;
@@ -44,10 +53,12 @@ export function getAppwrite(): Promise<AppwriteHandles> {
       account: new sdk.Account(client),
       tablesDB: new sdk.TablesDB(client),
       storage: new sdk.Storage(client),
+      functions: new sdk.Functions(client),
       ID: sdk.ID,
       Query: sdk.Query,
       Permission: sdk.Permission,
       Role: sdk.Role,
+      ExecutionMethod: sdk.ExecutionMethod,
     };
   });
   return handles;

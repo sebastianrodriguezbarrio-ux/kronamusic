@@ -291,7 +291,7 @@ export function StudioExpress() {
 
   function startUpload(selectedAudio: typeof audio = audio) {
     if (!genre || !requireNetwork()) return;
-    if (boost && !spend(BOOST_COST, "Impulso de tema")) return;
+    if (boost && !spend(BOOST_COST, "Impulso de tema", `boost:studio:${Date.now()}`)) return;
     pending.current = {
       id: `u${Date.now()}`,
       title: title.trim(),
