@@ -32,7 +32,7 @@
 - [x] Blindaje de servidor para KRONES: la función `krona-wallet` de Appwrite decide cada ganancia y cada gasto. El teléfono solo manda un motivo; el importe, los límites y la verificación del like viven en el servidor. 15 comprobaciones con Appwrite simulado y navegador con cuenta simulada: el saldo del servidor manda sobre el del teléfono, un teléfono manipulado sigue viendo el de siempre y el teléfono nunca envía un importe.
 - [x] Tabla `krona_wallet` creada en Appwrite (cerrada a usuarios, probada con un registro de 2.000 movimientos).
 - [x] Función `krona-wallet` creada y desplegada en Appwrite (Node 22, ejecución solo para usuarios con sesión) y su ID puesto en la app. 15 comprobaciones reales contra Appwrite con dos cuentas de prueba ya borradas.
-- [ ] Ver el saldo con una cuenta real: requiere publicar la web.
+- [x] Ver el saldo con una cuenta real en el sitio publicado: la web ya está publicada con el servidor conectado; una cuenta de prueba entró, llamó al servidor y mostró 450 Krones sin errores. Falta que el propietario revise su propio saldo.
 - [ ] Dos peticiones simultáneas de la misma cuenta pueden pisarse (lectura y escritura sin bloqueo).
 - [ ] El servidor aún no comprueba que un `juez_like`, un `clan_win` o un `liga_win` existan de verdad, solo paga cada id una vez.
 
