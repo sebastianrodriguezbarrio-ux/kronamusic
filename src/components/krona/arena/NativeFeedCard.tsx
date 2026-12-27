@@ -9,7 +9,8 @@ export function NativeFeedCard() {
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
     if (verified) return;
-    let disposed = false, loaded = false, loading = false, frame = 0;
+    let disposed = false, loaded = false, loading = false, attempted = false, frame = 0;
+    let retryAt = 0;
     const el = element.current;
     if (!el) return;
     const scroll = el.parentElement;
@@ -19,10 +20,15 @@ export function NativeFeedCard() {
         if (disposed) return;
         const rect = el.getBoundingClientRect(), clip = scroll?.getBoundingClientRect() ?? rect;
         const visible = fullyVisibleSlot(rect, clip) && document.visibilityState === "visible" && !overlay?.children.length;
+        if (!visible) {
+          attempted = false;
+          if (loaded) { loaded = false; void destroyNativeFeed(id).catch(() => {}); }
+          return;
+        }
         if (loaded) void positionNativeFeed({ id, x: rect.x, y: rect.y, width: rect.width, height: rect.height, visible }).catch(() => {});
-        if (visible && !loaded && !loading) {
-          loading = true;
-          void loadNativeFeed(id).then((ok) => { loaded = ok; if (disposed) { if (ok) void destroyNativeFeed(id).catch(() => {}); return; } setUnavailable(!ok); if (ok) update(); }).catch(() => { if (!disposed) setUnavailable(true); });
+        if (!loaded && !loading && !attempted && Date.now() >= retryAt) {
+          loading = true; attempted = true;
+          void loadNativeFeed(id).then((ok) => { loaded = ok; if (disposed) { if (ok) void destroyNativeFeed(id).catch(() => {}); return; } setUnavailable(!ok); if (!ok) retryAt = Date.now() + 60000; if (ok) update(); }).catch(() => { retryAt = Date.now() + 60000; if (!disposed) setUnavailable(true); }).finally(() => { loading = false; });
         }
       });
     };

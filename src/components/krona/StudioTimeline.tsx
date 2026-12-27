@@ -230,6 +230,7 @@ export function StudioTimeline({
               {drag?.toId === track.id && <rect data-testid="clip-ghost" x={(drag.start - from) / visible * 1000} y="1" width={drag.length / visible * 1000} height="58" fill="currentColor" fillOpacity="0.4" stroke="currentColor" strokeWidth="2" strokeDasharray="8 6" />}
               <Wave track={track} duration={visible} from={from} />
               <line
+                data-studio-playhead data-from={from} data-span={visible}
                 x1={((cursor - from) / visible) * 1000}
                 x2={((cursor - from) / visible) * 1000}
                 y1="0"

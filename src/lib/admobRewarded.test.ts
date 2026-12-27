@@ -9,6 +9,7 @@ const native = vi.hoisted(() => ({
   prepare: vi.fn(),
   initialize: vi.fn(),
   privacy: vi.fn(),
+  showInterstitial: vi.fn(),
 }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: { getPlatform: () => native.platform, isPluginAvailable: () => true },
@@ -49,9 +50,7 @@ vi.mock("@capacitor-community/admob", () => ({
       return { amount: 1, type: "reward" };
     },
     prepareInterstitial: native.prepare,
-    showInterstitial: async () => {
-      native.listeners.get("interstitial-dismiss")?.();
-    },
+    showInterstitial: native.showInterstitial,
   },
 }));
 
@@ -63,6 +62,8 @@ beforeEach(() => {
   native.consent = true;
   native.listeners.clear();
   native.prepare.mockResolvedValue({});
+  native.showInterstitial.mockImplementation(async () => { native.listeners.get("interstitial-dismiss")?.(); });
+  vi.useRealTimers();
 });
 describe("AdMob real reward wiring", () => {
   it("returns 500 Krones only after the reward event and removes only its own listeners", async () => {
@@ -102,7 +103,38 @@ describe("AdMob real reward wiring", () => {
   it("propagates load failure and removes all registered handles", async () => {
     native.prepare.mockRejectedValue(new Error("No fill"));
     const { watchVideoFor500Krono } = await import("./admobRewarded");
-    await expect(watchVideoFor500Krono()).rejects.toThrow("No fill");
+    await expect(watchVideoFor500Krono()).rejects.toThrow("AdMob no tiene anuncios");
     expect(native.listeners.size).toBe(0);
+  });
+});
+
+describe("AdMob recovery", () => {
+  it("cleans up after native show rejects without a dismissal event", async () => {
+    native.showInterstitial.mockRejectedValue(new Error("failed to present"));
+    const { showInterstitialAd } = await import("./admobRewarded");
+    await expect(showInterstitialAd()).rejects.toThrow("No se pudo cargar");
+    expect(native.listeners.size).toBe(0);
+    native.showInterstitial.mockImplementation(async () => { native.listeners.get("interstitial-dismiss")?.(); });
+    await showInterstitialAd();
+  });
+  it("prevents two overlapping full-screen ads", async () => {
+    let finish: () => void = () => {};
+    native.prepare.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const { watchVideoFor500Krono, showInterstitialAd } = await import("./admobRewarded");
+    const reward = watchVideoFor500Krono();
+    await expect(showInterstitialAd()).rejects.toThrow("Ya hay un anuncio");
+    await vi.waitFor(() => expect(native.prepare).toHaveBeenCalled());
+    finish(); await reward;
+    expect(native.listeners.size).toBe(0);
+  });
+  it("stops waiting for a stalled load and allows another attempt", async () => {
+    vi.useFakeTimers();
+    native.prepare.mockImplementation(() => new Promise(() => {}));
+    const { watchVideoFor500Krono } = await import("./admobRewarded");
+    const pending = expect(watchVideoFor500Krono()).rejects.toThrow("tardó demasiado");
+    await vi.advanceTimersByTimeAsync(20001); await pending;
+    expect(native.listeners.size).toBe(0);
+    native.prepare.mockResolvedValue({});
+    expect((await watchVideoFor500Krono()).earned).toBe(true);
   });
 });

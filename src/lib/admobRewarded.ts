@@ -10,6 +10,30 @@ export const ADMOB_KRONA_CONFIG = {
   useTestAdInDebug: !import.meta.env.PROD,
 };
 
+/** Inventory failures are not app damage; return a useful message without retry storms. */
+export function adFailure(error: unknown): Error {
+  const detail = error instanceof Error ? error.message : String((error as { message?: string } | null)?.message ?? error);
+  if (/tardó demasiado/.test(detail)) return new Error(detail);
+  const code = (error as { code?: number | string } | null)?.code;
+  if (String(code) === "3" || /no[ _-]?fill|no ad config|no inventory/i.test(detail))
+    return new Error("AdMob no tiene anuncios disponibles ahora. Intenta más tarde; no se descontaron oportunidades.");
+  return new Error("No se pudo cargar el anuncio. Revisa tu conexión e intenta más tarde.");
+}
+async function loadAd<T>(promise: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([promise, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("La carga del anuncio tardó demasiado. Intenta más tarde.")), 20000);
+    })]);
+  } finally { if (timer) clearTimeout(timer); }
+}
+let fullscreenBusy = false;
+async function fullscreen<T>(action: () => Promise<T>): Promise<T> {
+  if (fullscreenBusy) throw new Error("Ya hay un anuncio en curso. Espera a que termine.");
+  fullscreenBusy = true;
+  try { return await action(); } finally { fullscreenBusy = false; }
+}
+
 let initialization: Promise<void> | null = null;
 export async function getNativeAdMob() {
   const { Capacitor } = await import("@capacitor/core");
@@ -39,12 +63,12 @@ export async function getNativeAdMob() {
 }
 
 /** Grant only on Google's Rewarded event, never a click, timer or mere dismissal. */
-export async function watchVideoFor500Krono(): Promise<{
+async function watchReward(): Promise<{
   earned: boolean;
   amount: number;
   label: string;
 }> {
-  const { AdMob, RewardAdPluginEvents } = await getNativeAdMob();
+  const { AdMob, RewardAdPluginEvents } = await loadAd(getNativeAdMob());
   const handles: PluginListenerHandle[] = [];
   let earned = false;
   let dismiss: () => void = () => {};
@@ -67,10 +91,10 @@ export async function watchVideoFor500Krono(): Promise<{
         fail(new Error("No se pudo mostrar el anuncio.")),
       ),
     );
-    await AdMob.prepareRewardVideoAd({
+    await loadAd(AdMob.prepareRewardVideoAd({
       adId: ADMOB_KRONA_CONFIG.rewarded500KronoAdUnitId,
       isTesting: ADMOB_KRONA_CONFIG.useTestAdInDebug,
-    });
+    })).catch((error: unknown) => { throw adFailure(error); });
     // Native promise resolves on reward, not dismissal; early close rejects in some versions.
     void AdMob.showRewardVideoAd().catch(() => {
       if (!earned) dismiss();
@@ -82,8 +106,8 @@ export async function watchVideoFor500Krono(): Promise<{
   }
 }
 
-export async function showInterstitialAd(): Promise<void> {
-  const { AdMob, InterstitialAdPluginEvents } = await getNativeAdMob();
+async function showInterstitial(): Promise<void> {
+  const { AdMob, InterstitialAdPluginEvents } = await loadAd(getNativeAdMob());
   const handles: PluginListenerHandle[] = [];
   let dismiss: () => void = () => {};
   let fail: (error: Error) => void = () => {};
@@ -99,16 +123,19 @@ export async function showInterstitialAd(): Promise<void> {
         fail(new Error("No se pudo mostrar el anuncio.")),
       ),
     );
-    await AdMob.prepareInterstitial({
+    await loadAd(AdMob.prepareInterstitial({
       adId: ADMOB_KRONA_CONFIG.interstitialAdUnitId,
       isTesting: ADMOB_KRONA_CONFIG.useTestAdInDebug,
-    });
-    await AdMob.showInterstitial();
+    })).catch((error: unknown) => { throw adFailure(error); });
+    void AdMob.showInterstitial().catch((error: unknown) => fail(adFailure(error)));
     await completion;
   } finally {
     await Promise.all(handles.map((h) => h.remove()));
   }
 }
+
+export function watchVideoFor500Krono() { return fullscreen(watchReward); }
+export function showInterstitialAd() { return fullscreen(showInterstitial); }
 
 export async function openAdPrivacy(): Promise<void> {
   const { Capacitor } = await import("@capacitor/core");

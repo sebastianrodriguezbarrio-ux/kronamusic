@@ -1,3 +1,10 @@
+# Revisión actual: anuncios y grabación
+- [x] Recuperación de fallos y esperas de AdMob, sin recompensas simuladas.
+- [x] Recarga del anuncio nativo al volver al feed, sin solicitudes repetidas tras un fallo.
+- [x] Reloj independiente, indicadores aislados, metrónomo por tramos y bordes de toma suaves.
+- [x] Pruebas automáticas y grabación en navegador con cuenta/micrófono simulados.
+- [ ] Escucha y anuncios reales en Android: requiere teléfono del propietario.
+
 # Solicitud actual
 - [ ] Perfil: pestaña Estudio y biblioteca compartida con papelera, recuperación y apertura de canales.
 - [x] Retirar accesos de BandLab y botón Editar audio de Mezcla.
