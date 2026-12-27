@@ -1,3 +1,9 @@
+# Motor de audio de Android
+- [x] Motor rectificado: disco por bloques, salida más estable, corte limpio si falla el micrófono, borrado completo de pistas.
+- [x] Grabar en la app Android usa el motor (base + metrónomo + micrófono) con respaldo al grabador del navegador.
+- [x] Compilación Java contra simulación, 5 pruebas nuevas y grabación comprobada en navegador con motor simulado.
+- [ ] Escucha real en el teléfono: requiere compilar la APK nueva en GitHub Actions y publicar la web.
+
 # Revisión actual: anuncios y grabación
 - [x] Recuperación de fallos y esperas de AdMob, sin recompensas simuladas.
 - [x] Recarga del anuncio nativo al volver al feed, sin solicitudes repetidas tras un fallo.

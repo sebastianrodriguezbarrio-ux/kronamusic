@@ -2,6 +2,7 @@ package com.kronamusic.app;
 
 import android.Manifest;
 import android.net.Uri;
+import android.util.Base64;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -10,8 +11,12 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.io.BufferedOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
 
 @CapacitorPlugin(
     name = "KronaStudioAudio",
@@ -27,6 +32,18 @@ public class KronaStudioAudioPlugin extends Plugin {
     private final File[] rawVocalFiles = new File[KronaAudioEngine.MAX_VOCAL_TRACKS];
     private final File[] workingVocalFiles = new File[KronaAudioEngine.MAX_VOCAL_TRACKS];
     private int pendingRecordTrack = -1;
+    private OutputStream backingOut;
+    private boolean backingReady = false;
+
+    private File backingFile() { return new File(studioDir(), "take_backing.pcm"); }
+    private File takeFile() { return new File(studioDir(), "take_raw.wav"); }
+
+    private void closeBacking() {
+        if (backingOut != null) {
+            try { backingOut.close(); } catch (IOException ignored) {}
+            backingOut = null;
+        }
+    }
 
     private File studioDir() {
         File dir = new File(getContext().getFilesDir(), "krona_studio");
@@ -364,6 +381,134 @@ public class KronaStudioAudioPlugin extends Plugin {
         });
     }
 
+    // ---- Tomas del estudio KRONA: la web envia la base y el motor graba con ella ----
+
+    @PluginMethod
+    public void backingBegin(PluginCall call) {
+        closeBacking();
+        backingReady = false;
+        try {
+            backingOut = new BufferedOutputStream(new FileOutputStream(backingFile()), 1 << 16);
+            call.resolve();
+        } catch (IOException e) {
+            call.reject("No se pudo preparar la base: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void backingAppend(PluginCall call) {
+        String data = call.getString("data");
+        if (backingOut == null || data == null) {
+            call.reject("La base no está abierta.");
+            return;
+        }
+        try {
+            backingOut.write(Base64.decode(data, Base64.DEFAULT));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("No se pudo guardar la base: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void backingEnd(PluginCall call) {
+        if (backingOut == null) {
+            call.reject("La base no está abierta.");
+            return;
+        }
+        try {
+            backingOut.flush();
+            closeBacking();
+            backingReady = true;
+            call.resolve();
+        } catch (IOException e) {
+            closeBacking();
+            call.reject("No se pudo guardar la base: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void backingClear(PluginCall call) {
+        closeBacking();
+        backingReady = false;
+        File f = backingFile();
+        if (f.exists()) f.delete();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void startTake(PluginCall call) {
+        if (getPermissionState("microphone") != PermissionState.GRANTED) {
+            requestPermissionForAlias("microphone", call, "takePermissionCallback");
+            return;
+        }
+        beginTake(call);
+    }
+
+    @PermissionCallback
+    private void takePermissionCallback(PluginCall call) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+            beginTake(call);
+        } else {
+            call.reject("Permiso de micrófono denegado.", "MIC_DENIED");
+        }
+    }
+
+    private void beginTake(PluginCall call) {
+        KronaAudioEngine eng = getEngine();
+        if (eng.isRecording() || eng.isPlaying() || eng.isExporting()) {
+            call.reject("El motor de audio está ocupado.");
+            return;
+        }
+        int startMs = Math.max(0, call.getInt("startMs", 0));
+        int bpm = Math.max(0, Math.min(300, call.getInt("bpm", 0)));
+        boolean useBacking = call.getBoolean("useBacking", false) && backingReady && backingFile().exists();
+        File out = takeFile();
+        if (out.exists()) out.delete();
+        if (!eng.startTake(useBacking ? backingFile() : null, 2, startMs, bpm, out)) {
+            call.reject("No se pudo iniciar la grabación.");
+            return;
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stopTake(PluginCall call) {
+        KronaAudioEngine.TakeInfo info = getEngine().stopTake();
+        JSObject res = new JSObject();
+        res.put("bytes", info.dataBytes);
+        res.put("latencyMs", info.latencyMs);
+        res.put("measured", info.measured);
+        res.put("source", info.source);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void readTake(PluginCall call) {
+        int offset = Math.max(0, call.getInt("offset", 0));
+        int length = Math.max(0, Math.min(1 << 20, call.getInt("length", 393216)));
+        File f = takeFile();
+        RandomAccessFile raf = null;
+        try {
+            raf = new RandomAccessFile(f, "r");
+            long available = raf.length() - 44L - offset;
+            int size = (int) Math.max(0L, Math.min((long) length, available));
+            byte[] buf = new byte[size];
+            if (size > 0) {
+                raf.seek(44L + offset);
+                raf.readFully(buf);
+            }
+            JSObject res = new JSObject();
+            res.put("data", Base64.encodeToString(buf, Base64.NO_WRAP));
+            res.put("bytes", size);
+            call.resolve(res);
+        } catch (IOException e) {
+            call.reject("No se pudo leer la toma: " + e.getMessage());
+        } finally {
+            if (raf != null) try { raf.close(); } catch (IOException ignored) {}
+        }
+    }
+
     @PluginMethod
     public void getStatus(PluginCall call) {
         KronaAudioEngine eng = getEngine();
@@ -382,6 +527,7 @@ public class KronaStudioAudioPlugin extends Plugin {
         if (engine != null) {
             engine.release();
         }
+        closeBacking();
         super.handleOnDestroy();
     }
 }

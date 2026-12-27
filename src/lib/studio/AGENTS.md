@@ -10,3 +10,4 @@
 - Fresh takes get an 80 Hz low-cut and AGC off; track/master limiters keep a -1.5 dB ceiling and autotune crossfades ~6 ms at voiced edges, to avoid clicks and clipping. Native downloads write to Documents/KRONA via @capacitor/filesystem because the WebView blocks blob: downloads.
 - Fresh takes drop the head measured by latency.ts (playback start delay + device latency) so they land on the beat; a newer tuning job aborts the previous worker.
 - Effect faceplates (StudioFaceplates.tsx) only draw and edit the existing TrackFx values; the transport lives in the studio footer, outside the scroll area.
+- In the Android app, Record goes through the KronaStudioAudio plugin (native/android, bridged by nativeTake.ts): the other tracks are rendered once and sent as PCM, the engine plays them and records the mic outside the WebView, and the take returns in chunks with its measured head; any engine failure falls back to the browser recorder, so old installs keep working.

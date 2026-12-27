@@ -4,19 +4,25 @@ import android.annotation.SuppressLint;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
+import android.media.AudioTimestamp;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
+import android.os.Build;
 import android.os.Process;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
 
 /**
  * Motor nativo de audio de KRONA (sin interfaz).
- * Paso 4: 4 pistas de voz, overdub en vivo, alineacion y exportacion WAV.
+ * 4 pistas de voz, overdub en vivo, alineacion y exportacion WAV.
+ * Tomas del estudio KRONA: base estereo + metronomo + microfono, con medicion del desfase.
  */
 public class KronaAudioEngine {
 
@@ -26,6 +32,18 @@ public class KronaAudioEngine {
     private static final int WAV_HEADER_SIZE = 44;
     private static final int FADE_SAMPLES = (SAMPLE_RATE * 5) / 1000; // 5 ms
     private static final int MIX_CHUNK_BYTES = 2048;
+    private static final int IO_BUFFER_BYTES = 1 << 16; // el disco se lee y escribe por bloques grandes
+    private static final int TAKE_CHUNK_FRAMES = 1024;
+    private static final long NO_TS = Long.MIN_VALUE;
+
+    /** Resultado de una toma del estudio. */
+    public static class TakeInfo {
+        public long dataBytes;
+        /** Milisegundos que la toma empieza antes de que la base se escuche. */
+        public double latencyMs;
+        public boolean measured;
+        public String source = "";
+    }
 
     public interface Listener {
         void onLevel(float level);
@@ -58,6 +76,13 @@ public class KronaAudioEngine {
     private File beatFile;
     private int activeTrackIndex = 0;
     private String activeSourceName = "";
+
+    private volatile long lastTakeBytes = 0;
+    private volatile long takeRecStartNs = NO_TS;
+    private volatile long takePlayStartNs = NO_TS;
+    private volatile long takeRecCallNs = NO_TS;
+    private volatile long takePlayCallNs = NO_TS;
+    private volatile boolean takeHadMonitor = false;
 
     public KronaAudioEngine(Listener listener) {
         this.listener = listener;
@@ -146,6 +171,63 @@ public class KronaAudioEngine {
             //noinspection ResultOfMethodCallIgnored
             f.delete();
         }
+        vocalFiles[index] = null;
+    }
+
+    /**
+     * Toma del estudio: suena la base (PCM 16-bit a 44.1 kHz, sin cabecera) desde startMs,
+     * con metronomo opcional, y graba el microfono en outputFile (WAV mono).
+     */
+    public boolean startTake(final File backingPcm, final int channels, final long startMs,
+                             final int bpm, final File outputFile) {
+        if (recording || playing || exporting || outputFile == null) return false;
+        final boolean hasBacking = backingPcm != null && backingPcm.exists() && backingPcm.length() > 0
+            && (channels == 1 || channels == 2);
+        final boolean withMonitor = hasBacking || bpm > 0;
+
+        recording = true;
+        lastTakeBytes = 0;
+        takeRecStartNs = NO_TS;
+        takePlayStartNs = NO_TS;
+        takeRecCallNs = NO_TS;
+        takePlayCallNs = NO_TS;
+        takeHadMonitor = withMonitor;
+
+        recordThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                runRecordLoop(-1, outputFile, withMonitor);
+            }
+        }, "krona-take-record");
+        recordThread.start();
+
+        if (withMonitor) {
+            overdubThread = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    runBackingLoop(hasBacking ? backingPcm : null, channels, Math.max(0L, startMs), bpm);
+                }
+            }, "krona-take-backing");
+            overdubThread.start();
+        }
+        return true;
+    }
+
+    public TakeInfo stopTake() {
+        stopRecording();
+        TakeInfo info = new TakeInfo();
+        info.dataBytes = lastTakeBytes;
+        info.source = activeSourceName;
+        long rec = takeRecStartNs;
+        long play = takePlayStartNs;
+        if (!takeHadMonitor) return info;
+        if (rec != NO_TS && play != NO_TS) {
+            info.measured = true;
+            info.latencyMs = (play - rec) / 1_000_000.0;
+        } else if (takeRecCallNs != NO_TS && takePlayCallNs != NO_TS) {
+            info.latencyMs = (takePlayCallNs - takeRecCallNs) / 1_000_000.0;
+        }
+        return info;
     }
 
     public void startRecording(final int trackIndex, final File outputFile) {
@@ -341,19 +423,21 @@ public class KronaAudioEngine {
             return;
         }
 
-        FileOutputStream fos = null;
+        OutputStream fos = null;
         long totalBytes = 0;
         long startNs = System.nanoTime();
         long lastUiMs = 0;
 
         try {
-            fos = new FileOutputStream(outputFile);
+            fos = new BufferedOutputStream(new FileOutputStream(outputFile), IO_BUFFER_BYTES);
             fos.write(new byte[WAV_HEADER_SIZE]);
 
             byte[] buffer = new byte[Math.min(bufBytes, 4096)];
+            AudioTimestamp recTs = new AudioTimestamp();
+            takeRecCallNs = System.nanoTime();
             recorder.startRecording();
             if (listener != null) {
-                listener.onStatus("Grabando Voz " + (trackIndex + 1)
+                listener.onStatus("Grabando " + (trackIndex >= 0 ? "Voz " + (trackIndex + 1) : "toma")
                     + (withMonitor ? " (con mezcla) · " : " · ") + activeSourceName);
             }
 
@@ -366,12 +450,27 @@ public class KronaAudioEngine {
                     long nowMs = (System.nanoTime() - startNs) / 1_000_000L;
                     if (nowMs - lastUiMs >= 60) {
                         lastUiMs = nowMs;
+                        if (Build.VERSION.SDK_INT >= 24) {
+                            try {
+                                if (recorder.getTimestamp(recTs, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS
+                                    && recTs.framePosition > 0) {
+                                    takeRecStartNs = recTs.nanoTime
+                                        - recTs.framePosition * 1_000_000_000L / SAMPLE_RATE;
+                                }
+                            } catch (Exception ignored) {
+                                // Sin marca de tiempo: se usa la hora de arranque.
+                            }
+                        }
                         float rms = computeRms(buffer, read);
                         if (listener != null) {
                             listener.onLevel(rms);
                             listener.onElapsedMs(nowMs);
                         }
                     }
+                } else if (read < 0) {
+                    // El microfono fallo: se guarda lo grabado y se avisa, sin quedarse dando vueltas.
+                    if (listener != null) listener.onError("El microfono dejo de responder.");
+                    break;
                 }
             }
 
@@ -381,11 +480,12 @@ public class KronaAudioEngine {
 
             writeWavHeader(outputFile, totalBytes);
             applySoftFades(outputFile, totalBytes);
+            lastTakeBytes = totalBytes;
 
             if (listener != null) {
                 long secs = (totalBytes / 2L) / SAMPLE_RATE;
                 listener.onLevel(0f);
-                listener.onStatus("Voz " + (trackIndex + 1) + " guardada (" + secs + " s) · " + activeSourceName);
+listener.onStatus((trackIndex >= 0 ? "Voz " + (trackIndex + 1) : "Toma") + " guardada (" + secs + " s) · " + activeSourceName);
             }
         } catch (IOException e) {
             if (listener != null) listener.onError("Error guardando audio: " + e.getMessage());
@@ -425,10 +525,10 @@ public class KronaAudioEngine {
         int minBuf = AudioTrack.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
         if (minBuf <= 0) minBuf = 4096;
-        AudioTrack track = createOutputTrack(Math.max(minBuf * 2, 8192));
+        AudioTrack track = createOutputTrack(Math.max(minBuf * 4, 16384));
 
-        FileInputStream beatIn = null;
-        FileInputStream[] vocalIns = new FileInputStream[MAX_VOCAL_TRACKS];
+        InputStream beatIn = null;
+        InputStream[] vocalIns = new InputStream[MAX_VOCAL_TRACKS];
 
         try {
             if (beat != null) beatIn = openWavStream(beat);
@@ -472,10 +572,10 @@ public class KronaAudioEngine {
         int minBuf = AudioTrack.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
         if (minBuf <= 0) minBuf = 4096;
-        AudioTrack track = createOutputTrack(Math.max(minBuf * 2, 8192));
+        AudioTrack track = createOutputTrack(Math.max(minBuf * 4, 16384));
 
-        FileInputStream beatIn = null;
-        FileInputStream[] vocalIns = new FileInputStream[MAX_VOCAL_TRACKS];
+        InputStream beatIn = null;
+        InputStream[] vocalIns = new InputStream[MAX_VOCAL_TRACKS];
         long bytesPlayed = 0;
         long lastUiMs = 0;
 
@@ -540,9 +640,9 @@ public class KronaAudioEngine {
 
     private void runExportMix(File beat, float bGain, File[] vocals, float[] vGains,
                               int offsetMs, File outputFile, ExportCallback callback) {
-        FileInputStream beatIn = null;
-        FileInputStream[] vocalIns = new FileInputStream[MAX_VOCAL_TRACKS];
-        FileOutputStream fos = null;
+        InputStream beatIn = null;
+        InputStream[] vocalIns = new InputStream[MAX_VOCAL_TRACKS];
+        OutputStream fos = null;
         long totalBytes = 0;
 
         try {
@@ -557,7 +657,7 @@ public class KronaAudioEngine {
                 }
             }
 
-            fos = new FileOutputStream(outputFile);
+            fos = new BufferedOutputStream(new FileOutputStream(outputFile), IO_BUFFER_BYTES);
             fos.write(new byte[WAV_HEADER_SIZE]);
 
             byte[] bBuf = new byte[MIX_CHUNK_BYTES];
@@ -593,10 +693,10 @@ public class KronaAudioEngine {
         }
     }
 
-    private int readAndMixNext(FileInputStream beatIn, byte[] bBuf, float bGain,
-                               FileInputStream[] vocalIns, byte[][] vBufs, int[] vReads,
+    private int readAndMixNext(InputStream beatIn, byte[] bBuf, float bGain,
+                               InputStream[] vocalIns, byte[][] vBufs, int[] vReads,
                                float[] vGains, long vocalDelayRemaining, byte[] mixBuf) throws IOException {
-        int bRead = (beatIn != null) ? beatIn.read(bBuf) : -1;
+        int bRead = (beatIn != null) ? readChunk(beatIn, bBuf, 0, bBuf.length) : -1;
 
         boolean anyVocalOpen = false;
         boolean anyVocalData = false;
@@ -617,7 +717,7 @@ public class KronaAudioEngine {
                 vStart = (int) (vocalDelayRemaining & ~1L);
                 for (int i = 0; i < MAX_VOCAL_TRACKS; i++) {
                     if (vocalIns[i] != null) {
-                        int r = vocalIns[i].read(vBufs[i], vStart, MIX_CHUNK_BYTES - vStart);
+                        int r = readChunk(vocalIns[i], vBufs[i], vStart, MIX_CHUNK_BYTES - vStart);
                         vReads[i] = r;
                         if (r > 0) {
                             anyVocalData = true;
@@ -662,7 +762,7 @@ public class KronaAudioEngine {
         return count;
     }
 
-    private void closeStreams(FileInputStream beatIn, FileInputStream[] vocalIns) {
+    private void closeStreams(InputStream beatIn, InputStream[] vocalIns) {
         if (beatIn != null) try { beatIn.close(); } catch (IOException ignored) {}
         if (vocalIns != null) {
             for (int i = 0; i < vocalIns.length; i++) {
@@ -676,7 +776,7 @@ public class KronaAudioEngine {
         return samples * 2L;
     }
 
-    private void skipFully(FileInputStream fis, long bytesToSkip) throws IOException {
+    private void skipFully(InputStream fis, long bytesToSkip) throws IOException {
         long remaining = bytesToSkip;
         byte[] discard = new byte[2048];
         while (remaining > 0) {
@@ -687,15 +787,140 @@ public class KronaAudioEngine {
         }
     }
 
-    private FileInputStream openWavStream(File wavFile) throws IOException {
-        FileInputStream fis = new FileInputStream(wavFile);
-        long skipped = 0;
-        while (skipped < WAV_HEADER_SIZE) {
-            long s = fis.skip(WAV_HEADER_SIZE - skipped);
+    private InputStream openWavStream(File wavFile) throws IOException {
+        java.io.FileInputStream fis = new java.io.FileInputStream(wavFile);
+        seekForward(fis, WAV_HEADER_SIZE);
+        return new BufferedInputStream(fis, IO_BUFFER_BYTES);
+    }
+
+    private void seekForward(InputStream in, long bytes) throws IOException {
+        long remaining = bytes;
+        while (remaining > 0) {
+            long s = in.skip(remaining);
             if (s <= 0) break;
-            skipped += s;
+            remaining -= s;
         }
-        return fis;
+        if (remaining > 0) skipFully(in, remaining);
+    }
+
+    /** Lee hasta llenar el bloque; solo devuelve menos al llegar al final del archivo. */
+    private int readChunk(InputStream in, byte[] buf, int off, int len) throws IOException {
+        int total = 0;
+        while (total < len) {
+            int r = in.read(buf, off + total, len - total);
+            if (r <= 0) break;
+            total += r;
+        }
+        return total > 0 ? total : (len == 0 ? 0 : -1);
+    }
+
+    private AudioTrack createStereoTrack(int bufferBytes) {
+        AudioFormat format = new AudioFormat.Builder()
+            .setSampleRate(SAMPLE_RATE)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+            .build();
+        AudioAttributes attrs = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build();
+        return new AudioTrack.Builder()
+            .setAudioAttributes(attrs)
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(bufferBytes)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build();
+    }
+
+    /** Base de la toma: un solo hilo lee el archivo, suma el metronomo y lo entrega a la salida. */
+    private void runBackingLoop(File backingPcm, int channels, long startMs, int bpm) {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
+
+        int minBuf = AudioTrack.getMinBufferSize(
+            SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
+        if (minBuf <= 0) minBuf = 8192;
+
+        AudioTrack track = null;
+        InputStream in = null;
+        try {
+            track = createStereoTrack(Math.max(minBuf * 4, 32768));
+            long frame = startMs * SAMPLE_RATE / 1000L;
+            int frameBytes = Math.max(1, channels) * 2;
+            if (backingPcm != null) {
+                java.io.FileInputStream fis = new java.io.FileInputStream(backingPcm);
+                seekForward(fis, frame * frameBytes);
+                in = new BufferedInputStream(fis, IO_BUFFER_BYTES);
+            }
+
+            byte[] inBuf = new byte[TAKE_CHUNK_FRAMES * frameBytes];
+            byte[] outBuf = new byte[TAKE_CHUNK_FRAMES * 4];
+            double beatFrames = bpm > 0 ? SAMPLE_RATE * 60.0 / bpm : 0.0;
+            double clickFrames = SAMPLE_RATE * 0.05;
+            AudioTimestamp ts = new AudioTimestamp();
+
+            takePlayCallNs = System.nanoTime();
+            track.play();
+
+            while (recording) {
+                int got = in != null ? readChunk(in, inBuf, 0, inBuf.length) : -1;
+                if (got <= 0) {
+                    if (in != null) {
+                        try { in.close(); } catch (IOException ignored) {}
+                        in = null;
+                    }
+                    if (bpm <= 0) break;
+                }
+                int frames = got > 0 ? got / frameBytes : TAKE_CHUNK_FRAMES;
+                if (frames <= 0) break;
+
+                for (int f = 0; f < frames; f++) {
+                    float l = 0f;
+                    float r = 0f;
+                    if (got > 0) {
+                        int o = f * frameBytes;
+                        l = (short) ((inBuf[o] & 0xff) | (inBuf[o + 1] << 8));
+                        r = channels == 2 ? (short) ((inBuf[o + 2] & 0xff) | (inBuf[o + 3] << 8)) : l;
+                    }
+                    if (beatFrames > 0) {
+                        long beat = (long) Math.floor(frame / beatFrames);
+                        double into = frame - beat * beatFrames;
+                        if (into < clickFrames) {
+                            double t = into / SAMPLE_RATE;
+                            double freq = beat % 4 == 0 ? 1600.0 : 1000.0;
+                            float click = (float) (6500.0 * Math.sin(2.0 * Math.PI * freq * t) * Math.exp(-106.0 * t));
+                            l += click;
+                            r += click;
+                        }
+                    }
+                    int li = Math.round(Math.max(-32768f, Math.min(32767f, l)));
+                    int ri = Math.round(Math.max(-32768f, Math.min(32767f, r)));
+                    int o = f * 4;
+                    outBuf[o] = (byte) (li & 0xff);
+                    outBuf[o + 1] = (byte) ((li >> 8) & 0xff);
+                    outBuf[o + 2] = (byte) (ri & 0xff);
+                    outBuf[o + 3] = (byte) ((ri >> 8) & 0xff);
+                    frame++;
+                }
+
+                if (track.write(outBuf, 0, frames * 4) < 0) break;
+                try {
+                    if (track.getTimestamp(ts) && ts.framePosition > 0) {
+                        takePlayStartNs = ts.nanoTime - ts.framePosition * 1_000_000_000L / SAMPLE_RATE;
+                    }
+                } catch (Exception ignored) {
+                    // Sin marca de tiempo: se usa la hora de arranque.
+                }
+            }
+        } catch (Exception e) {
+            if (listener != null) listener.onStatus("La base no pudo sonar: " + e.getMessage());
+        } finally {
+            if (track != null) {
+                try { track.pause(); track.flush(); } catch (Exception ignored) {}
+                try { track.stop(); } catch (Exception ignored) {}
+                track.release();
+            }
+            if (in != null) try { in.close(); } catch (IOException ignored) {}
+        }
     }
 
     private float computeRms(byte[] data, int len) {

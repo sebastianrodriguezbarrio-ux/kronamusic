@@ -16,6 +16,7 @@ import { deletePersonalPreset, listPersonalPresets, personalPreset, savePersonal
 import { StudioTimeline } from "./StudioTimeline";
 import { FxGraphic, Knob, NoteKeys, VuMeter } from "./StudioFaceplates";
 import { takeLatency, trimHead } from "@/lib/studio/latency";
+import { TAKE_RATE, beginTake, cancelTake, disableNativeTake, endTake, nativeTakeReady, sendBacking, takeTiming } from "@/lib/studio/nativeTake";
 import { cn } from "@/lib/utils";
 import { useKrona } from "@/lib/krona/store";
 import { NOTE_NAMES, type Scale } from "@/lib/studio/autotune";
@@ -167,6 +168,8 @@ export function KronaStudio() {
   const mounted = useRef(true);
   const recorder = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const nativeTake = useRef<{ id: string; offset: number; release: () => void } | null>(null);
+  const backing = useRef<{ tracks: StudioTrack[]; key: number; scale: Scale; mastering: MasterSettings; pocket: boolean; out: AudioBuffer } | null>(null);
   const cache = useRef<{ tracks: StudioTrack[]; key: number; scale: Scale; mastering: MasterSettings; pocket: boolean; out: AudioBuffer } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const coverInput = useRef<HTMLInputElement>(null);
@@ -268,6 +271,19 @@ export function KronaStudio() {
     return out;
   }
 
+  /** Move only the clock/playheads: avoid re-rendering the whole FX rack while playing or recording. */
+  function paintPosition() {
+    const surface = liveSurface.current;
+    const time = surface?.querySelector('[data-studio-clock]');
+    if (time && time.textContent !== fmt(playPosition.current)) time.textContent = fmt(playPosition.current);
+    surface?.querySelectorAll<SVGLineElement>('[data-studio-playhead]').forEach((line) => {
+      const origin = Number(line.dataset['from'] ?? 0), span = Number(line.dataset['span'] ?? 1);
+      const width = Number(line.dataset["width"] ?? 1000);
+      const x = Math.max(0, Math.min(width, (playPosition.current - origin) / span * width));
+      line.setAttribute('x1', String(x)); line.setAttribute('x2', String(x));
+    });
+  }
+
   async function start(from: number, forRecording = false, list = tracks): Promise<boolean> {
     stop();
     const job = generation.current;
@@ -331,16 +347,7 @@ export function KronaStudio() {
           stop(); setCursor(0); return;
         }
         playPosition.current = Math.max(from, pos);
-        // Move only the clock/playheads: avoid re-rendering the whole FX rack while recording.
-        const surface = liveSurface.current;
-        const time = surface?.querySelector('[data-studio-clock]');
-        if (time && time.textContent !== fmt(playPosition.current)) time.textContent = fmt(playPosition.current);
-        surface?.querySelectorAll<SVGLineElement>('[data-studio-playhead]').forEach((line) => {
-          const origin = Number(line.dataset['from'] ?? 0), span = Number(line.dataset['span'] ?? 1);
-          const width = Number(line.dataset["width"] ?? 1000);
-          const x = Math.max(0, Math.min(width, (playPosition.current - origin) / span * width));
-          line.setAttribute('x1', String(x)); line.setAttribute('x2', String(x));
-        });
+        paintPosition();
         raf.current = requestAnimationFrame(tick);
       };
       raf.current = requestAnimationFrame(tick);
@@ -351,7 +358,7 @@ export function KronaStudio() {
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; videoAbort.current?.abort(); keyJob.current++; stop(); recorder.current?.stop(); streamRef.current?.getTracks().forEach((s) => s.stop()); void ctxRef.current?.close(); };
+    return () => { mounted.current = false; videoAbort.current?.abort(); keyJob.current++; stop(); recorder.current?.stop(); streamRef.current?.getTracks().forEach((s) => s.stop()); if (nativeTake.current) { nativeTake.current.release(); nativeTake.current = null; cancelTake(); } void ctxRef.current?.close(); };
   }, []);
 
   useEffect(() => {
@@ -392,9 +399,66 @@ export function KronaStudio() {
     } catch { toast("No se pudo leer ese audio."); } finally { setBusy(""); }
   }
 
+  /**
+   * Android app: the other tracks are rendered once and handed to the device's audio engine, which plays them
+   * and records the mic outside the WebView, so no live effect chain runs while singing.
+   * Returns false when the engine is missing or fails, and the browser recorder takes over.
+   */
+  async function recordNative(id: string, offset: number): Promise<boolean> {
+    stop(); setBusy("Preparando grabación…");
+    try {
+      const others = tracks.filter((t) => t.id !== id);
+      let mix: AudioBuffer | null = null;
+      if (audibleTracks(others).length) {
+        const c = backing.current;
+        mix = c && c.key === key && c.scale === scale && c.mastering === mastering && c.pocket === pocket && c.tracks.length === others.length && c.tracks.every((t, i) => t === others[i])
+          ? c.out : await renderSession(others, key, scale, true, mastering, pocket);
+        backing.current = { tracks: others, key, scale, mastering, pocket, out: mix };
+        await sendBacking(mix);
+      }
+      if (!mounted.current) return true;
+      await ctxRef.current?.suspend().catch(() => undefined);
+      const release = await beginTake({ startMs: offset * 1000, bpm: metro ? bpm : 0, backing: !!mix, onError: () => { if (nativeTake.current) { toast("La grabación se interrumpió. Se guarda lo grabado."); void finishNative(); } } });
+      if (!mounted.current) { release(); cancelTake(); return true; }
+      nativeTake.current = { id, offset, release };
+    } catch (e) {
+      if ((e as { code?: string } | null)?.code === "MIC_DENIED") { toast("Permite el micrófono para grabar."); return true; }
+      disableNativeTake(); return false;
+    } finally { if (mounted.current) setBusy(""); }
+    setRecording(true); setPlaying(true); playPosition.current = offset;
+    const job = generation.current, began = performance.now();
+    const tick = () => {
+      if (!mounted.current || generation.current !== job) return;
+      playPosition.current = offset + (performance.now() - began) / 1000;
+      paintPosition();
+      raf.current = requestAnimationFrame(tick);
+    };
+    raf.current = requestAnimationFrame(tick);
+    return true;
+  }
+  async function finishNative() {
+    const take = nativeTake.current;
+    if (!take) return;
+    nativeTake.current = null; take.release();
+    setRecording(false); stop(); setBusy("Guardando toma…");
+    try {
+      const { samples, latencyMs } = await endTake();
+      if (!mounted.current) return;
+      if (samples.length < TAKE_RATE / 10) { toast("No se grabó audio. Intenta una nueva toma."); return; }
+      const ac = ctx(), raw = ac.createBuffer(1, samples.length, TAKE_RATE);
+      raw.getChannelData(0).set(samples);
+      // The engine measures how early the take started; that head is removed so the voice lands on the beat.
+      const { head, shift } = takeTiming(latencyMs, recordCorrection);
+      const buffer = softenTake(trimHead(ac, await lowCut(raw), head));
+      if (mounted.current) update(take.id, { buffer, offset: take.offset + shift, fileName: "Grabación", clips: undefined });
+    } catch { if (mounted.current) toast("No se pudo guardar la toma."); }
+    finally { if (mounted.current) setBusy(""); }
+  }
+
   async function toggleRecord() {
-    if (recording) { recorder.current?.stop(); return; }
+    if (recording) { if (nativeTake.current) void finishNative(); else recorder.current?.stop(); return; }
     if (!track || busy) return;
+    if (nativeTakeReady() && await recordNative(track.id, playing ? playPosition.current : cursor)) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000, channelCount: 1 } });
       if (!mounted.current) { stream.getTracks().forEach((s) => s.stop()); return; }
