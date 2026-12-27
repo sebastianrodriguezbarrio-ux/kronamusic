@@ -1,0 +1,8 @@
+{
+  "name": "krona-wallet",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "node-appwrite": "33.1.0"
+  }
+}

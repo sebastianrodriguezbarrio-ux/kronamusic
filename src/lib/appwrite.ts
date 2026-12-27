@@ -13,7 +13,7 @@ export const APPWRITE_CONFIG = {
   /** Bucket for uploaded song files. Uses the covers bucket until a separate audios bucket exists. */
   audiosBucketId: "6b04d2bf0010ed3becb0",
   /** Function that decides every KRONES movement. Paste its ID here to turn the server on. */
-  walletFunctionId: "PEGA_AQUI",
+  walletFunctionId: "krona-wallet",
 };
 
 /** False until a real database ID is set above; track calls are skipped meanwhile. */

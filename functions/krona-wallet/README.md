@@ -11,41 +11,21 @@ La tabla `krona_wallet` ya existe en la base `6b04ce38002593a5f56a` con el ID
 Security activada y sin permisos para `users` ni `any`. Solo la clave del
 servidor (la función) puede leerla y escribirla. No hay que tocarla.
 
-## 2. Crear la función
+## 2. Función (ya desplegada)
 
-1. **Functions** → **Create function**.
-2. Runtime: **Node.js 22**. Tipo: **Web function**.
-3. Nombre: `krona-wallet`.
-4. En **Settings → Execution**, añade el rol **Users** a *Execution*
-   (así la app puede llamarla; sigue sin poder leer la tabla por su cuenta).
-5. Abre el editor de código y reemplaza `src/main.js` por el contenido de
-   `functions/krona-wallet/src/main.js`.
+La función `krona-wallet` (ID `krona-wallet`) está desplegada con Node.js 22,
+entrada `src/main.js`, comando `npm install`, ejecución para el rol `users` y
+los permisos `rows.read` y `rows.write`. La app ya la usa a través de
+`APPWRITE_CONFIG.walletFunctionId`.
 
-## 3. Variables de la función (opcionales)
+Para volver a subirla tras un cambio: empaqueta `package.json` y `src/` en un
+`.tar.gz` y crea un despliegue nuevo activado. Appwrite identifica a la cuenta
+con la cabecera `x-appwrite-user-jwt` y le pasa a la función su clave en
+`x-appwrite-key`; no hay que configurar variables.
 
-El código ya trae estos mismos valores por defecto; solo hacen falta si algún ID cambia.
-
-En **Settings → Environment variables** agrega:
-
-| Nombre | Valor |
-| --- | --- |
-| `KRONA_DATABASE_ID` | `6b04ce38002593a5f56a` |
-| `KRONA_WALLET_TABLE_ID` | `6b318e6f6b9013b59716` |
-| `KRONA_LIKES_TABLE_ID` | `6b0785350006e2a2e0e6` |
-| `KRONA_TRACKS_TABLE_ID` | `6b04ce74001cc02b3b6c` |
-
-`APPWRITE_FUNCTION_API_ENDPOINT`, `APPWRITE_FUNCTION_PROJECT_ID` y
-`APPWRITE_FUNCTION_API_KEY` ya las pone Appwrite solo.
-
-## 4. Desplegar
-
-**Create deployment** → espera a que quede **Ready**.
-
-## 5. Decirle a la app el ID de la función
-
-Copia el **Function ID** y pégalo en `src/lib/appwrite.ts`, en
-`APPWRITE_CONFIG.walletFunctionId`. Sin eso, la app sigue funcionando con el
-monedero local de siempre.
+Las cuentas creadas después del 27 de diciembre de 2026 empiezan siempre con el
+saldo inicial: solo las anteriores pudieron adoptar, una vez, el saldo que ya
+tenían.
 
 ## Qué decide el servidor
 

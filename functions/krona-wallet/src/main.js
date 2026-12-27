@@ -8,7 +8,7 @@ import * as sdk from "node-appwrite";
 
 const ENDPOINT = process.env.APPWRITE_FUNCTION_API_ENDPOINT;
 const PROJECT = process.env.APPWRITE_FUNCTION_PROJECT_ID;
-const KEY = process.env.APPWRITE_FUNCTION_API_KEY;
+const ENV_KEY = process.env.APPWRITE_FUNCTION_API_KEY;
 
 const DATABASE_ID = process.env.KRONA_DATABASE_ID || "6b04ce38002593a5f56a";
 const WALLET_TABLE_ID = process.env.KRONA_WALLET_TABLE_ID || "6b318e6f6b9013b59716";
@@ -23,6 +23,11 @@ const BASELINE_ID = "baseline";
 const DAY_MS = 86_400_000;
 const MAX_REQUESTS = 50;
 const MAX_KEY_LENGTH = 200;
+/**
+ * Accounts registered before this moment may adopt the balance they already had, once.
+ * Any account created later starts at the normal balance, whatever its phone claims.
+ */
+const MIGRATION_CUTOFF_MS = Date.parse("2026-12-27T22:30:00.000Z");
 
 /** Every reason the app may ask for. The amount is fixed here, never sent by the phone. */
 const CATALOG = {
@@ -62,7 +67,9 @@ function validEntry(value) {
   const id = value.id;
   const amount = value.amount;
   if (typeof id !== "string" || id.length === 0 || id.length > 240) return null;
-  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || Math.abs(amount) > MAX_ENTRY_AMOUNT) return null;
+  // The baseline folds a whole history, so it may be as large as a full balance.
+  const cap = id === BASELINE_ID ? MAX_WALLET_BALANCE : MAX_ENTRY_AMOUNT;
+  if (typeof amount !== "number" || !Number.isSafeInteger(amount) || Math.abs(amount) > cap) return null;
   const at = typeof value.at === "number" && Number.isSafeInteger(value.at) ? value.at : 0;
   return { id, amount, at };
 }
@@ -174,16 +181,23 @@ function reply(res, payload) {
   return res.json(payload);
 }
 
-export default async (req, res) => {
+export default async ({ req, res }) => {
   if (!WALLET_TABLE_ID) return reply(res, { ok: false, error: "not_configured" });
 
-  const jwt = header(req, "x-appwrite-jwt");
+  // Appwrite adds the caller's own token to every signed-in execution; it is checked
+  // against the account service below, so a made-up value identifies nobody.
+  const jwt = header(req, "x-appwrite-user-jwt") || header(req, "x-appwrite-jwt");
   if (!jwt) return reply(res, { ok: false, error: "unauthorized" });
+  const KEY = header(req, "x-appwrite-key") || ENV_KEY;
+  if (!KEY) return reply(res, { ok: false, error: "not_configured" });
 
   let uid;
+  let registeredAt = Number.NaN;
   try {
     const jwtClient = new sdk.Client().setEndpoint(ENDPOINT).setProject(PROJECT).setJWT(jwt);
-    uid = (await new sdk.Account(jwtClient).get()).$id;
+    const me = await new sdk.Account(jwtClient).get();
+    uid = me.$id;
+    registeredAt = Date.parse(me.$createdAt);
   } catch {
     return reply(res, { ok: false, error: "unauthorized" });
   }
@@ -204,10 +218,12 @@ export default async (req, res) => {
       if (existing.entries.length > 0) {
         return reply(res, { ok: true, wallet: existing, balance: balanceOf(existing.entries) });
       }
-      const balance = Number(body.balance);
-      if (!Number.isSafeInteger(balance) || balance < 0 || balance > MAX_WALLET_BALANCE) {
+      const claimed = Number(body.balance);
+      if (!Number.isSafeInteger(claimed) || claimed < 0 || claimed > MAX_WALLET_BALANCE) {
         return reply(res, { ok: false, error: "invalid" });
       }
+      const mayAdopt = Number.isFinite(registeredAt) && registeredAt < MIGRATION_CUTOFF_MS;
+      const balance = mayAdopt ? claimed : STARTING_KRONES;
       const next = { entries: [{ id: BASELINE_ID, amount: balance - STARTING_KRONES, at: 0 }], revision: 1 };
       await writeWallet(db, uid, next);
       return reply(res, { ok: true, wallet: next, balance: balanceOf(next.entries) });
