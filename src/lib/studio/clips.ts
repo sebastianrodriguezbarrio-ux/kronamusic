@@ -63,3 +63,18 @@ export function moveClip(from: readonly Clip[], to: readonly Clip[] | null, clip
   if (!to) return { from: from.map((c) => (c.id === clipId ? moved : c)), to: null };
   return { from: from.filter((c) => c.id !== clipId), to: [...to, to.some((c) => c.id === clipId) ? { ...moved, id: freshId } : moved] };
 }
+
+/** A new take recorded over a channel that already has audio: only the stretch it covers is replaced, the rest
+ * stays. Old pieces stop two samples short of the take so both sides get their own fade instead of a hard join. */
+export function punchIn(clips: readonly Clip[], take: Clip, freshId: () => string): Clip[] {
+  const out: Clip[] = [];
+  for (const c of clips) {
+    const gap = 2 / c.sampleRate, from = take.start - gap, to = clipEnd(take) + gap;
+    if (clipEnd(c) <= from || c.start >= to) { out.push(c); continue; }
+    const head = Math.round((from - c.start) * c.sampleRate), tail = Math.round((to - c.start) * c.sampleRate);
+    const min = Math.round(MIN_CLIP * c.sampleRate), keepHead = head >= min, keepTail = clipLength(c) - tail >= min;
+    if (keepHead) out.push({ ...c, channels: c.channels.map((ch) => ch.subarray(0, head)) });
+    if (keepTail) out.push({ ...c, id: keepHead ? freshId() : c.id, start: c.start + tail / c.sampleRate, channels: c.channels.map((ch) => ch.subarray(tail)) });
+  }
+  return [...out, take];
+}

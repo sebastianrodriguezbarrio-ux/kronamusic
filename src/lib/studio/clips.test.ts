@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipDb, clipEnd, composeClips, moveClip, splitClip, withClipDb, type Clip } from "./clips";
+import { clipDb, clipEnd, composeClips, moveClip, punchIn, splitClip, withClipDb, type Clip } from "./clips";
 
 const RATE = 1000;
 const take = (start = 2, length = 1000): Clip => ({ id: "a", start, gain: 1, mute: false, sampleRate: RATE, channels: [new Float32Array(length).fill(0.5)] });
@@ -47,5 +47,20 @@ describe("edición de clips", () => {
     expect(r?.to?.map((c) => [c.id, c.start])).toEqual([["a", 7], ["x", 1.5]]);
     expect(r?.to?.[1]?.channels).toBe(take().channels.length ? r?.to?.[1]?.channels : null);
     expect(moveClip([take()], null, "nope", 1, "x")).toBeNull();
+  });
+  it("grabar encima solo reemplaza el tramo de la toma nueva y conserva el resto del canal", () => {
+    const fresh: Clip = { id: "n", start: 2.4, gain: 1, mute: false, sampleRate: RATE, channels: [new Float32Array(200).fill(0.9)] };
+    const next = punchIn([take()], fresh, () => "r");
+    expect(next.map((c) => [c.id, c.start, c.channels[0]?.length])).toEqual([["a", 2, 398], ["r", 2.602, 398], ["n", 2.4, 200]]);
+    const mix = composeClips(next)!;
+    expect(mix.offset).toBe(2); expect(mix.channels[0]?.length).toBe(1000);
+    expect(mix.channels[0]?.[200]).toBe(0.5); expect(mix.channels[0]?.[500]).toBeCloseTo(0.9); expect(mix.channels[0]?.[800]).toBe(0.5);
+  });
+  it("grabar en otra parte del canal no toca lo anterior, y una toma que lo cubre todo lo sustituye", () => {
+    const later: Clip = { id: "n", start: 5, gain: 1, mute: false, sampleRate: RATE, channels: [new Float32Array(300).fill(0.9)] };
+    const kept = punchIn([take()], later, () => "r");
+    expect(kept.map((c) => c.id)).toEqual(["a", "n"]); expect(kept[0]).toEqual(take());
+    const over: Clip = { ...later, start: 1.9, channels: [new Float32Array(1200).fill(0.9)] };
+    expect(punchIn([take()], over, () => "r").map((c) => c.id)).toEqual(["n"]);
   });
 });

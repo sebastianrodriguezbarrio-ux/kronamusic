@@ -17,39 +17,18 @@
 - [x] Pruebas automáticas y grabación en navegador con cuenta/micrófono simulados.
 - [ ] Escucha y anuncios reales en Android: requiere teléfono del propietario.
 
-# Solicitud actual
-- [ ] Perfil: pestaña Estudio y biblioteca compartida con papelera, recuperación y apertura de canales.
-- [x] Retirar accesos de BandLab y botón Editar audio de Mezcla.
-- [ ] Anuncio nativo real: integración de feed y plugin Android; prueba física requiere APK nueva y dispositivo.
+# Cierre del estudio
+- [x] Sugerencias de mezcla con Aplicar/Rechazar en Mezcla; nada cambia sin aceptar.
+- [x] Grabar sobre un canal con audio conserva el resto y solo reemplaza el tramo de la toma nueva.
+- [x] Revisado en el código y con las 99 pruebas del estudio: 21 presets, Space completo, octavas K-Tune, hueco vocal igual al exportar, Voz Líder 2, menú de fragmentos, proyectos multipista con aviso al salir, rack con bypass, presets personales, menús oscuros, compensación de grabación, aviso inicial, Auto-EQ, intersticial al exportar y pestaña Estudio del perfil con papelera.
+- [x] Navegador con motor Android simulado: dos tomas en el mismo canal, sugerencia aceptada, deshacer y reproducción.
+- [ ] Escucha, anuncios y rendimiento en teléfono real: requiere publicar la web, APK nueva y dispositivo del propietario.
+- [ ] K-Tune, Wide, Space y master siguen en la pantalla web; pasarlos al motor espera la prueba de la APK nueva.
+
+# Otros pendientes
+- [ ] Anuncio nativo real: prueba física requiere APK nueva y dispositivo.
 - [ ] Microvideos por sección: espera elección de formato del propietario.
-- [ ] Seguridad de KRONES/Liga: permisos administrativos comprobados; espera decisión sobre migración de saldos antes de activar cobros y premios protegidos.
-- [ ] Pruebas de biblioteca, feed y revisión en navegador.
-
-# Ajustes de sonido aprobados hoy
-- [ ] Afinación segura en transiciones y presets vocales balanceados.
-- [ ] Compensación ajustable de grabación y orden/color de voces.
-- [ ] Bypass y limpieza de conexiones en vivo.
-- [ ] Aviso inicial honesto del estudio.
-- [ ] Auto-EQ de mezcla renderizada con aceptar/rechazar en Master; retirar botón de edición en esa pestaña.
-- [ ] Intersticial Android durante exportación sin bloquear si no está disponible.
-- [ ] Pruebas y revisión de pantalla.
-- [ ] Escucha y anuncios en teléfono real (requiere dispositivo del propietario).
-
-# Bloque maestro del estudio aprobado
-- [ ] Conectar 21 presets, Space completo y octavas K-Tune.
-- [ ] Hueco vocal del beat compartido entre escucha y exportación.
-- [ ] Canal de voz adicional y menú de clips.
-- [ ] Sugerencias de mezcla con aceptar/rechazar.
-- [ ] Guardar/reabrir proyectos multipista y aviso al salir.
-- [ ] Pruebas del bloque y revisión en navegador.
-
-# Prioridades del estudio de hoy
-- [ ] Rack modular y efectos nuevos con bypass independiente.
-- [ ] AutoPitch: sustitución de voz sin reiniciar otras pistas y mismo sonido.
-- [ ] Presets personales locales por cuenta.
-- [ ] Menús oscuros KRONA en estudio y confirmaciones.
-- [ ] Biblioteca: reproducción estable y descargas WAV/MP3.
-- [ ] Pruebas de efectos y revisión en navegador.
+- [ ] Seguridad de KRONES/Liga: espera decisión sobre migración de saldos antes de activar cobros y premios protegidos.
 
 # Estudio: pendientes del día anterior
 - [x] Controles de grabación abajo, carátulas propias por efecto, cancelar afinación anterior y ajuste de retraso al grabar.

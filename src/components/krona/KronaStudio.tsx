@@ -7,7 +7,8 @@ import { createPocket } from "@/lib/studio/pocket";
 import { packProject, unpackProject } from "@/lib/studio/projects";
 import type { EqProposal } from "@/lib/studio/autoEq";
 import { showInterstitialAd } from "@/lib/admobRewarded";
-import { trackClips, clipEnd, clipDb, splitClip, withClipDb, composeClips, moveClip, type Clip } from "@/lib/studio/clips";
+import { trackClips, clipEnd, clipDb, splitClip, withClipDb, composeClips, moveClip, punchIn, type Clip } from "@/lib/studio/clips";
+import { suggestMix, type MixSuggestion } from "@/lib/studio/suggestions";
 import { ArrowLeft, ArrowUpRight, Circle, Download, FileAudio, ImagePlus, Redo2, Undo2, Pause, Play, Repeat, Rocket, SkipBack, Sparkles, Timer } from "lucide-react";
 import { KButton, Sheet } from "./ui";
 import { FxSection, StudioSelect } from "./StudioControls";
@@ -142,6 +143,7 @@ export function KronaStudio() {
   const [notice, setNotice] = useState(false);
   const [recordCorrection, setRecordCorrection] = useState(0);
   const [clipMenu, setClipMenu] = useState<{ trackId: string; clipId: string } | null>(null);
+  const [mixIdeas, setMixIdeas] = useState<MixSuggestion[] | null>(null);
   const [saved, setSaved] = useState<{ tracks: StudioTrack[]; mastering: MasterSettings; key: number; scale: Scale; bpm: number; title: string; pocket: boolean } | null>(null);
   const dirty = recording || ((tracks.some((t) => t.buffer || t.clips?.length) || !!saved?.tracks.some((t) => t.buffer || t.clips?.length)) && (!saved || saved.tracks !== tracks || saved.mastering !== mastering || saved.key !== key || saved.scale !== scale || saved.bpm !== bpm || saved.title !== title || saved.pocket !== pocket));
   const blocker = useBlocker({ shouldBlockFn: () => dirty, enableBeforeUnload: dirty, withResolver: true });
@@ -466,7 +468,7 @@ export function KronaStudio() {
       // The engine measures how early the take started; that head is removed so the voice lands on the beat.
       const { head, shift } = takeTiming(latencyMs, recordCorrection);
       const buffer = softenTake(trimHead(ac, await lowCut(raw), head));
-      if (mounted.current) update(take.id, { buffer, offset: take.offset + shift, fileName: "Grabación", clips: undefined });
+      if (mounted.current) await placeTake(take.id, buffer, take.offset + shift);
     } catch { if (mounted.current) toast("No se pudo guardar la toma."); }
     finally { if (mounted.current) setBusy(""); }
   }
@@ -489,7 +491,7 @@ export function KronaStudio() {
         setRecording(false); stop(); setBusy("Guardando toma…");
         try {
           const buffer = softenTake(trimHead(ctx(), await lowCut(await ctx().decodeAudioData(await new Blob(chunks, { type: rec.mimeType }).arrayBuffer())), head));
-          if (mounted.current) update(id, { buffer, offset, fileName: "Grabación", clips: undefined });
+          if (mounted.current) await placeTake(id, buffer, offset);
         } catch { if (mounted.current) toast("No se pudo guardar la toma."); }
         finally { if (mounted.current) setBusy(""); }
       };
@@ -554,6 +556,22 @@ export function KronaStudio() {
   }
   function editClips(id: string, clips: Clip[]) {
     update(id, { clips, ...takeOf(clips) });
+  }
+  /** A take on a channel that already has audio replaces only the stretch it covers; the rest of the channel stays. */
+  async function placeTake(id: string, buffer: AudioBuffer, offset: number) {
+    const target = tracks.find((t) => t.id === id), old = target ? trackClips(target) : [];
+    const rate = old[0]?.sampleRate;
+    if (!rate) { update(id, { buffer, offset, fileName: "Grabación", clips: undefined }); return; }
+    let take = buffer;
+    if (take.sampleRate !== rate) {
+      const off = new OfflineAudioContext(take.numberOfChannels, Math.ceil(take.duration * rate), rate), src = off.createBufferSource();
+      src.buffer = take; src.connect(off.destination); src.start(); take = await off.startRendering();
+      if (!mounted.current) return;
+    }
+    const fresh: Clip = { id: crypto.randomUUID(), start: Math.max(0, offset), gain: 1, mute: false, sampleRate: rate, channels: Array.from({ length: take.numberOfChannels }, (_, c) => take.getChannelData(c)) };
+    const clips = punchIn(old, fresh, () => crypto.randomUUID());
+    update(id, { clips, ...takeOf(clips), fileName: "Grabación" });
+    if (clips.length > 1) toast("Toma añadida. Lo demás del canal se conserva; puedes deshacer.");
   }
   /** Long-press drag on the timeline: both channels change in one undo step. */
   function dropClip(fromId: string, clipId: string, toId: string, at: number) {
@@ -676,6 +694,14 @@ export function KronaStudio() {
         changeMaster({ ...mastering, low: clamp(mastering.low + eqProposal.result.low), mid: clamp(mastering.mid + eqProposal.result.mid), high: clamp(mastering.high + eqProposal.result.high) }); setEqProposal(null);
       }}>Aplicar mejora</KButton><KButton variant="ghost" onClick={() => setEqProposal(null)}>Rechazar</KButton></div></div>}
     </Sheet>
+    <Sheet open={mixIdeas !== null} onClose={() => setMixIdeas(null)} title="Sugerencias de mezcla">
+      <div className="space-y-3 text-sm"><p className="text-xs text-muted-foreground">Revisión sencilla de niveles y espacio de tus pistas. Es orientativa: nada cambia hasta que lo aceptes, y puedes deshacer.</p>
+        {mixIdeas?.length ? mixIdeas.map((idea) => <div key={idea.id} className="space-y-2 rounded-xl border border-border bg-background p-3"><p>{idea.text}</p><div className="flex gap-2"><KButton aria-label={`Aplicar: ${idea.text}`} onClick={() => {
+          const target = tracks.find((t) => t.id === idea.trackId);
+          if (target) update(target.id, { ...(idea.gain !== undefined ? { gain: Math.max(0, Math.min(1.5, idea.gain)) } : {}), ...(idea.fx ? { fx: { ...target.fx, ...idea.fx } } : {}) });
+          setMixIdeas((list) => list?.filter((i) => i.id !== idea.id) ?? null);
+        }}>Aplicar</KButton><KButton variant="ghost" aria-label={`Rechazar: ${idea.text}`} onClick={() => setMixIdeas((list) => list?.filter((i) => i.id !== idea.id) ?? null)}>Rechazar</KButton></div></div>) : <p>No hay nada que proponer ahora: los niveles tienen margen y el eco no se amontona con la sala.</p>}</div>
+    </Sheet>
     <Sheet open={!!clipMenu} onClose={() => setClipMenu(null)} title={`Editar audio · ${clipTrack?.name ?? ""}`}>
       <p className="mb-3 text-xs text-muted-foreground">Selecciona un fragmento. Dividir usa la posición del reloj del estudio.</p>
       <div className="mb-3 flex flex-wrap gap-2">{clips.map((c, i) => <KButton key={c.id} variant={activeClip?.id === c.id ? "primary" : "soft"} onClick={() => setClipMenu({ trackId: clipTrack!.id, clipId: c.id })}>Fragmento {i + 1} · {fmt(c.start)}</KButton>)}</div>
@@ -731,7 +757,7 @@ export function KronaStudio() {
     <StudioTimeline tracks={tracks} selected={selected} cursor={Math.min(cursor, duration)} duration={duration} disabled={recording || !!busy} bpm={bpm} onSelect={setSelected} onSeek={(s) => { setCursor(s); if (playing) void start(s); }} onChange={update} onClip={(t, at) => { const list = trackClips(t); const c = list.find((c) => at >= c.start && at <= clipEnd(c)) ?? list[0]; if (c) setClipMenu({ trackId: t.id, clipId: c.id }); }} onMove={dropClip} />
     <details className="mx-3 mt-2 text-[10px] text-muted-foreground"><summary>Sincronizar grabación · {recordCorrection} ms</summary><label>Si la voz entra tarde, aumenta la compensación. Haz una toma corta con audífonos para calibrar este teléfono.<input aria-label="Compensación adicional de grabación" type="range" min={-200} max={500} step={10} value={recordCorrection} disabled={recording || !!busy} onChange={(e) => { const value = Number(e.target.value); setRecordCorrection(value); localStorage.setItem(`krona-record-correction-${owner}`, String(value)); }} className="w-full accent-primary" /></label></details>
     <section className="mx-3 mt-3 rounded-2xl border border-border bg-card p-3" aria-label="Mezcla rápida">
-      <div className="mb-2 flex items-center justify-between"><span className="text-[10px] font-semibold tracking-widest text-muted-foreground">MEZCLA · NIVELES PRE-FX</span><KButton variant="ghost" className="h-6 px-2 text-[10px]" disabled={recording || !!busy} onClick={autoMix}><Sparkles className="size-3" /> AutoMix</KButton></div>
+      <div className="mb-2 flex items-center justify-between"><span className="text-[10px] font-semibold tracking-widest text-muted-foreground">MEZCLA · NIVELES PRE-FX</span><span className="flex gap-1"><KButton variant="ghost" className="h-6 px-2 text-[10px]" disabled={recording || !!busy} onClick={() => setMixIdeas(suggestMix(tracks))}>Sugerencias</KButton><KButton variant="ghost" className="h-6 px-2 text-[10px]" disabled={recording || !!busy} onClick={autoMix}><Sparkles className="size-3" /> AutoMix</KButton></span></div>
       <StudioMeters tracks={tracks} selected={selected} position={playPosition} playing={playing} disabled={recording || !!busy} onSelect={setSelected} onChange={update} />
     </section>
     <section className="space-y-3 px-3 pt-4" aria-label={`Ajustes de ${track.name}`}>
