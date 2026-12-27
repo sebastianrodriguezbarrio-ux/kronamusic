@@ -566,3 +566,223 @@ public class KronaAudioEngine {
             byte[] mixBuf = new byte[MIX_CHUNK_BYTES];
 
             while (true) {
+                int count = readAndMixNext(beatIn, bBuf, bGain, vocalIns, vBufs, vReads,
+                    vGains, vocalDelayRemaining, mixBuf);
+                if (count <= 0) break;
+                if (vocalDelayRemaining > 0) {
+                    vocalDelayRemaining = Math.max(0L, vocalDelayRemaining - count);
+                }
+                fos.write(mixBuf, 0, count);
+                totalBytes += count;
+            }
+
+            fos.flush();
+            fos.close();
+            fos = null;
+
+            writeWavHeader(outputFile, totalBytes);
+            exporting = false;
+            if (callback != null) callback.onDone(outputFile);
+        } catch (IOException e) {
+            exporting = false;
+            if (callback != null) callback.onError("Error exportando: " + e.getMessage());
+        } finally {
+            exporting = false;
+            closeStreams(beatIn, vocalIns);
+            if (fos != null) try { fos.close(); } catch (IOException ignored) {}
+        }
+    }
+
+    private int readAndMixNext(FileInputStream beatIn, byte[] bBuf, float bGain,
+                               FileInputStream[] vocalIns, byte[][] vBufs, int[] vReads,
+                               float[] vGains, long vocalDelayRemaining, byte[] mixBuf) throws IOException {
+        int bRead = (beatIn != null) ? beatIn.read(bBuf) : -1;
+
+        boolean anyVocalOpen = false;
+        boolean anyVocalData = false;
+        int vStart = 0;
+        int maxVTotal = -1;
+
+        for (int i = 0; i < MAX_VOCAL_TRACKS; i++) {
+            vReads[i] = -1;
+            if (vocalIns[i] != null) anyVocalOpen = true;
+        }
+
+        if (anyVocalOpen) {
+            if (vocalDelayRemaining >= MIX_CHUNK_BYTES) {
+                vStart = MIX_CHUNK_BYTES;
+                maxVTotal = MIX_CHUNK_BYTES;
+                anyVocalData = true;
+            } else {
+                vStart = (int) (vocalDelayRemaining & ~1L);
+                for (int i = 0; i < MAX_VOCAL_TRACKS; i++) {
+                    if (vocalIns[i] != null) {
+                        int r = vocalIns[i].read(vBufs[i], vStart, MIX_CHUNK_BYTES - vStart);
+                        vReads[i] = r;
+                        if (r > 0) {
+                            anyVocalData = true;
+                            int t = vStart + r;
+                            if (t > maxVTotal) maxVTotal = t;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (bRead <= 0 && !anyVocalData) return 0;
+
+        int count = Math.max(bRead, maxVTotal);
+        if (count <= 0) return 0;
+        count = count & ~1;
+
+        for (int i = 0; i < count; i += 2) {
+            float s = 0f;
+            if (i + 1 < bRead) {
+                short bs = (short) ((bBuf[i] & 0xff) | (bBuf[i + 1] << 8));
+                s += bs * bGain;
+            }
+            for (int t = 0; t < MAX_VOCAL_TRACKS; t++) {
+                int vr = vReads[t];
+                if (vr > 0 && i >= vStart && i + 1 < vStart + vr) {
+                    short vs = (short) ((vBufs[t][i] & 0xff) | (vBufs[t][i + 1] << 8));
+                    s += vs * vGains[t];
+                }
+            }
+            // Limitador suave contra distorsion
+            if (s > 30000f) s = 30000f + (s - 30000f) * 0.25f;
+            if (s < -30000f) s = -30000f + (s + 30000f) * 0.25f;
+            int out = Math.round(s);
+            if (out > 32767) out = 32767;
+            if (out < -32768) out = -32768;
+
+            mixBuf[i] = (byte) (out & 0xff);
+            mixBuf[i + 1] = (byte) ((out >> 8) & 0xff);
+        }
+
+        return count;
+    }
+
+    private void closeStreams(FileInputStream beatIn, FileInputStream[] vocalIns) {
+        if (beatIn != null) try { beatIn.close(); } catch (IOException ignored) {}
+        if (vocalIns != null) {
+            for (int i = 0; i < vocalIns.length; i++) {
+                if (vocalIns[i] != null) try { vocalIns[i].close(); } catch (IOException ignored) {}
+            }
+        }
+    }
+
+    private long msToEvenBytes(int ms) {
+        long samples = ((long) ms * SAMPLE_RATE) / 1000L;
+        return samples * 2L;
+    }
+
+    private void skipFully(FileInputStream fis, long bytesToSkip) throws IOException {
+        long remaining = bytesToSkip;
+        byte[] discard = new byte[2048];
+        while (remaining > 0) {
+            int want = (int) Math.min(discard.length, remaining);
+            int read = fis.read(discard, 0, want);
+            if (read <= 0) break;
+            remaining -= read;
+        }
+    }
+
+    private FileInputStream openWavStream(File wavFile) throws IOException {
+        FileInputStream fis = new FileInputStream(wavFile);
+        long skipped = 0;
+        while (skipped < WAV_HEADER_SIZE) {
+            long s = fis.skip(WAV_HEADER_SIZE - skipped);
+            if (s <= 0) break;
+            skipped += s;
+        }
+        return fis;
+    }
+
+    private float computeRms(byte[] data, int len) {
+        int samples = len / 2;
+        if (samples <= 0) return 0f;
+        double sum = 0.0;
+        for (int i = 0; i + 1 < len; i += 2) {
+            short s = (short) ((data[i] & 0xff) | (data[i + 1] << 8));
+            double n = s / 32768.0;
+            sum += n * n;
+        }
+        return (float) Math.min(1.0, Math.sqrt(sum / samples) * 3.0);
+    }
+
+    private void writeWavHeader(File wavFile, long dataBytes) throws IOException {
+        RandomAccessFile raf = new RandomAccessFile(wavFile, "rw");
+        try {
+            long totalDataLen = dataBytes + 36;
+            long byteRate = SAMPLE_RATE * 2L;
+            byte[] h = new byte[WAV_HEADER_SIZE];
+            h[0] = 'R'; h[1] = 'I'; h[2] = 'F'; h[3] = 'F';
+            h[4] = (byte) (totalDataLen & 0xff);
+            h[5] = (byte) ((totalDataLen >> 8) & 0xff);
+            h[6] = (byte) ((totalDataLen >> 16) & 0xff);
+            h[7] = (byte) ((totalDataLen >> 24) & 0xff);
+            h[8] = 'W'; h[9] = 'A'; h[10] = 'V'; h[11] = 'E';
+            h[12] = 'f'; h[13] = 'm'; h[14] = 't'; h[15] = ' ';
+            h[16] = 16; h[17] = 0; h[18] = 0; h[19] = 0;
+            h[20] = 1; h[21] = 0;
+            h[22] = 1; h[23] = 0;
+            h[24] = (byte) (SAMPLE_RATE & 0xff);
+            h[25] = (byte) ((SAMPLE_RATE >> 8) & 0xff);
+            h[26] = (byte) ((SAMPLE_RATE >> 16) & 0xff);
+            h[27] = (byte) ((SAMPLE_RATE >> 24) & 0xff);
+            h[28] = (byte) (byteRate & 0xff);
+            h[29] = (byte) ((byteRate >> 8) & 0xff);
+            h[30] = (byte) ((byteRate >> 16) & 0xff);
+            h[31] = (byte) ((byteRate >> 24) & 0xff);
+            h[32] = 2; h[33] = 0;
+            h[34] = 16; h[35] = 0;
+            h[36] = 'd'; h[37] = 'a'; h[38] = 't'; h[39] = 'a';
+            h[40] = (byte) (dataBytes & 0xff);
+            h[41] = (byte) ((dataBytes >> 8) & 0xff);
+            h[42] = (byte) ((dataBytes >> 16) & 0xff);
+            h[43] = (byte) ((dataBytes >> 24) & 0xff);
+            raf.seek(0);
+            raf.write(h);
+        } finally {
+            raf.close();
+        }
+    }
+
+    private void applySoftFades(File wavFile, long dataBytes) {
+        int totalSamples = (int) (dataBytes / 2L);
+        int fade = Math.min(FADE_SAMPLES, totalSamples / 4);
+        if (fade <= 0) return;
+
+        RandomAccessFile raf = null;
+        try {
+            raf = new RandomAccessFile(wavFile, "rw");
+            byte[] buf = new byte[fade * 2];
+
+            raf.seek(WAV_HEADER_SIZE);
+            raf.readFully(buf);
+            for (int i = 0; i < fade; i++) {
+                short s = (short) ((buf[i * 2] & 0xff) | (buf[i * 2 + 1] << 8));
+                short f = (short) (s * (i / (float) fade));
+                buf[i * 2] = (byte) (f & 0xff);
+                buf[i * 2 + 1] = (byte) ((f >> 8) & 0xff);
+            }
+            raf.seek(WAV_HEADER_SIZE);
+            raf.write(buf);
+
+            long endOffset = WAV_HEADER_SIZE + (totalSamples - fade) * 2L;
+            raf.seek(endOffset);
+            raf.readFully(buf);
+            for (int i = 0; i < fade; i++) {
+                short s = (short) ((buf[i * 2] & 0xff) | (buf[i * 2 + 1] << 8));
+                short f = (short) (s * ((fade - 1 - i) / (float) fade));
+                buf[i * 2] = (byte) (f & 0xff);
+                buf[i * 2 + 1] = (byte) ((f >> 8) & 0xff);
+            }
+            raf.seek(endOffset);
+            raf.write(buf);
+        } catch (IOException ignored) {
+        } finally {
+            if (raf != null) try { raf.close(); } catch (IOException ignored) {}
+        }
+    }
+}
