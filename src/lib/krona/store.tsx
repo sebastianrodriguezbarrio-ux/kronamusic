@@ -2,7 +2,8 @@ import { hasConnection, useConnection, CONNECTION_REQUIRED } from "./connectivit
 import { readOfflineSnapshot, writeOfflineSnapshot, clearOfflineSnapshot, type OfflineSnapshot } from "./offline-cache";
 import { economyReceipts, juezBoard, withJuezBonus } from "./juez";
 import { cacheEconomy, loadEconomy, saveEconomy } from "./economy";
-import { JUEZ_UPLOAD_COST, globalLikeReceipts, ligaEntries, ligaPrizeReceipts, nextLikes, settleEconomy, type EconomyLedger } from "./rules";
+import { appendEntry, emptyWallet, settleWallet, walletBalance, type Wallet } from "./wallet";
+import { DUEL_VOTE_REWARD, JUEZ_UPLOAD_COST, globalLikeReceipts, ligaEntries, ligaPrizeReceipts, nextLikes } from "./rules";
 import { canContact, effectiveFollowing, filterBlocked, interactionBlocks, loadBlocked, saveBlocked } from "./safety";
 import {
   createContext,
@@ -85,7 +86,6 @@ import {
   isPersistableUrl,
   monthKey,
   persistableOrNull,
-  rewardDuelVote,
   rollQuota,
   rollRewardAds,
   SNIPPET_SECONDS,
@@ -263,7 +263,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const [krones, setKrones] = useState(STARTING_KRONES);
   const kronesRef = useRef(krones);
   kronesRef.current = krones;
-  const economyRef = useRef<EconomyLedger>({ balance: STARTING_KRONES, claimed: [], revision: 0 });
+  const economyRef = useRef<Wallet>(emptyWallet());
   const [economyAccount, setEconomyAccount] = useState<string | null>(null);
   const economyDirty = useRef(false);
   const [songs, setSongs] = useState<Song[]>(CLOUD_ENABLED ? [] : SONGS);
@@ -421,7 +421,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     return false;
   }, [toast]);
 
-  const persistEconomy = useCallback((uid: string, ledger: EconomyLedger) => {
+  const persistEconomy = useCallback((uid: string, ledger: Wallet) => {
     if (!hasConnection() || offlineSessionRef.current) return;
     cacheEconomy(uid, ledger);
     economyDirty.current = true;
@@ -429,6 +429,19 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       if (userRef.current?.uid === uid && economyRef.current.revision === ledger.revision) economyDirty.current = false;
     }).catch(() => { /* Account-scoped backup retries below. */ });
   }, []);
+
+  /** Single writer for the wallet: every balance change appends a movement and syncs it. */
+  const applyWallet = useCallback(
+    (next: Wallet) => {
+      economyRef.current = next;
+      const balance = walletBalance(next);
+      kronesRef.current = balance;
+      setKrones(balance);
+      const uid = userRef.current?.uid;
+      if (uid && economyAccount === uid) persistEconomy(uid, next);
+    },
+    [economyAccount, persistEconomy],
+  );
 
   useEffect(() => {
     if (!networkReady || !hasConnection()) return;
@@ -439,8 +452,8 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     void loadEconomy(uid).then((ledger) => {
       if (!alive) return;
       economyRef.current = ledger;
-      kronesRef.current = ledger.balance;
-      setKrones(ledger.balance);
+      kronesRef.current = walletBalance(ledger);
+      setKrones(walletBalance(ledger));
       setEconomyAccount(uid);
       persistEconomy(uid, ledger);
     }).catch(() => { if (alive) toast("No se pudo comprobar tu saldo; vuelve a entrar", "error"); });
@@ -450,12 +463,6 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     return () => { alive = false; clearInterval(timer); };
   }, [user?.uid, persistEconomy, toast, networkReady]);
 
-  useEffect(() => {
-    if (!networkReady || !hasConnection() || !user || economyAccount !== user.uid || economyRef.current.balance === krones) return;
-    const ledger = { ...economyRef.current, balance: krones, revision: economyRef.current.revision + 1 };
-    economyRef.current = ledger;
-    persistEconomy(user.uid, ledger);
-  }, [krones, economyAccount, user?.uid, persistEconomy, networkReady]);
 
   useEffect(() => {
     if (!networkReady || !hasConnection()) return;
@@ -617,16 +624,13 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   const [presenceBeat, setPresenceBeat] = useState(0);
   useEffect(() => {
     if (!networkReady || !hasConnection() || !user || economyAccount !== user.uid || socialReady !== user.uid) return;
-    const previous = { ...economyRef.current, balance: kronesRef.current };
-    const next = settleEconomy(previous, [...economyReceipts(social.messages, user.uid, Date.now()), ...globalLikeReceipts(social.likes, (id) => songs.find((x) => x.id === id)?.artistId, user.uid), ...ligaPrizeReceipts(ligaEntries(social.messages), (id) => songs.find((x) => x.id === id)?.likes ?? 0, user.uid, Date.now())]);
-    if (next.revision === previous.revision) return;
-    economyRef.current = next;
-    kronesRef.current = next.balance;
-    setKrones(next.balance);
-    persistEconomy(user.uid, next);
-    const gained = next.balance - previous.balance;
+    const previous = economyRef.current;
+    const next = settleWallet(previous, [...economyReceipts(social.messages, user.uid, Date.now()), ...globalLikeReceipts(social.likes, (id) => songs.find((x) => x.id === id)?.artistId, user.uid), ...ligaPrizeReceipts(ligaEntries(social.messages), (id) => songs.find((x) => x.id === id)?.likes ?? 0, user.uid, Date.now())]);
+    if (next === previous) return;
+    applyWallet(next);
+    const gained = walletBalance(next) - walletBalance(previous);
     if (gained > 0) toast(`+${gained.toLocaleString("es")} KRONES · Likes y premios`, "krones");
-  }, [social.messages, social.likes, songs, socialReady, economyAccount, user?.uid, presenceBeat, persistEconomy, toast, networkReady]);
+  }, [social.messages, social.likes, songs, socialReady, economyAccount, user?.uid, presenceBeat, applyWallet, toast, networkReady]);
   useEffect(() => {
     if (!user) return;
     const id = setInterval(() => {
@@ -962,12 +966,17 @@ export function KronaProvider({ children }: { children: ReactNode }) {
   );
 
   const earn = useCallback(
-    (amount: number, reason: string) => {
+    (amount: number, reason: string, id?: string) => {
       if (!requireNetwork()) return;
-      setKrones((k) => k + amount);
+      const next = appendEntry(economyRef.current, {
+        id: id ?? `earn:${Date.now()}:${Math.random().toString(36).slice(2)}`,
+        amount,
+      });
+      if (next === economyRef.current) return;
+      applyWallet(next);
       toast(`+${amount} Krones · ${reason}`, "krones");
     },
-    [toast],
+    [requireNetwork, applyWallet, toast],
   );
 
   const externalRewarded = useRef<Set<string>>(new Set());
@@ -985,13 +994,13 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       externalRewarded.current.add(songId);
       if (amount <= 0) return;
       externalToday.current.total += amount;
-      earn(amount, "Escuchaste el tema completo");
+      earn(amount, "Escuchaste el tema completo", `ext:${songId}`);
     },
     [earn],
   );
 
   const spend = useCallback(
-    (amount: number, reason: string) => {
+    (amount: number, reason: string, id?: string) => {
       if (!requireNetwork()) return false;
       if (CLOUD_ENABLED && (!userRef.current || economyAccount !== userRef.current.uid)) {
         toast("Espera a que se compruebe tu saldo", "info");
@@ -1002,12 +1011,16 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         toast("No tienes Krones suficientes", "error");
         return false;
       }
-      kronesRef.current = res.balance;
-      setKrones(res.balance);
+      const next = appendEntry(economyRef.current, {
+        id: id ?? `spend:${Date.now()}:${Math.random().toString(36).slice(2)}`,
+        amount: -amount,
+      });
+      if (next === economyRef.current) return false;
+      applyWallet(next);
       toast(`−${amount} Krones · ${reason}`, "krones");
       return true;
     },
-    [toast, economyAccount],
+    [toast, economyAccount, requireNetwork, applyWallet],
   );
 
   const setVerified = useCallback(
@@ -1022,11 +1035,12 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       const grant = verifiedGrant(lastGrantMonth, now);
       setLastGrantMonth(monthKey(now));
       if (grant > 0) {
-        setKrones((k) => k + grant);
+        const next = appendEntry(economyRef.current, { id: `verified:${monthKey(now)}`, amount: grant });
+        if (next !== economyRef.current) applyWallet(next);
         toast(`¡Verificado! +${grant.toLocaleString("es")} Krones del mes`, "krones");
       } else toast("Verificado activado", "success");
     },
-    [lastGrantMonth, toast],
+    [lastGrantMonth, toast, applyWallet],
   );
 
   const registerUpload = useCallback(() => {
@@ -1048,9 +1062,10 @@ export function KronaProvider({ children }: { children: ReactNode }) {
 
   const claimRewardAd = useCallback(() => {
     if (!requireNetwork()) return;
-    setKrones((k) => k + AD_REWARD_KRONES);
-    toast(`+${AD_REWARD_KRONES} Krones · Anuncio visto`, "krones");
-  }, [toast]);
+    // One movement per completed view, keyed by the ad ledger's own counter.
+    const state = rewardAdsRef.current;
+    earn(AD_REWARD_KRONES, "Anuncio visto", `ad:${state.day}:${state.count}`);
+  }, [earn, requireNetwork]);
 
   const showAd = useCallback(
     (req: AdRequest) => {
@@ -1321,7 +1336,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         toast(`Podrás promocionarlo otra vez en ${h}h ${m}min`, "info");
         return false;
       }
-      if (!spend(cost, "Tema impulsado")) return false;
+      if (!spend(cost, "Tema impulsado", `boost:${songId}:${Date.now()}`)) return false;
       const at = Date.now();
       setSongs((ss) =>
         ss.map((s) => (s.id === songId ? { ...s, boosted: true, boostedAt: at } : s)),
@@ -1510,7 +1525,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
     }
     arenaBusy.current = true;
     const charged = event.action === "juez-entry";
-    if (charged && !spend(JUEZ_UPLOAD_COST, "Publicación en Juez")) { arenaBusy.current = false; return false; }
+    if (charged && !spend(JUEZ_UPLOAD_COST, "Publicación en Juez", `juez-charge:${uid}:${Date.now()}`)) { arenaBusy.current = false; return false; }
     try {
       const key =
         event.action === "vote"
@@ -1537,15 +1552,9 @@ export function KronaProvider({ children }: { children: ReactNode }) {
         createdAt: Date.now(),
       });
       if (userRef.current?.uid !== uid) return false;
-      if (charged) {
-        const ledger = { balance: kronesRef.current, claimed: [...economyRef.current.claimed, `entry:${id}`], revision: economyRef.current.revision + 1 };
-        economyRef.current = ledger;
-        persistEconomy(uid, ledger);
-      }
       setSocial((prev) => ({ ...prev, messages: [...prev.messages, saved] }));
       if (event.action === "vote") {
-        setKrones((k) => rewardDuelVote(k));
-        toast("+5 Krones · Voto guardado", "krones");
+        earn(DUEL_VOTE_REWARD, "Voto guardado", `vote:${event.requestId}:${uid}`);
       } else if (event.action === "juez-like") toast("+2 💚 · Like enviado");
       else if (event.action === "juez-comment") toast("+2 💚 · Comentario enviado");
       else if (event.action === "juez-inject") toast(`${text} 💚 inyectados a tu tema`);
@@ -1555,7 +1564,7 @@ export function KronaProvider({ children }: { children: ReactNode }) {
       else toast(event.action === "accept" ? "Duelo iniciado · 24 horas" : "Postulación enviada");
       return true;
     } catch {
-      if (charged && userRef.current?.uid === uid) setKrones((k) => k + JUEZ_UPLOAD_COST);
+      if (charged && userRef.current?.uid === uid) earn(JUEZ_UPLOAD_COST, "Devolución", `juez-refund:${uid}:${Date.now()}`);
       toast("No se pudo guardar; actualiza e inténtalo otra vez", "error");
       return false;
     } finally {

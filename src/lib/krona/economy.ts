@@ -1,36 +1,46 @@
+// Loads and saves the KRONES wallet. The cloud copy is authoritative: a edited
+// local copy can only add movements it never managed to sync, never set a balance.
 import { getUserPrefs, mergeUserPrefs } from "@/lib/appwrite";
-import { STARTING_KRONES, type EconomyLedger } from "./rules";
+import { STARTING_KRONES } from "./rules";
+import { mergeWallets, parseWallet, walletFromBalance, type Wallet } from "./wallet";
 
-function parse(value: unknown): EconomyLedger | null {
-  if (!value || typeof value !== "object") return null;
-  const v = value as Partial<EconomyLedger>;
-  if (!Number.isSafeInteger(v.balance) || !Number.isSafeInteger(v.revision) || !Array.isArray(v.claimed)) return null;
-  return { balance: Number(v.balance), revision: Number(v.revision), claimed: v.claimed.filter((x): x is string => typeof x === "string") };
+const cacheKey = (uid: string) => `krona_economy_${uid}`;
+
+export function cacheEconomy(uid: string, wallet: Wallet) {
+  try { localStorage.setItem(cacheKey(uid), JSON.stringify(wallet)); } catch { /* prefs remain authoritative */ }
 }
 
-export function cacheEconomy(uid: string, ledger: EconomyLedger) {
-  try { localStorage.setItem(`krona_economy_${uid}`, JSON.stringify(ledger)); } catch { /* prefs remain authoritative */ }
+function readCache(uid: string): Wallet | null {
+  try { return parseWallet(JSON.parse(localStorage.getItem(cacheKey(uid)) ?? "null")); } catch { return null; }
 }
 
-export async function loadEconomy(uid: string): Promise<EconomyLedger> {
-  const prefs = await getUserPrefs();
-  const cloud = parse(prefs["economy"]);
-  let cached: EconomyLedger | null = null;
-  try { cached = parse(JSON.parse(localStorage.getItem(`krona_economy_${uid}`) ?? "null")); } catch { /* no backup */ }
-  const ledger = cached && (!cloud || cached.revision > cloud.revision) ? cached : cloud;
-  if (ledger) return ledger;
+/** Binds the old device wallet once, never imports it into a second account. */
+function legacyDeviceWallet(uid: string): Wallet {
   let balance = STARTING_KRONES;
   try {
-    // Bind the old device wallet once, never import it into a second account.
     const owner = localStorage.getItem("krona_legacy_wallet_owner");
     const old = localStorage.getItem("krona_krones");
-    if ((!owner || owner === uid) && old !== null && Number.isSafeInteger(Number(old)) && Number(old) >= 0) balance = Number(old);
+    if ((!owner || owner === uid) && old !== null && Number.isSafeInteger(Number(old)) && Number(old) >= 0) {
+      balance = Number(old);
+    }
     if (!owner) localStorage.setItem("krona_legacy_wallet_owner", uid);
   } catch { /* new wallet */ }
-  return { balance, claimed: [], revision: 0 };
+  return walletFromBalance(balance);
 }
 
-export async function saveEconomy(uid: string, ledger: EconomyLedger) {
-  cacheEconomy(uid, ledger);
-  await mergeUserPrefs({ economy: ledger }, uid);
+export async function loadEconomy(uid: string): Promise<Wallet> {
+  const prefs = await getUserPrefs();
+  const wallet = mergeWallets(parseWallet(prefs["economy"]), readCache(uid));
+  if (wallet) {
+    cacheEconomy(uid, wallet);
+    return wallet;
+  }
+  const fresh = legacyDeviceWallet(uid);
+  cacheEconomy(uid, fresh);
+  return fresh;
+}
+
+export async function saveEconomy(uid: string, wallet: Wallet) {
+  cacheEconomy(uid, wallet);
+  await mergeUserPrefs({ economy: wallet }, uid);
 }

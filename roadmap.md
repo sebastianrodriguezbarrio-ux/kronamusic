@@ -28,7 +28,8 @@
 # Otros pendientes
 - [ ] Anuncio nativo real: prueba física requiere APK nueva y dispositivo.
 - [ ] Microvideos por sección: espera elección de formato del propietario.
-- [ ] Seguridad de KRONES/Liga: espera decisión sobre migración de saldos antes de activar cobros y premios protegidos.
+- [x] Blindaje cliente de KRONES: el saldo se deriva de un registro de movimientos con ids deterministas, la nube manda sobre el teléfono y una copia local solo aporta lo que no alcanzó a sincronizarse. 211 pruebas y navegador con cuenta simulada: saldo antiguo migrado sin pérdida, intento de inflar el saldo local rechazado y movimiento local sin sincronizar acreditado.
+- [ ] Blindaje de servidor para KRONES/Liga: espera decisión del propietario sobre desplegar un servidor en Appwrite que decida cada ganancia y cada gasto; sin él, un usuario técnico aún puede inventarse movimientos.
 
 # Estudio: pendientes del día anterior
 - [x] Controles de grabación abajo, carátulas propias por efecto, cancelar afinación anterior y ajuste de retraso al grabar.

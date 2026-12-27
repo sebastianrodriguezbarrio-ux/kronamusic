@@ -46,19 +46,6 @@ export function weeklyClanWinners(events: readonly ClanLikeEvent[], now: number)
 }
 
 export interface EconomyReceipt { id: string; amount: number }
-export interface EconomyLedger { balance: number; claimed: string[]; revision: number }
-
-/** Reconciliation is idempotent across polling, removal, replacement and reloads. */
-export function settleEconomy(ledger: EconomyLedger, receipts: readonly EconomyReceipt[]): EconomyLedger {
-  const claimed = new Set(ledger.claimed);
-  let balance = ledger.balance;
-  for (const receipt of receipts) {
-    if (claimed.has(receipt.id)) continue;
-    claimed.add(receipt.id);
-    balance += receipt.amount;
-  }
-  return { balance, claimed: [...claimed], revision: ledger.revision + (claimed.size > ledger.claimed.length ? 1 : 0) };
-}
 export const BOOST_COST = 100;
 /** A promotion lasts this long; after it the song can be promoted again. */
 export const BOOST_COOLDOWN_MS = 5 * 60 * 60 * 1000;

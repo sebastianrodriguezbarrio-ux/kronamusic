@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   GLOBAL_LIKE_REWARD, LIGA_ENTRY_COST, VERIFIED_MONTHLY_KRONES, globalLikeReceipts, ligaEntryError,
-  ligaSeason, ligaSongError, nextLikes, settleEconomy,
+  ligaSeason, ligaSongError, nextLikes,
 } from "./rules";
+import { settleWallet, walletBalance, walletFromBalance } from "./wallet";
 
 describe("likes globales", () => {
   it("cada like recibido da 50 KRONES al dueño una sola vez", () => {
     const owner = (id: string) => (id === "s1" ? "me" : "otro");
     const receipts = globalLikeReceipts([{ id: "a", songIds: ["s1", "s2"] }, { id: "b", songIds: ["s1"] }, { id: "me", songIds: ["s1"] }], owner, "me");
     expect(receipts).toHaveLength(2);
-    const once = settleEconomy({ balance: 0, claimed: [], revision: 0 }, receipts);
-    expect(once.balance).toBe(2 * GLOBAL_LIKE_REWARD);
-    expect(settleEconomy(once, receipts).balance).toBe(50);
+    const once = settleWallet(walletFromBalance(0), receipts);
+    expect(walletBalance(once)).toBe(2 * GLOBAL_LIKE_REWARD);
+    expect(walletBalance(settleWallet(once, receipts))).toBe(50);
   });
   it("un like no se puede quitar", () => {
     expect(nextLikes(new Set(["s1"]), "s1")).toBeNull();

@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { emptyProfile } from "./identity";
 import { readOfflineSnapshot, writeOfflineSnapshot } from "./offline-cache";
 import type { CloudUser } from "./cloud";
+import { walletFromBalance } from "./wallet";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), saveProfile: vi.fn(), loadProfile: vi.fn(), loadMedia: vi.fn(), loadSocial: vi.fn(), loadBlocked: vi.fn(), loadEconomy: vi.fn(), saveEconomy: vi.fn(), loadAdLedger: vi.fn() }));
 vi.mock("./cloud", async (original) => ({ ...await original<typeof import("./cloud")>(), loadCurrentUser: mocks.user, loadProfile: mocks.loadProfile, loadMedia: mocks.loadMedia, saveProfile: mocks.saveProfile }));
@@ -31,7 +32,7 @@ describe("arranque con copia local, nunca autenticación simulada", () => {
     mocks.loadMedia.mockResolvedValue([]);
     mocks.loadSocial.mockResolvedValue(social);
     mocks.loadBlocked.mockResolvedValue([]);
-    mocks.loadEconomy.mockResolvedValue({ balance: 2450, claimed: [], revision: 0 });
+    mocks.loadEconomy.mockResolvedValue(walletFromBalance(2450));
     mocks.saveEconomy.mockResolvedValue(undefined);
     mocks.loadAdLedger.mockResolvedValue({ day: "2026-11-27", count: 0, lastAt: null });
     const { result } = renderHook(store.useKrona, { wrapper: store.KronaProvider });

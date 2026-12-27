@@ -6,3 +6,9 @@
 - Liga entries live in account prefs (with a scoped local copy) and are checked by pure season rules; only songs created after entry qualify, because existing tracks must not compete.
 - Public Liga boards and the hall of fame derive from create-only arena events (action liga-entry, one deterministic ID per account and season) scored by current song likes, so no new tables or stored winners are needed; this is not server-verified.
 - Liga section-winner prizes are idempotent `liga-win:<season>:<section>` receipts settled with like receipts after a season ends, so reloads never pay twice; not server-verified.
+
+## KRONES wallet
+- Keep the wallet append-only in `wallet.ts`: the balance is always derived from the movement log, never stored, and every credit or debit carries a deterministic id so polling and reloads cannot pay it twice.
+- The cloud copy is authoritative on load; a local copy may only add movements it never managed to sync, never replace the balance, because an edited phone copy is not authorization.
+- Legacy `{ balance, claimed }` prefs migrate by folding the old balance into a baseline entry, so existing accounts keep their Krones and already-applied receipts are never repaid.
+- This raises the bar on casual tampering but is still client-side accounting, not server-verified fraud protection.
