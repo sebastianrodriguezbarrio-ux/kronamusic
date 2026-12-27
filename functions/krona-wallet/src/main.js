@@ -11,7 +11,7 @@ const PROJECT = process.env.APPWRITE_FUNCTION_PROJECT_ID;
 const KEY = process.env.APPWRITE_FUNCTION_API_KEY;
 
 const DATABASE_ID = process.env.KRONA_DATABASE_ID || "6b04ce38002593a5f56a";
-const WALLET_TABLE_ID = process.env.KRONA_WALLET_TABLE_ID || "";
+const WALLET_TABLE_ID = process.env.KRONA_WALLET_TABLE_ID || "6b318e6f6b9013b59716";
 const LIKES_TABLE_ID = process.env.KRONA_LIKES_TABLE_ID || "6b0785350006e2a2e0e6";
 const TRACKS_TABLE_ID = process.env.KRONA_TRACKS_TABLE_ID || "6b04ce74001cc02b3b6c";
 

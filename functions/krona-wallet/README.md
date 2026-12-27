@@ -4,18 +4,12 @@ Este es el único lugar donde se decide cuánto vale cada ganancia y cada gasto.
 El teléfono ya no guarda el saldo: pide un motivo y el servidor responde con el
 saldo real.
 
-## 1. Crear la tabla del monedero
+## 1. Tabla del monedero (ya creada)
 
-En la consola de Appwrite:
-
-1. Abre **Database** → la base `6b04ce38002593a5f56a`.
-2. **Create table** → nombre `krona_wallet`.
-3. Columna: `payload` — tipo **String**, tamaño **8000**, requerida.
-4. **Enable Row Security** en la tabla.
-5. Permisos de la tabla: **ninguno** para `users` ni `any`. Solo la clave del
-   servidor (la función) debe poder leerla y escribirla.
-
-Copia el **Table ID** que te da Appwrite. Lo necesitas en el paso 3.
+La tabla `krona_wallet` ya existe en la base `6b04ce38002593a5f56a` con el ID
+`6b318e6f6b9013b59716`: columna `payload` (String, 1.000.000, requerida), Row
+Security activada y sin permisos para `users` ni `any`. Solo la clave del
+servidor (la función) puede leerla y escribirla. No hay que tocarla.
 
 ## 2. Crear la función
 
@@ -27,14 +21,16 @@ Copia el **Table ID** que te da Appwrite. Lo necesitas en el paso 3.
 5. Abre el editor de código y reemplaza `src/main.js` por el contenido de
    `functions/krona-wallet/src/main.js`.
 
-## 3. Variables de la función
+## 3. Variables de la función (opcionales)
+
+El código ya trae estos mismos valores por defecto; solo hacen falta si algún ID cambia.
 
 En **Settings → Environment variables** agrega:
 
 | Nombre | Valor |
 | --- | --- |
 | `KRONA_DATABASE_ID` | `6b04ce38002593a5f56a` |
-| `KRONA_WALLET_TABLE_ID` | el Table ID del paso 1 |
+| `KRONA_WALLET_TABLE_ID` | `6b318e6f6b9013b59716` |
 | `KRONA_LIKES_TABLE_ID` | `6b0785350006e2a2e0e6` |
 | `KRONA_TRACKS_TABLE_ID` | `6b04ce74001cc02b3b6c` |
 

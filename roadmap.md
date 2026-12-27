@@ -30,7 +30,8 @@
 - [ ] Microvideos por sección: espera elección de formato del propietario.
 - [x] Blindaje cliente de KRONES: el saldo se deriva de un registro de movimientos con ids deterministas, la nube manda sobre el teléfono y una copia local solo aporta lo que no alcanzó a sincronizarse. 211 pruebas y navegador con cuenta simulada: saldo antiguo migrado sin pérdida, intento de inflar el saldo local rechazado y movimiento local sin sincronizar acreditado.
 - [x] Blindaje de servidor para KRONES: la función `krona-wallet` de Appwrite decide cada ganancia y cada gasto. El teléfono solo manda un motivo; el importe, los límites y la verificación del like viven en el servidor. 15 comprobaciones con Appwrite simulado y navegador con cuenta simulada: el saldo del servidor manda sobre el del teléfono, un teléfono manipulado sigue viendo el de siempre y el teléfono nunca envía un importe.
-- [ ] Desplegar `krona-wallet` en la consola de Appwrite y pegar su Function ID en `APPWRITE_CONFIG.walletFunctionId` (espera al propietario; sin eso la app sigue con el monedero local).
+- [x] Tabla `krona_wallet` creada en Appwrite (cerrada a usuarios, probada con un registro de 2.000 movimientos).
+- [ ] Crear y desplegar la función `krona-wallet` y pegar su Function ID en `APPWRITE_CONFIG.walletFunctionId`: la clave guardada no tiene permiso de Functions; espera a que el propietario se lo active o cree la función.
 - [ ] El servidor aún no comprueba que un `juez_like`, un `clan_win` o un `liga_win` existan de verdad, solo paga cada id una vez.
 
 # Estudio: pendientes del día anterior
