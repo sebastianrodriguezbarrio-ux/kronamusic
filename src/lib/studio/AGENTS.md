@@ -11,3 +11,5 @@
 - Fresh takes drop the head measured by latency.ts (playback start delay + device latency) so they land on the beat; a newer tuning job aborts the previous worker.
 - Effect faceplates (StudioFaceplates.tsx) only draw and edit the existing TrackFx values; the transport lives in the studio footer, outside the scroll area.
 - In the Android app, Record goes through the KronaStudioAudio plugin (native/android, bridged by nativeTake.ts): the other tracks are rendered once and sent as PCM, the engine plays them and records the mic outside the WebView, and the take returns in chunks with its measured head; any engine failure falls back to the browser recorder, so old installs keep working.
+
+- Android EQ/Gate/S-Clean/CL-Tube/Wall/Heat/Radio/Echo use KronaTrackFx via serialized float-PCM nativeFx.ts jobs; share prepared buffers across live/export/record backing, bypass only baked modules and retain tuning/Wide/Space/master and capability-based web fallback, because old APKs must not lose effects. Java DSP tests: compile KronaTrackFx.java with tests/KronaTrackFxTest.java and run com.kronamusic.app.KronaTrackFxTest.

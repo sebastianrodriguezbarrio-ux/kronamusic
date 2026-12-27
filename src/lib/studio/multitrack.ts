@@ -1,4 +1,5 @@
 import * as Pitchfinder from "pitchfinder";
+import { prepareNativeFx } from "./nativeFx";
 import { autotune, NOTE_NAMES, type Scale } from "./autotune";
 import { tuneAudio } from "./analysis";
 import { createMasterChain, DEFAULT_MASTER, type MasterSettings } from "./mastering";
@@ -260,6 +261,9 @@ export async function renderSession(
         ? await tuneAudio(t.buffer, mono, t.buffer.sampleRate, options)
         : autotune(mono, t.buffer.sampleRate, options));
     }
+    const prepared = await prepareNativeFx(buffer, t.fx, ctx);
+    buffer = prepared.buffer;
+    t.fx = prepared.fx;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const chain = createTrackChain(ctx, master.input, reverb);

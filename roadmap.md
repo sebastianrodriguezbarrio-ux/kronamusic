@@ -1,3 +1,9 @@
+# Efectos del estudio en Android
+- [x] Procesadores nativos: EQ, Gate, S-Clean, CL-Tube, Wall, Heat, Radio y Echo.
+- [x] Conectar escucha, mezcla de grabación y exportación; mantener K-Tune, Wide, Space y Master actuales.
+- [x] 12 comprobaciones DSP Java, 78 pruebas del estudio, puente compilado con stubs y navegador: cambios sin reiniciar beat, bypass, exportación y APK antiguas.
+- [ ] Escucha y rendimiento reales: requiere publicar la web, APK nueva y teléfono del propietario.
+
 # Motor de audio de Android
 - [x] Motor rectificado: disco por bloques, salida más estable, corte limpio si falla el micrófono, borrado completo de pistas.
 - [x] Grabar en la app Android usa el motor (base + metrónomo + micrófono) con respaldo al grabador del navegador.

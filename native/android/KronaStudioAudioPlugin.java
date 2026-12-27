@@ -17,6 +17,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @CapacitorPlugin(
     name = "KronaStudioAudio",
@@ -34,6 +38,9 @@ public class KronaStudioAudioPlugin extends Plugin {
     private int pendingRecordTrack = -1;
     private OutputStream backingOut;
     private boolean backingReady = false;
+    private final ExecutorService fxWorker = Executors.newSingleThreadExecutor();
+    private KronaTrackFx trackFx;
+    private int fxToken;
 
     private File backingFile() { return new File(studioDir(), "take_backing.pcm"); }
     private File takeFile() { return new File(studioDir(), "take_raw.wav"); }
@@ -381,6 +388,56 @@ public class KronaStudioAudioPlugin extends Plugin {
         });
     }
 
+    // Float stereo chunks: one processor per serialized job, never on the UI/audio thread.
+    @PluginMethod
+    public void fxCapabilities(PluginCall call) {
+        JSObject res = new JSObject(); res.put("version", 1); call.resolve(res);
+    }
+
+    @PluginMethod
+    public void fxBegin(PluginCall call) {
+        fxWorker.execute(() -> {
+            try {
+                KronaTrackFx.Settings s = new KronaTrackFx.Settings();
+                s.gate = call.getDouble("gate", 0.0); s.saturation = call.getDouble("saturation", 0.0);
+                s.phone = call.getDouble("phone", 0.0); s.deess = call.getDouble("deess", 0.0);
+                s.low = call.getDouble("low", 0.0); s.mid = call.getDouble("mid", 0.0); s.high = call.getDouble("high", 0.0);
+                s.comp = call.getDouble("comp", 0.0); s.limit = call.getDouble("limit", 0.0);
+                s.delayTime = call.getDouble("delayTime", .25); s.delayFeedback = call.getDouble("delayFeedback", .25);
+                s.delayMix = call.getDouble("delayMix", 0.0);
+                trackFx = new KronaTrackFx(call.getInt("sampleRate", 44100), s);
+                JSObject res = new JSObject(); res.put("token", ++fxToken); call.resolve(res);
+            } catch (Exception e) { trackFx = null; call.reject("No se pudieron preparar los efectos."); }
+        });
+    }
+
+    @PluginMethod
+    public void fxProcess(PluginCall call) {
+        fxWorker.execute(() -> {
+            try {
+                if (trackFx == null || call.getInt("token", -1) != fxToken) throw new IOException("Sesión vencida.");
+                String data = call.getString("data");
+                if (data == null || data.length() > 524288) throw new IOException("Bloque inválido.");
+                byte[] raw = Base64.decode(data, Base64.DEFAULT);
+                if (raw.length % 8 != 0) throw new IOException("Audio estéreo incompleto.");
+                ByteBuffer bytes = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
+                float[] samples = new float[raw.length / 4];
+                bytes.asFloatBuffer().get(samples);
+                trackFx.process(samples);
+                bytes.asFloatBuffer().put(samples);
+                JSObject res = new JSObject(); res.put("data", Base64.encodeToString(raw, Base64.NO_WRAP)); call.resolve(res);
+            } catch (Exception e) { call.reject("No se pudieron procesar los efectos."); }
+        });
+    }
+
+    @PluginMethod
+    public void fxEnd(PluginCall call) {
+        fxWorker.execute(() -> {
+            if (call.getInt("token", -1) == fxToken) trackFx = null;
+            call.resolve();
+        });
+    }
+
     // ---- Tomas del estudio KRONA: la web envia la base y el motor graba con ella ----
 
     @PluginMethod
@@ -528,6 +585,8 @@ public class KronaStudioAudioPlugin extends Plugin {
             engine.release();
         }
         closeBacking();
+        fxWorker.shutdownNow();
+        trackFx = null;
         super.handleOnDestroy();
     }
 }

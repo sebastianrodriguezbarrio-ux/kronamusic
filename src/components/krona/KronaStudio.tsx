@@ -16,6 +16,7 @@ import { deletePersonalPreset, listPersonalPresets, personalPreset, savePersonal
 import { StudioTimeline } from "./StudioTimeline";
 import { FxGraphic, Knob, NoteKeys, VuMeter } from "./StudioFaceplates";
 import { takeLatency, trimHead } from "@/lib/studio/latency";
+import { nativeFxPlatform, nativeResidual, prepareNativeFx } from "@/lib/studio/nativeFx";
 import { TAKE_RATE, beginTake, cancelTake, disableNativeTake, endTake, nativeTakeReady, sendBacking, takeTiming } from "@/lib/studio/nativeTake";
 import { cn } from "@/lib/utils";
 import { useKrona } from "@/lib/krona/store";
@@ -178,6 +179,7 @@ export function KronaStudio() {
   const [cover, setCover] = useState<{ file: File; url: string } | null>(null);
   const [history, setHistory] = useState<History<StudioSnapshot>>({ past: [], future: [] });
   const lastEdit = useRef({ key: "", at: 0 });
+  const nativeChains = useRef(new Set<string>());
   const chains = useRef(new Map<string, ReturnType<typeof createTrackChain>>());
   const tuned = useRef(new Map<string, { src: AudioBuffer; tune: number; pitch: number; key: number; scale: Scale; out: AudioBuffer }>());
   const pocketNodes = useRef<AudioNode[]>([]);
@@ -199,7 +201,7 @@ export function KronaStudio() {
     nodes.current = [];
     sources.current.forEach((s) => { s.source.disconnect(); s.envelope.disconnect(); }); sources.current.clear();
     chains.current.forEach((c) => c.disconnect());
-    chains.current.clear();
+    chains.current.clear(); nativeChains.current.clear();
     pocketNodes.current.forEach((n) => n.disconnect()); pocketNodes.current = [];
     reverbBus.current?.disconnect(); reverbBus.current = null;
     masterRef.current?.disconnect(); masterRef.current = null;
@@ -218,7 +220,11 @@ export function KronaStudio() {
     latestTracks.current = next; setTracks(next); setOutput(null); setMp3(null);
     if (!playing || recording) return;
     const chain = chains.current.get(id), t = next.find((x) => x.id === id);
-    if (liveOnly && t) { chain?.apply(t); if (tuneChanged) scheduleTuning(next); return; }
+    if (liveOnly && t) {
+      chain?.apply(nativeChains.current.has(id) ? { ...t, fx: nativeResidual(t.fx) } : t);
+      if (tuneChanged || (value.fx && (nativeFxPlatform() || nativeChains.current.has(id)))) scheduleTuning(next);
+      return;
+    }
     void start(playPosition.current, false, next);
   };
   function scheduleTuning(list: StudioTrack[]) {
@@ -232,16 +238,19 @@ export function KronaStudio() {
       void (async () => {
         try {
           for (const t of audibleTracks(list)) {
-            if (t.id === "track-0") continue;
-            const buffer = await tunedBuffer(t, abort.signal);
+            const prepared = await preparedBuffer(t, abort.signal);
+            const buffer = prepared?.buffer;
             if (!mounted.current || job !== tuneJob.current || playback !== generation.current) return;
             const old = sources.current.get(t.id), chain = chains.current.get(t.id);
             if (!buffer || !old || !chain || old.source.buffer === buffer) continue;
             const ac = ctx(), position = clock.current.from + ac.currentTime - clock.current.at;
             const next = swapTrackAudio(ac, old, chain.input, buffer, position, t.offset);
-            if (next) { sources.current.set(t.id, next); nodes.current = nodes.current.filter((n) => n !== old.source); nodes.current.push(next.source); }
+            if (next) {
+              chain.apply({ ...t, fx: prepared!.fx });
+              if (prepared!.native) nativeChains.current.add(t.id); else nativeChains.current.delete(t.id);
+              sources.current.set(t.id, next); nodes.current = nodes.current.filter((n) => n !== old.source); nodes.current.push(next.source); }
           }
-        } catch { if (mounted.current && job === tuneJob.current) toast("No se pudo afinar; se conserva la escucha anterior."); }
+        } catch { if (mounted.current && job === tuneJob.current) toast("No se pudo actualizar el sonido; se conserva la escucha anterior."); }
         finally { if (mounted.current && job === tuneJob.current) setTuning(false); }
       })();
     }, 300);
@@ -261,6 +270,12 @@ export function KronaStudio() {
     const out = tunedCopy(ctx(), t.buffer, await tuneAudio(t.buffer, monoMix(t.buffer), t.buffer.sampleRate, { key, scale, strength: t.fx.tune, shift: t.fx.pitch ?? 0 }, signal));
     tuned.current.set(t.id, { src: t.buffer, tune: t.fx.tune, pitch: t.fx.pitch ?? 0, key, scale, out });
     return out;
+  }
+
+  async function preparedBuffer(t: StudioTrack, signal?: AbortSignal) {
+    const buffer = await tunedBuffer(t, signal);
+    if (!buffer) return null;
+    return prepareNativeFx(buffer, effectiveFx(t.fx, t.id === "track-0"), ctx(), signal);
   }
 
   async function prepareMix() {
@@ -293,18 +308,19 @@ export function KronaStudio() {
       await ac.resume();
       await prepareTrackProcessors(ac);
       const sel = audibleTracks(list);
-      const buffers = await Promise.all(sel.map((t) => tunedBuffer(t)));
+      const buffers = await Promise.all(sel.map((t) => preparedBuffer(t)));
       if (!mounted.current || generation.current !== job) return false;
       const t0 = ac.currentTime + 0.05;
       clock.current = { from, at: t0 };
       const master = createMasterChain(ac, ac.destination); master.apply(masterValue.current); masterRef.current = master;
       const reverb = createReverbBus(ac, master.input); reverbBus.current = reverb;
-      const mixEnd = mixDuration(sel);
+      const mixEnd = Math.max(mixDuration(sel), ...sel.map((t, i) => t.offset + (buffers[i]?.buffer.duration ?? 0)));
       const out = sel.length ? { duration: mixEnd } : null;
       sel.forEach((t, i) => {
-        const buf = buffers[i];
+        const prepared = buffers[i], buf = prepared?.buffer;
         if (!buf || from >= t.offset + buf.duration) return;
-        const chain = createTrackChain(ac, master.input, reverb); chain.apply(t); chains.current.set(t.id, chain);
+        const chain = createTrackChain(ac, master.input, reverb); chain.apply({ ...t, fx: prepared!.fx }); chains.current.set(t.id, chain);
+        if (prepared!.native) nativeChains.current.add(t.id);
         const src = ac.createBufferSource(), envelope = ac.createGain(); src.buffer = buf;
         const input = pocket && t.id === "track-0" && mixEnd > from ? createPocket(ac, chain.input, sel, mixEnd - from, from, t0) : chain.input;
         if (input !== chain.input) pocketNodes.current.push(input);
@@ -703,7 +719,7 @@ export function KronaStudio() {
   return <div ref={liveSurface} className="flex h-full flex-col">{dialogs}<div className="min-h-0 flex-1 overflow-y-auto pb-4">
     <header className="space-y-3 px-3 pt-2 pb-3">
       <div className="flex flex-wrap gap-2"><KButton variant="soft" className="h-8 rounded-full px-3 text-xs" disabled={!!busy || recording} onClick={() => setLibraryOpen(true)}>Mi biblioteca ({library.length})</KButton><KButton className="h-8 rounded-full px-3 text-xs" disabled={!!busy || recording} onClick={() => void saveProject()}>Guardar proyecto</KButton></div>
-      {tuning && <p role="status" className="text-xs text-primary">Afinando… la escucha anterior sigue sonando.</p>}
+      {tuning && <p role="status" className="text-xs text-primary">Preparando sonido… la escucha anterior sigue sonando.</p>}
       <div className="flex items-center gap-2"><h1 className="font-display text-xl font-bold">ESTUDIO <span className="text-primary">KRONA</span></h1>
         <KButton variant="ghost" className="ml-auto size-8 rounded-full p-0" aria-label="Deshacer" disabled={!history.past.length || recording || !!busy} onClick={undo}><Undo2 className="size-4" /></KButton>
         <KButton variant="ghost" className="size-8 rounded-full p-0" aria-label="Rehacer" disabled={!history.future.length || recording || !!busy} onClick={redo}><Redo2 className="size-4" /></KButton>
