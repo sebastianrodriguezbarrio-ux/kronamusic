@@ -292,15 +292,67 @@ function safeCeiling(buffer: AudioBuffer): AudioBuffer {
   if (gain < 1) for (let c = 0; c < buffer.numberOfChannels; c++) { const data = buffer.getChannelData(c); for (let i = 0; i < data.length; i++) data[i] = data[i]! * gain; }
   return buffer;
 }
-export interface ReverbBus { short: AudioNode; long: AudioNode; key: AudioNode; disconnect(): void }
-/** One shared reverb for every track (a convolver per track made phones stutter): a small and a large room
- * that each track blends with its size control, followed by the ducker that lets the reverb breathe. */
+export interface ReverbBus {
+  short: AudioNode;
+  long: AudioNode;
+  key: AudioNode;
+  retain?: (token: object, active: boolean) => void;
+  disconnect(): void;
+}
+/** One shared reverb for every track (a convolver per track made phones stutter), built and connected
+ * only while at least one track actually uses it. */
 export function createReverbBus(ctx: BaseAudioContext, destination: AudioNode): ReverbBus {
   const short = ctx.createConvolver(), long = ctx.createConvolver(), key = ctx.createGain();
-  short.buffer = makeImpulse(ctx, 0.7); long.buffer = makeImpulse(ctx, 2.4);
   const duck = new AudioWorkletNode(ctx, "krona-duck", { numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [2] });
-  short.connect(duck, 0, 0); long.connect(duck, 0, 0); key.connect(duck, 0, 1); duck.connect(destination);
-  return { short, long, key, disconnect() { for (const n of [short, long, key, duck]) n.disconnect(); } };
+  const users = new Set<object>();
+  let built = false, connected = false, timer: ReturnType<typeof setTimeout> | null = null;
+  const connect = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (!built) {
+      short.buffer = makeImpulse(ctx, 0.7);
+      long.buffer = makeImpulse(ctx, 2.4);
+      built = true;
+    }
+    if (!connected) {
+      short.connect(duck, 0, 0);
+      long.connect(duck, 0, 0);
+      key.connect(duck, 0, 1);
+      duck.connect(destination);
+      connected = true;
+    }
+  };
+  const unplug = () => {
+    timer = null;
+    if (users.size || !connected) return;
+    short.disconnect();
+    long.disconnect();
+    key.disconnect();
+    duck.disconnect();
+    connected = false;
+  };
+  return {
+    short,
+    long,
+    key,
+    retain(token, active) {
+      if (active) {
+        users.add(token);
+        connect();
+      } else {
+        users.delete(token);
+        if (!users.size && connected && !timer) {
+          if (ctx.currentTime > 0) timer = setTimeout(unplug, 400);
+          else unplug();
+        }
+      }
+    },
+    disconnect() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      users.clear();
+      connected = false;
+      for (const n of [short, long, key, duck]) n.disconnect();
+    },
+  };
 }
 const unit = (n: number) => Math.min(1, Math.max(0, n));
 /** Reverb controls of a track turned into send levels: pre-delay, low-cut, room blend and ducking. */
@@ -409,6 +461,7 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
     reduction: () => comp.reduction,
     disconnect() {
       for (const slot of slots.values()) { if (slot.timer) clearTimeout(slot.timer); }
+      bus.retain?.(revCut, false);
       for (const node of routingNodes) node.disconnect();
       for (const n of [input, pre, gate, saturation, satIn, satDry, satWet, satOut, phoneLow, phoneHigh, phoneIn, phoneDry, phoneWet, phoneOut, doubleLeft, doubleRight, left, right, doubleWet, deess, low, mid, high, comp, makeup, limiter, gain, pan, revCut, revPre, sendShort, sendLong, duckKey, delay, feedback, delayWet]) n.disconnect();
     },
@@ -416,6 +469,7 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
       const t = { ...original, fx: effectiveFx(original.fx) };
       const p = trackChainParams(t), r = reverbParams(t.fx, t.gain);
       route(activeModules(original.fx));
+      bus.retain?.(revCut, !!t.fx.reverb);
       const threshold = gate.parameters.get("threshold"); if (threshold) set(threshold, t.fx.gate ? 10 ** ((-65 + t.fx.gate * 40) / 20) : 0);
       set(satDry.gain, 1 - (t.fx.saturation ?? 0)); set(satWet.gain, t.fx.saturation ?? 0);
       set(phoneDry.gain, 1 - (t.fx.phone ?? 0)); set(phoneWet.gain, t.fx.phone ?? 0);
