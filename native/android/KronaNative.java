@@ -11,7 +11,7 @@ final class KronaNative {
         boolean ok = false;
         try {
             System.loadLibrary("krona_audio");
-            ok = abiVersion() == 1;
+            ok = abiVersion() == 2;
         } catch (Throwable ignored) {
             // Sin la librería: se usa el motor en Java.
         }
@@ -25,6 +25,14 @@ final class KronaNative {
     static native long fxCreate(int sampleRate, double[] params);
     static native boolean fxProcess(long handle, float[] interleavedStereo);
     static native void fxDestroy(long handle);
+
+    /** One prepared track (K-Tune, the eight effects, Wide and Space). The take stays in the engine between renders. */
+    static native boolean jobBegin(int id, int sampleRate, int channels, int frames);
+    static native boolean jobAppend(int id, float[] interleaved);
+    /** params: see krona_studio.h. Frames of the result, -1 = take not held (send it again), -2 = refused. */
+    static native long jobRun(int id, int sampleRate, int channels, int frames, double[] params);
+    static native boolean jobRead(int id, int offsetFrames, float[] interleavedStereoOut);
+    static native void jobClear();
 
     static native boolean takeStart(String backingPcmPath, int channels, long startMs, int bpm, String outputWavPath);
     /** { audio bytes, latency ms, measured 0/1, microphone source 0..2, gaps }. */

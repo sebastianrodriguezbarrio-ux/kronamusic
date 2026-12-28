@@ -1,5 +1,5 @@
 import * as Pitchfinder from "pitchfinder";
-import { prepareNativeFx } from "./nativeFx";
+import { prepareNativeFx, prepareNativeTrack } from "./nativeFx";
 import { autotune, NOTE_NAMES, type Scale } from "./autotune";
 import { tuneAudio } from "./analysis";
 import { createMasterChain, DEFAULT_MASTER, type MasterSettings } from "./mastering";
@@ -255,19 +255,23 @@ export async function renderSession(
     const t = { ...original, fx: effectiveFx(original.fx, original.id === "track-0") };
     if (!t.buffer) continue;
     let buffer = t.buffer;
-    if (needsTune(t.fx)) {
-      const mono = monoMix(t.buffer), options = { key, scale, strength: t.fx.tune, shift: t.fx.pitch ?? 0 };
-      buffer = tunedCopy(ctx, t.buffer, background
-        ? await tuneAudio(t.buffer, mono, t.buffer.sampleRate, options)
-        : autotune(mono, t.buffer.sampleRate, options));
+    // On Android the C++ engine prepares the whole track; otherwise tune here and let the chain do the rest.
+    let prepared = await prepareNativeTrack(t.buffer, t.fx, key, scale, ctx);
+    if (!prepared) {
+      if (needsTune(t.fx)) {
+        const mono = monoMix(t.buffer), options = { key, scale, strength: t.fx.tune, shift: t.fx.pitch ?? 0 };
+        buffer = tunedCopy(ctx, t.buffer, background
+          ? await tuneAudio(t.buffer, mono, t.buffer.sampleRate, options)
+          : autotune(mono, t.buffer.sampleRate, options));
+      }
+      prepared = await prepareNativeFx(buffer, t.fx, ctx);
     }
-    const prepared = await prepareNativeFx(buffer, t.fx, ctx);
     buffer = prepared.buffer;
     t.fx = prepared.fx;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const chain = createTrackChain(ctx, master.input, reverb);
-    chain.apply(t);
+    chain.apply({ ...t, open: prepared.open });
     source.connect(pocket && t.id === "track-0" ? createPocket(ctx, chain.input, selected, mixDuration(selected)) : chain.input);
     source.start(t.offset);
   }
@@ -469,7 +473,8 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
       for (const node of routingNodes) node.disconnect();
       for (const n of [input, pre, gate, saturation, satIn, satDry, satWet, satOut, phoneLow, phoneHigh, phoneIn, phoneDry, phoneWet, phoneOut, doubleLeft, doubleRight, left, right, doubleWet, deess, low, mid, high, comp, makeup, limiter, gain, pan, revCut, revPre, sendShort, sendLong, duckKey, delay, feedback, delayWet]) n.disconnect();
     },
-    apply(original: Pick<StudioTrack, "fx" | "gain" | "pan">) {
+    /** `open`: the Android engine already limited this track and added its room, so the limiter here stays out of the way. */
+    apply(original: Pick<StudioTrack, "fx" | "gain" | "pan"> & { open?: boolean }) {
       const t = { ...original, fx: effectiveFx(original.fx) };
       const p = trackChainParams(t), r = reverbParams(t.fx, t.gain);
       route(activeModules(original.fx));
@@ -480,7 +485,7 @@ export function createTrackChain(ctx: BaseAudioContext, destination: AudioNode, 
       set(doubleWet.gain, (t.fx.doubler ?? 0) * 0.35);
       set(deess.gain, p.deessGain); set(low.gain, t.fx.low); set(mid.gain, t.fx.mid); set(high.gain, t.fx.high);
       set(comp.threshold, p.compThreshold); set(comp.ratio, p.compRatio); set(makeup.gain, p.makeup);
-      set(limiter.threshold, p.limitThreshold);
+      set(limiter.threshold, original.open ? 0 : p.limitThreshold);
       set(revCut.frequency, r.cut); set(revPre.delayTime, r.pre); set(sendShort.gain, r.short); set(sendLong.gain, r.long); set(duckKey.gain, r.duck);
       set(delay.delayTime, t.fx.delayTime); set(feedback.gain, Math.min(0.85, t.fx.delayFeedback)); set(delayWet.gain, t.fx.delayMix);
       set(gain.gain, t.gain); set(pan.pan, t.pan);

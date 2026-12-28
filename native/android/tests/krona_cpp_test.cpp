@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 #include "krona_fx.h"
+#include "krona_studio.h"
 #include "krona_take_core.h"
 
 using namespace krona;
@@ -111,8 +112,79 @@ static void take(const std::string& dir) {
     check(!TakeCore().open("", 3, 0, 0, outPath), "invalid channel count is refused");
 }
 
+// K-Tune, Space, Wide and the prepared-track job. Sample-for-sample parity of K-Tune with the web
+// tuner and of Space with the browser's convolver is checked separately against their real output.
+static void studio() {
+    const double pi = 3.14159265358979323846;
+    // A voice-like tone 40 cents sharp of A3 must come out on A3 (220 Hz) with the same length.
+    const int n = RATE * 2; std::vector<float> voice(n);
+    for (int i = 0; i < n; i++) { const double ph = 2 * pi * 225.2 * i / RATE; voice[i] = static_cast<float>(.4 * std::sin(ph) + .2 * std::sin(2 * ph + 1) + .1 * std::sin(3 * ph + 2)); }
+    const VoiceMap map = analyzeVoice(voice.data(), voice.size(), RATE);
+    check(!map.marks.empty() && std::fabs(map.med[map.med.size() / 2] - 225.2) < 2, "K-Tune hears the sung pitch");
+    auto cycles = [&](const std::vector<float>& a) { int c = 0; double low = 0, before = 0;
+        for (int i = RATE / 2; i < RATE * 3 / 2; i++) { low += (a[i] - low) * .05; if (before <= 0 && low > 0) c++; before = low; } return c; };
+    TuneSettings t;
+    const auto tuned = tuneVoice(voice.data(), voice.size(), RATE, t, map);
+    check(tuned.size() == voice.size() && std::abs(cycles(tuned) - 220) <= 1 && std::abs(cycles(voice) - 225) <= 1, "K-Tune moves the voice onto the note and keeps its length");
+    t.strength = 0; t.shift = 12;
+    check(std::abs(cycles(tuneVoice(voice.data(), voice.size(), RATE, t, map)) - 450) <= 3, "octave layer doubles the pitch");
+    t.shift = 0;
+    check(tuneVoice(voice.data(), voice.size(), RATE, t, map) == voice, "K-Tune at zero leaves the take untouched");
+    const std::vector<float> hush(RATE, 0.f);
+    check(analyzeVoice(hush.data(), hush.size(), RATE).marks.empty(), "silence has no pitch");
+
+    // Space: one click in, the room out; the click itself is untouched and silence stays silent.
+    std::vector<float> click(RATE * 2 * 4, 0.f); click[0] = .5f; click[1] = .5f;
+    SpaceSettings sp; sp.shortSend = .5; sp.pre = 0;
+    auto wet = click; applySpace(wet.data(), wet.size() / 2, RATE, sp);
+    double early = 0, late = 0, ring = 0;
+    for (int i = 100; i < RATE / 10; i++) early = std::max(early, static_cast<double>(std::fabs(wet[i * 2])));
+    for (int i = RATE * 6 / 10; i < RATE * 7 / 10; i++) late = std::max(late, static_cast<double>(std::fabs(wet[i * 2])));
+    for (int i = RATE; i < RATE * 4; i++) ring = std::max(ring, static_cast<double>(std::fabs(wet[i * 2])));
+    check(early > 1e-4 && late < early * .05 && ring < 1e-6, "short room decays within 0.7 s");
+    sp.shortSend = 0; sp.longSend = .5;
+    auto hall = click; applySpace(hall.data(), hall.size() / 2, RATE, sp);
+    double far = 0; for (int i = RATE; i < RATE * 2; i++) far = std::max(far, static_cast<double>(std::fabs(hall[i * 2])));
+    check(far > 1e-6, "long room still sounds after a second");
+    bool differ = false; for (int i = 200; i < 2000 && !differ; i++) differ = hall[i * 2] != hall[i * 2 + 1];
+    check(differ, "room is stereo");
+    std::vector<float> none(RATE * 2, 0.f); auto still = none; sp.wide = .5; applySpace(still.data(), still.size() / 2, RATE, sp);
+    check(still == none, "silence in, silence out");
+    auto same = click; applySpace(same.data(), same.size() / 2, RATE, SpaceSettings());
+    check(same == click, "Space and Wide off change nothing");
+    SpaceSettings wd; wd.wide = .5; auto wide = click; applySpace(wide.data(), wide.size() / 2, RATE, wd);
+    check(std::fabs(wide[750 * 2] - .25) < 1e-6 && wide[750 * 2 + 1] == 0 && std::fabs(wide[1279 * 2 + 1] - .25) < 1e-6 && wide[1279 * 2] == 0, "Wide adds 17 ms left and 29 ms right");
+    // Loud singing pushes its own room down.
+    std::vector<float> sung(RATE * 2 * 2); for (int i = 0; i < RATE * 2; i++) sung[i * 2] = sung[i * 2 + 1] = static_cast<float>(.5 * std::sin(2 * pi * 440 * i / RATE));
+    SpaceSettings open; open.longSend = .5; SpaceSettings ducked = open; ducked.duck = 1;
+    auto a = sung, b = sung; applySpace(a.data(), a.size() / 2, RATE, open); applySpace(b.data(), b.size() / 2, RATE, ducked);
+    double wa = 0, wb = 0; for (size_t i = RATE; i < a.size(); i++) { wa += std::fabs(a[i] - sung[i]); wb += std::fabs(b[i] - sung[i]); }
+    check(wb < wa * .3, "ducking lowers the room while the voice sings");
+
+    // Prepared track: the take is sent once and re-rendered with new knobs without sending it again.
+    StudioJob job; double p[StudioJob::PARAMS] = {0};
+    p[13] = .25; p[14] = .25; p[19] = .02; p[20] = 200;
+    check(job.run(7, RATE, 1, n, p, StudioJob::PARAMS) == -1, "a take that was never sent is reported missing");
+    check(!job.begin(7, 100, 1, n) && !job.begin(7, RATE, 3, n) && job.begin(7, RATE, 1, n), "bad takes are refused");
+    check(job.append(7, voice.data(), n / 2) && job.run(7, RATE, 1, n, p, StudioJob::PARAMS) == -1, "an incomplete take cannot be rendered");
+    check(!job.append(8, voice.data(), 10) && job.append(7, voice.data() + n / 2, n - n / 2) && !job.append(7, voice.data(), 1), "takes cannot overflow or mix");
+    check(job.run(7, RATE, 1, n, p, StudioJob::PARAMS) == n, "dry render keeps the length");
+    std::vector<float> got(n * 2); check(job.read(7, 0, got.data(), n) && !job.read(7, 1, got.data(), n) && !job.read(9, 0, got.data(), n), "result is read back within bounds only");
+    bool dry = true; for (int i = 0; i < n && dry; i++) dry = got[i * 2] == voice[i] && got[i * 2 + 1] == voice[i];
+    check(dry, "mono take comes back on both sides, unchanged");
+    p[0] = 1; p[18] = .4; p[22] = RATE * 4;
+    check(job.run(7, RATE, 1, n, p, StudioJob::PARAMS) == n + RATE * 4, "tuned render with Space grows a tail, without re-sending the take");
+    std::vector<float> full((n + RATE * 4) * 2); check(job.read(7, 0, full.data(), n + RATE * 4), "tail is readable");
+    double tailPeak = 0; for (int i = n + 1000; i < n + RATE; i++) tailPeak = std::max(tailPeak, static_cast<double>(std::fabs(full[i * 2])));
+    std::vector<float> frontMono(RATE * 2); for (int i = 0; i < RATE * 2; i++) frontMono[i] = full[i * 2];
+    check(tailPeak > 1e-5 && std::abs(cycles(frontMono) - 220) <= 2, "the result is tuned and the room rings after the voice ends");
+    p[21] = NAN; check(job.run(7, RATE, 1, n, p, StudioJob::PARAMS) == -2, "invalid knobs are refused");
+    job.clear(); p[21] = 0; check(job.run(7, RATE, 1, n, p, StudioJob::PARAMS) == -1, "a cleared take is gone");
+}
+
 int main(int argc, char** argv) {
     effects();
+    studio();
     take(argc > 1 ? argv[1] : "/tmp");
     std::printf("ALL OK\n");
     return 0;

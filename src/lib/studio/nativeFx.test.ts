@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NativeFxProcessor, nativeFxParams, nativeResidual, type FxBridge } from "./nativeFx";
+import { NativeFxProcessor, NativeJobProcessor, nativeFxParams, nativeJobParams, nativeResidual, type FxBridge, type JobBridge } from "./nativeFx";
 import { effectiveFx, PRESETS } from "./multitrack";
 import { fromBase64, toBase64 } from "./nativeTake";
 
@@ -61,5 +61,47 @@ describe("efectos de Android", () => {
     b.fxProcess = vi.fn(async ({ data }) => ({ data: toBase64(fromBase64(data)) }));
     await expect(processor.render(input, PRESETS.dry.fx, ctx)).resolves.toHaveProperty("length", 5);
     expect(b.fxBegin).toHaveBeenCalledTimes(2);
+  });
+  it("con el motor completo también apaga K-Tune, Wide y Space en la pantalla sin perder las perillas", () => {
+    const original = { ...PRESETS.space.fx, doubler: .5, pitch: 12, bypass: { comp: true } };
+    const residual = effectiveFx(nativeResidual(original, true));
+    expect([residual.tune, residual.pitch, residual.reverb, residual.doubler, residual.delayMix]).toEqual([0, 0, 0, 0, 0]);
+    expect([original.tune, original.reverb, original.doubler]).toEqual([.75, .55, .5]);
+    expect(effectiveFx(nativeResidual(original, false)).reverb).toBe(.55);
+  });
+  it("envía al motor la afinación, la sala y la cola con los valores del estudio", () => {
+    const fx = effectiveFx({ ...PRESETS.space.fx, doubler: .5, pitch: -12, reverbSize: 1, reverbPre: .05, reverbCut: 300, reverbDuck: .6 });
+    const p = nativeJobParams(fx, 9, "menor", true, 48000);
+    expect(p).toHaveLength(23);
+    expect(p.slice(0, 4)).toEqual([.75, -12, 9, 2]);
+    expect(p[16]).toBeCloseTo(.35); expect(p[17]).toBeCloseTo(0); expect(p[18]).toBeCloseTo(.55);
+    expect(p.slice(19)).toEqual([.05, 300, .6, 192000]);
+    const dry = nativeJobParams(effectiveFx({ ...PRESETS.space.fx, bypass: { tune: true, reverb: true, delayMix: true } }), 0, "cromatica", false, 44100);
+    expect([dry[0], dry[1], dry[15], dry[17], dry[18], dry[22]]).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+  it("manda la toma una sola vez y al mover una perilla solo vuelve a calcular", async () => {
+    let held = -1; const sent: number[] = [];
+    const b: JobBridge = {
+      fxCapabilities: vi.fn(async () => ({ version: 1, job: 1 })),
+      jobBegin: vi.fn(async ({ id }) => { held = id; sent.length = 0; }),
+      jobAppend: vi.fn(async ({ data }) => { const raw = fromBase64(data), v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength); for (let i = 0; i < raw.length; i += 4) sent.push(v.getFloat32(i, true)); }),
+      jobRun: vi.fn(async ({ id, frames, params }) => ({ frames: id === held ? frames + (params[22] ?? 0) : -1 })),
+      jobRead: vi.fn(async ({ offset, frames }) => { const raw = new Uint8Array(frames * 8), v = new DataView(raw.buffer);
+        for (let i = 0; i < frames; i++) { const x = (sent[offset + i] ?? 0) * 2; v.setFloat32(i * 8, x, true); v.setFloat32(i * 8 + 4, -x, true); } return { data: toBase64(raw) }; }),
+    };
+    const processor = new NativeJobProcessor(b), take = buffer(40000, 1), params = Array<number>(23).fill(0);
+    take.getChannelData(0)[39999] = .25;
+    const first = await processor.render(take, params, ctx);
+    expect(first.numberOfChannels).toBe(2); expect(first.getChannelData(0)[39999]).toBe(.5); expect(first.getChannelData(1)[39999]).toBe(-.5);
+    expect(b.jobAppend).toHaveBeenCalledTimes(2); expect(b.jobRun).toHaveBeenCalledTimes(2);
+    expect(await processor.render(take, params, ctx)).toBe(first);
+    const tail = [...params]; tail[22] = 100;
+    expect((await processor.render(take, tail, ctx)).length).toBe(40100);
+    expect(b.jobBegin).toHaveBeenCalledTimes(1); expect(b.jobAppend).toHaveBeenCalledTimes(2);
+    // Another take replaces the one the engine holds; coming back sends the first one again.
+    await processor.render(buffer(10, 2), params, ctx); await processor.render(take, params, ctx);
+    expect(b.jobBegin).toHaveBeenCalledTimes(3);
+    b.jobRead = vi.fn(async () => ({ data: toBase64(new Uint8Array(8)) }));
+    await expect(processor.render(take, tail, ctx)).rejects.toThrow("incompleto");
   });
 });

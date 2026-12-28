@@ -444,7 +444,9 @@ public class KronaStudioAudioPlugin extends Plugin {
     @PluginMethod
     public void fxCapabilities(PluginCall call) {
         JSObject res = new JSObject(); res.put("version", 1);
-        res.put("engine", KronaNative.AVAILABLE ? "cpp" : "java"); call.resolve(res);
+        res.put("engine", KronaNative.AVAILABLE ? "cpp" : "java");
+        // Pista completa (K-Tune, efectos, Wide y Space) solo con el motor C++; sin él la pantalla conserva los suyos.
+        res.put("job", KronaNative.AVAILABLE ? 1 : 0); call.resolve(res);
     }
 
     @PluginMethod
@@ -493,6 +495,67 @@ public class KronaStudioAudioPlugin extends Plugin {
                 bytes.asFloatBuffer().put(samples);
                 JSObject res = new JSObject(); res.put("data", Base64.encodeToString(raw, Base64.NO_WRAP)); call.resolve(res);
             } catch (Throwable e) { call.reject("No se pudieron procesar los efectos."); }
+        });
+    }
+
+    private static float[] floats(String data) throws IOException {
+        if (data == null || data.length() > 524288) throw new IOException("Bloque inválido.");
+        byte[] raw = Base64.decode(data, Base64.DEFAULT);
+        if (raw.length % 4 != 0) throw new IOException("Audio incompleto.");
+        float[] samples = new float[raw.length / 4];
+        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(samples);
+        return samples;
+    }
+
+    @PluginMethod
+    public void jobBegin(PluginCall call) {
+        fxWorker.execute(() -> {
+            try {
+                if (!KronaNative.AVAILABLE || !KronaNative.jobBegin(call.getInt("id", -1), call.getInt("sampleRate", 0), call.getInt("channels", 0), call.getInt("frames", 0)))
+                    throw new IOException("Toma rechazada.");
+                call.resolve();
+            } catch (Throwable e) { call.reject("No se pudo preparar la pista."); }
+        });
+    }
+
+    @PluginMethod
+    public void jobAppend(PluginCall call) {
+        fxWorker.execute(() -> {
+            try {
+                if (!KronaNative.AVAILABLE || !KronaNative.jobAppend(call.getInt("id", -1), floats(call.getString("data")))) throw new IOException("Bloque rechazado.");
+                call.resolve();
+            } catch (Throwable e) { call.reject("No se pudo enviar la pista."); }
+        });
+    }
+
+    @PluginMethod
+    public void jobRun(PluginCall call) {
+        fxWorker.execute(() -> {
+            try {
+                if (!KronaNative.AVAILABLE) throw new IOException("Sin motor.");
+                com.getcapacitor.JSArray list = call.getArray("params");
+                if (list == null) throw new IOException("Sin ajustes.");
+                double[] params = new double[list.length()];
+                for (int i = 0; i < params.length; i++) params[i] = list.getDouble(i);
+                long frames = KronaNative.jobRun(call.getInt("id", -1), call.getInt("sampleRate", 0), call.getInt("channels", 0), call.getInt("frames", 0), params);
+                if (frames < -1) throw new IOException("Pista rechazada.");
+                JSObject res = new JSObject(); res.put("frames", frames); call.resolve(res);
+            } catch (Throwable e) { call.reject("No se pudo procesar la pista."); }
+        });
+    }
+
+    @PluginMethod
+    public void jobRead(PluginCall call) {
+        fxWorker.execute(() -> {
+            try {
+                int frames = call.getInt("frames", 0);
+                if (!KronaNative.AVAILABLE || frames <= 0 || frames > 32768) throw new IOException("Bloque inválido.");
+                float[] samples = new float[frames * 2];
+                if (!KronaNative.jobRead(call.getInt("id", -1), call.getInt("offset", -1), samples)) throw new IOException("Bloque rechazado.");
+                ByteBuffer bytes = ByteBuffer.allocate(samples.length * 4).order(ByteOrder.LITTLE_ENDIAN);
+                bytes.asFloatBuffer().put(samples);
+                JSObject res = new JSObject(); res.put("data", Base64.encodeToString(bytes.array(), Base64.NO_WRAP)); call.resolve(res);
+            } catch (Throwable e) { call.reject("No se pudo leer la pista."); }
         });
     }
 
@@ -669,7 +732,7 @@ public class KronaStudioAudioPlugin extends Plugin {
         if (nativeTake) stopNativeTake();
         closeBacking();
         // El procesador C++ se libera en su propio hilo, después del bloque que esté en curso.
-        fxWorker.execute(() -> { trackFx = null; freeNativeFx(); });
+        fxWorker.execute(() -> { trackFx = null; freeNativeFx(); if (KronaNative.AVAILABLE) KronaNative.jobClear(); });
         fxWorker.shutdown();
         super.handleOnDestroy();
     }

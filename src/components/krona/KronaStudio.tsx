@@ -17,7 +17,7 @@ import { deletePersonalPreset, listPersonalPresets, personalPreset, savePersonal
 import { StudioTimeline } from "./StudioTimeline";
 import { FxGraphic, Knob, NoteKeys, VuMeter } from "./StudioFaceplates";
 import { takeLatency, trimHead } from "@/lib/studio/latency";
-import { nativeFxPlatform, nativeResidual, prepareNativeFx } from "@/lib/studio/nativeFx";
+import { nativeFullEngine, nativeFxPlatform, nativeResidual, prepareNativeFx, prepareNativeTrack } from "@/lib/studio/nativeFx";
 import { TAKE_RATE, beginTake, cancelTake, disableNativeTake, endTake, nativeTakeReady, sendBacking, takeTiming } from "@/lib/studio/nativeTake";
 import { cn } from "@/lib/utils";
 import { useKrona } from "@/lib/krona/store";
@@ -223,7 +223,9 @@ export function KronaStudio() {
     if (!playing || recording) return;
     const chain = chains.current.get(id), t = next.find((x) => x.id === id);
     if (liveOnly && t) {
-      chain?.apply(nativeChains.current.has(id) ? { ...t, fx: nativeResidual(t.fx) } : t);
+      // With the C++ engine every effect arrives in the re-prepared audio: never start the browser's own reverb or doubler meanwhile.
+      const baked = nativeChains.current.has(id);
+      chain?.apply(baked || nativeFullEngine() ? { ...t, fx: nativeResidual(t.fx), open: baked && nativeFullEngine() } : t);
       if (tuneChanged || (value.fx && (nativeFxPlatform() || nativeChains.current.has(id)))) scheduleTuning(next);
       return;
     }
@@ -248,7 +250,7 @@ export function KronaStudio() {
             const ac = ctx(), position = clock.current.from + ac.currentTime - clock.current.at;
             const next = swapTrackAudio(ac, old, chain.input, buffer, position, t.offset);
             if (next) {
-              chain.apply({ ...t, fx: prepared!.fx });
+              chain.apply({ ...t, fx: prepared!.fx, open: prepared!.open });
               if (prepared!.native) nativeChains.current.add(t.id); else nativeChains.current.delete(t.id);
               sources.current.set(t.id, next); nodes.current = nodes.current.filter((n) => n !== old.source); nodes.current.push(next.source); }
           }
@@ -275,9 +277,13 @@ export function KronaStudio() {
   }
 
   async function preparedBuffer(t: StudioTrack, signal?: AbortSignal) {
+    const fx = effectiveFx(t.fx, t.id === "track-0");
+    // Android with the C++ engine: K-Tune, effects, Wide and Space are prepared there in one go.
+    const whole = t.buffer ? await prepareNativeTrack(t.buffer, fx, key, scale, ctx(), signal) : null;
+    if (whole) return whole;
     const buffer = await tunedBuffer(t, signal);
     if (!buffer) return null;
-    return prepareNativeFx(buffer, effectiveFx(t.fx, t.id === "track-0"), ctx(), signal);
+    return prepareNativeFx(buffer, fx, ctx(), signal);
   }
 
   async function prepareMix() {
@@ -321,7 +327,7 @@ export function KronaStudio() {
       sel.forEach((t, i) => {
         const prepared = buffers[i], buf = prepared?.buffer;
         if (!buf || from >= t.offset + buf.duration) return;
-        const chain = createTrackChain(ac, master.input, reverb); chain.apply({ ...t, fx: prepared!.fx }); chains.current.set(t.id, chain);
+        const chain = createTrackChain(ac, master.input, reverb); chain.apply({ ...t, fx: prepared!.fx, open: prepared!.open }); chains.current.set(t.id, chain);
         if (prepared!.native) nativeChains.current.add(t.id);
         const src = ac.createBufferSource(), envelope = ac.createGain(); src.buffer = buf;
         const input = pocket && t.id === "track-0" && mixEnd > from ? createPocket(ac, chain.input, sel, mixEnd - from, from, t0) : chain.input;

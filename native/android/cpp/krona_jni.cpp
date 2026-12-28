@@ -6,12 +6,15 @@
 #include <new>
 #include <string>
 #include "krona_fx.h"
+#include "krona_studio.h"
 #include "krona_take.h"
 
 namespace {
 
 std::mutex gTakeLock;
 std::unique_ptr<krona::TakeEngine> gTake;
+std::mutex gJobLock;
+krona::StudioJob gJob;
 
 std::string text(JNIEnv* env, jstring value) {
     if (!value) return std::string();
@@ -25,7 +28,7 @@ std::string text(JNIEnv* env, jstring value) {
 
 extern "C" {
 
-JNIEXPORT jint JNICALL Java_com_kronamusic_app_KronaNative_abiVersion(JNIEnv*, jclass) { return 1; }
+JNIEXPORT jint JNICALL Java_com_kronamusic_app_KronaNative_abiVersion(JNIEnv*, jclass) { return 2; }
 
 // ---- Effects ----
 
@@ -53,6 +56,59 @@ JNIEXPORT jboolean JNICALL Java_com_kronamusic_app_KronaNative_fxProcess(JNIEnv*
 
 JNIEXPORT void JNICALL Java_com_kronamusic_app_KronaNative_fxDestroy(JNIEnv*, jclass, jlong handle) {
     delete reinterpret_cast<krona::TrackFx*>(handle);
+}
+
+// ---- Prepared tracks: K-Tune, track effects, Wide and Space in one pass ----
+
+JNIEXPORT jboolean JNICALL Java_com_kronamusic_app_KronaNative_jobBegin(JNIEnv*, jclass, jint id, jint rate, jint channels, jint frames) {
+    std::lock_guard<std::mutex> guard(gJobLock);
+    return gJob.begin(id, rate, channels, frames) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_kronamusic_app_KronaNative_jobAppend(JNIEnv* env, jclass, jint id, jfloatArray samples) {
+    if (!samples) return JNI_FALSE;
+    const jsize count = env->GetArrayLength(samples);
+    jfloat* data = env->GetFloatArrayElements(samples, nullptr);
+    if (!data) return JNI_FALSE;
+    bool ok = false;
+    try {
+        std::lock_guard<std::mutex> guard(gJobLock);
+        ok = gJob.append(id, data, static_cast<size_t>(count));
+    } catch (...) { ok = false; }
+    env->ReleaseFloatArrayElements(samples, data, JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+/** Frames of the result; -1 = the take is not held here (send it again); -2 = refused. */
+JNIEXPORT jlong JNICALL Java_com_kronamusic_app_KronaNative_jobRun(
+    JNIEnv* env, jclass, jint id, jint rate, jint channels, jint frames, jdoubleArray params) {
+    if (!params || env->GetArrayLength(params) != krona::StudioJob::PARAMS) return -2;
+    jdouble p[krona::StudioJob::PARAMS];
+    env->GetDoubleArrayRegion(params, 0, krona::StudioJob::PARAMS, p);
+    try {
+        std::lock_guard<std::mutex> guard(gJobLock);
+        return gJob.run(id, rate, channels, frames, p, krona::StudioJob::PARAMS);
+    } catch (...) { return -2; }
+}
+
+JNIEXPORT jboolean JNICALL Java_com_kronamusic_app_KronaNative_jobRead(JNIEnv* env, jclass, jint id, jint offset, jfloatArray dest) {
+    if (!dest) return JNI_FALSE;
+    const jsize count = env->GetArrayLength(dest);
+    if (count % 2 != 0) return JNI_FALSE;
+    jfloat* data = env->GetFloatArrayElements(dest, nullptr);
+    if (!data) return JNI_FALSE;
+    bool ok;
+    {
+        std::lock_guard<std::mutex> guard(gJobLock);
+        ok = gJob.read(id, offset, data, static_cast<size_t>(count) / 2);
+    }
+    env->ReleaseFloatArrayElements(dest, data, ok ? 0 : JNI_ABORT);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_com_kronamusic_app_KronaNative_jobClear(JNIEnv*, jclass) {
+    std::lock_guard<std::mutex> guard(gJobLock);
+    gJob.clear();
 }
 
 // ---- Takes ----

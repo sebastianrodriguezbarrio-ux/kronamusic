@@ -8,7 +8,8 @@
 - [x] Grabación (base + metrónomo + micrófono) y los 8 efectos por pista escritos en C++ con Oboe; el motor en Java queda de respaldo automático.
 - [x] Compilado con el NDK real para arm64, arm de 32 bits y x86_64, páginas de 16 KB; efectos idénticos a los de Java en 40 ajustes al azar; grabación simulada sin perder muestras.
 - [ ] Escucha real en el teléfono: requiere compilar la APK nueva en GitHub Actions. El resumen de la compilación dice si el motor C++ quedó incluido.
-- [ ] K-Tune, Wide, Space, master y la reproducción de la mezcla siguen en la pantalla web.
+- [x] K-Tune, Wide y Space pasados a C++ (K-Tune idéntico muestra por muestra al actual; Space comparado con el reverb del navegador). La pista sale preparada del motor y la pantalla solo pone volumen, paneo y master.
+- [ ] Master y la reproducción de la mezcla siguen en la pantalla web.
 
 # Motor de audio de Android
 - [x] Motor rectificado: disco por bloques, salida más estable, corte limpio si falla el micrófono, borrado completo de pistas.
@@ -29,7 +30,7 @@
 - [x] Revisado en el código y con las 99 pruebas del estudio: 21 presets, Space completo, octavas K-Tune, hueco vocal igual al exportar, Voz Líder 2, menú de fragmentos, proyectos multipista con aviso al salir, rack con bypass, presets personales, menús oscuros, compensación de grabación, aviso inicial, Auto-EQ, intersticial al exportar y pestaña Estudio del perfil con papelera.
 - [x] Navegador con motor Android simulado: dos tomas en el mismo canal, sugerencia aceptada, deshacer y reproducción.
 - [ ] Escucha, anuncios y rendimiento en teléfono real: requiere publicar la web, APK nueva y dispositivo del propietario.
-- [ ] K-Tune, Wide, Space y master siguen en la pantalla web; pasarlos al motor espera la prueba de la APK nueva.
+- [ ] El master sigue en la pantalla web; K-Tune, Wide y Space ya están en el motor C++ y esperan la prueba en teléfono.
 
 # Otros pendientes
 - [ ] Anuncio nativo real: prueba física requiere APK nueva y dispositivo.
