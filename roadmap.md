@@ -4,6 +4,12 @@
 - [x] 12 comprobaciones DSP Java, 78 pruebas del estudio, puente compilado con stubs y navegador: cambios sin reiniciar beat, bypass, exportación y APK antiguas.
 - [ ] Escucha y rendimiento reales: requiere publicar la web, APK nueva y teléfono del propietario.
 
+# Motor de audio en C++ (Oboe)
+- [x] Grabación (base + metrónomo + micrófono) y los 8 efectos por pista escritos en C++ con Oboe; el motor en Java queda de respaldo automático.
+- [x] Compilado con el NDK real para arm64, arm de 32 bits y x86_64, páginas de 16 KB; efectos idénticos a los de Java en 40 ajustes al azar; grabación simulada sin perder muestras.
+- [ ] Escucha real en el teléfono: requiere compilar la APK nueva en GitHub Actions. El resumen de la compilación dice si el motor C++ quedó incluido.
+- [ ] K-Tune, Wide, Space, master y la reproducción de la mezcla siguen en la pantalla web.
+
 # Motor de audio de Android
 - [x] Motor rectificado: disco por bloques, salida más estable, corte limpio si falla el micrófono, borrado completo de pistas.
 - [x] Grabar en la app Android usa el motor (base + metrónomo + micrófono) con respaldo al grabador del navegador.

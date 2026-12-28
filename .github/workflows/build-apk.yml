@@ -99,6 +99,16 @@ jobs:
             '
           fi
 
+      # C++ engine for the studio (native/android/cpp). Kept in its own step with a copy of the
+      # build file from before, so a C++ build problem can never leave the artist without an APK.
+      - name: Add C++ audio engine (Oboe)
+        run: |
+          mkdir -p android/app/src/main/cpp
+          cp native/android/cpp/* android/app/src/main/cpp/
+          cp android/app/build.gradle "$RUNNER_TEMP/build.gradle.without-cpp"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.22.1" > /dev/null 2>&1 || true
+          node native/android/cpp/patch-gradle.cjs android/app/build.gradle
+
       - name: Write MainActivity (no launch permission prompts)
         run: |
           DIR=android/app/src/main/java/com/kronamusic/app
@@ -239,7 +249,16 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: |
+          if ./gradlew assembleDebug && unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q "lib/arm64-v8a/libkrona_audio.so"; then
+            echo "Motor de audio del estudio: C++ (Oboe) incluido en la APK." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::El motor C++ no se pudo compilar. La APK se construye con el motor en Java."
+            echo "Motor de audio del estudio: Java (el motor C++ NO se pudo compilar; revisa el paso Build APK)." >> "$GITHUB_STEP_SUMMARY"
+            cp "$RUNNER_TEMP/build.gradle.without-cpp" app/build.gradle
+            rm -rf app/src/main/cpp app/.cxx
+            ./gradlew assembleDebug
+          fi
 
       - name: Build signed AAB (Play Store)
         working-directory: android

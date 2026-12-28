@@ -40,7 +40,59 @@ public class KronaStudioAudioPlugin extends Plugin {
     private boolean backingReady = false;
     private final ExecutorService fxWorker = Executors.newSingleThreadExecutor();
     private KronaTrackFx trackFx;
+    private long nativeFx;
     private int fxToken;
+    // Toma en curso dentro del motor C++ (Oboe); si no está disponible se usa el motor en Java.
+    private volatile boolean nativeTake = false;
+    private Thread takeMeter;
+    private static final String[] NATIVE_SOURCES = {
+        "UNPROCESSED (sin filtro)", "VOICE_RECOGNITION (limpio)", "MIC (estandar)"
+    };
+
+    private void freeNativeFx() {
+        if (nativeFx != 0) { KronaNative.fxDestroy(nativeFx); nativeFx = 0; }
+    }
+
+    /** Nivel y tiempo de la toma C++, con los mismos eventos que emite el motor en Java. */
+    private void startTakeMeter() {
+        takeMeter = new Thread(() -> {
+            boolean warned = false;
+            while (nativeTake) {
+                try {
+                    double[] m = KronaNative.takeMeter();
+                    if (m != null && m.length >= 3) {
+                        JSObject level = new JSObject(); level.put("level", m[0]); notifyListeners("level", level);
+                        JSObject elapsed = new JSObject(); elapsed.put("elapsedMs", (long) m[1]); notifyListeners("elapsed", elapsed);
+                        if (m[2] > 0 && !warned) {
+                            warned = true;
+                            JSObject error = new JSObject(); error.put("message", "El microfono dejo de responder.");
+                            notifyListeners("error", error);
+                        }
+                    }
+                    Thread.sleep(60);
+                } catch (Throwable stop) {
+                    return;
+                }
+            }
+        }, "krona-take-meter");
+        takeMeter.setDaemon(true);
+        takeMeter.start();
+    }
+
+    private KronaAudioEngine.TakeInfo stopNativeTake() {
+        nativeTake = false;
+        if (takeMeter != null) { takeMeter.interrupt(); takeMeter = null; }
+        KronaAudioEngine.TakeInfo info = new KronaAudioEngine.TakeInfo();
+        double[] r = KronaNative.takeStop();
+        if (r != null && r.length >= 4) {
+            info.dataBytes = (long) r[0];
+            info.latencyMs = r[1];
+            info.measured = r[2] > 0;
+            int source = (int) r[3];
+            info.source = "C++ · " + (source >= 0 && source < NATIVE_SOURCES.length ? NATIVE_SOURCES[source] : "");
+        }
+        return info;
+    }
 
     private File backingFile() { return new File(studioDir(), "take_backing.pcm"); }
     private File takeFile() { return new File(studioDir(), "take_raw.wav"); }
@@ -214,7 +266,7 @@ public class KronaStudioAudioPlugin extends Plugin {
 
     private void beginRecording(PluginCall call, int track) {
         KronaAudioEngine eng = getEngine();
-        if (eng.isRecording() || eng.isPlaying() || eng.isExporting()) {
+        if (nativeTake || eng.isRecording() || eng.isPlaying() || eng.isExporting()) {
             call.reject("El motor de audio está ocupado.");
             return;
         }
@@ -238,7 +290,7 @@ public class KronaStudioAudioPlugin extends Plugin {
     @PluginMethod
     public void startPlayback(PluginCall call) {
         KronaAudioEngine eng = getEngine();
-        if (eng.isRecording() || eng.isPlaying() || eng.isExporting()) {
+        if (nativeTake || eng.isRecording() || eng.isPlaying() || eng.isExporting()) {
             call.reject("El motor de audio está ocupado.");
             return;
         }
@@ -367,7 +419,7 @@ public class KronaStudioAudioPlugin extends Plugin {
     @PluginMethod
     public void exportMix(PluginCall call) {
         KronaAudioEngine eng = getEngine();
-        if (eng.isRecording() || eng.isPlaying() || eng.isExporting()) {
+        if (nativeTake || eng.isRecording() || eng.isPlaying() || eng.isExporting()) {
             call.reject("El motor de audio está ocupado.");
             return;
         }
@@ -391,7 +443,8 @@ public class KronaStudioAudioPlugin extends Plugin {
     // Float stereo chunks: one processor per serialized job, never on the UI/audio thread.
     @PluginMethod
     public void fxCapabilities(PluginCall call) {
-        JSObject res = new JSObject(); res.put("version", 1); call.resolve(res);
+        JSObject res = new JSObject(); res.put("version", 1);
+        res.put("engine", KronaNative.AVAILABLE ? "cpp" : "java"); call.resolve(res);
     }
 
     @PluginMethod
@@ -405,9 +458,18 @@ public class KronaStudioAudioPlugin extends Plugin {
                 s.comp = call.getDouble("comp", 0.0); s.limit = call.getDouble("limit", 0.0);
                 s.delayTime = call.getDouble("delayTime", .25); s.delayFeedback = call.getDouble("delayFeedback", .25);
                 s.delayMix = call.getDouble("delayMix", 0.0);
-                trackFx = new KronaTrackFx(call.getInt("sampleRate", 44100), s);
+                int rate = call.getInt("sampleRate", 44100);
+                freeNativeFx();
+                trackFx = null;
+                if (KronaNative.AVAILABLE) {
+                    nativeFx = KronaNative.fxCreate(rate, new double[] {
+                        s.gate, s.saturation, s.phone, s.deess, s.low, s.mid, s.high, s.comp, s.limit,
+                        s.delayTime, s.delayFeedback, s.delayMix });
+                }
+                // Sin motor C++ (o si no pudo prepararse) los mismos efectos corren en Java.
+                if (nativeFx == 0) trackFx = new KronaTrackFx(rate, s);
                 JSObject res = new JSObject(); res.put("token", ++fxToken); call.resolve(res);
-            } catch (Exception e) { trackFx = null; call.reject("No se pudieron preparar los efectos."); }
+            } catch (Throwable e) { trackFx = null; freeNativeFx(); call.reject("No se pudieron preparar los efectos."); }
         });
     }
 
@@ -415,7 +477,7 @@ public class KronaStudioAudioPlugin extends Plugin {
     public void fxProcess(PluginCall call) {
         fxWorker.execute(() -> {
             try {
-                if (trackFx == null || call.getInt("token", -1) != fxToken) throw new IOException("Sesión vencida.");
+                if ((trackFx == null && nativeFx == 0) || call.getInt("token", -1) != fxToken) throw new IOException("Sesión vencida.");
                 String data = call.getString("data");
                 if (data == null || data.length() > 524288) throw new IOException("Bloque inválido.");
                 byte[] raw = Base64.decode(data, Base64.DEFAULT);
@@ -423,17 +485,21 @@ public class KronaStudioAudioPlugin extends Plugin {
                 ByteBuffer bytes = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
                 float[] samples = new float[raw.length / 4];
                 bytes.asFloatBuffer().get(samples);
-                trackFx.process(samples);
+                if (nativeFx != 0) {
+                    if (!KronaNative.fxProcess(nativeFx, samples)) throw new IOException("Bloque rechazado.");
+                } else {
+                    trackFx.process(samples);
+                }
                 bytes.asFloatBuffer().put(samples);
                 JSObject res = new JSObject(); res.put("data", Base64.encodeToString(raw, Base64.NO_WRAP)); call.resolve(res);
-            } catch (Exception e) { call.reject("No se pudieron procesar los efectos."); }
+            } catch (Throwable e) { call.reject("No se pudieron procesar los efectos."); }
         });
     }
 
     @PluginMethod
     public void fxEnd(PluginCall call) {
         fxWorker.execute(() -> {
-            if (call.getInt("token", -1) == fxToken) trackFx = null;
+            if (call.getInt("token", -1) == fxToken) { trackFx = null; freeNativeFx(); }
             call.resolve();
         });
     }
@@ -513,7 +579,7 @@ public class KronaStudioAudioPlugin extends Plugin {
 
     private void beginTake(PluginCall call) {
         KronaAudioEngine eng = getEngine();
-        if (eng.isRecording() || eng.isPlaying() || eng.isExporting()) {
+        if (nativeTake || eng.isRecording() || eng.isPlaying() || eng.isExporting()) {
             call.reject("El motor de audio está ocupado.");
             return;
         }
@@ -522,6 +588,21 @@ public class KronaStudioAudioPlugin extends Plugin {
         boolean useBacking = call.getBoolean("useBacking", false) && backingReady && backingFile().exists();
         File out = takeFile();
         if (out.exists()) out.delete();
+        if (KronaNative.AVAILABLE) {
+            boolean started = false;
+            try {
+                started = KronaNative.takeStart(useBacking ? backingFile().getAbsolutePath() : "", 2, startMs, bpm, out.getAbsolutePath());
+            } catch (Throwable ignored) {
+                // Cualquier fallo del motor C++ deja la toma en manos del motor en Java.
+            }
+            if (started) {
+                nativeTake = true;
+                startTakeMeter();
+                call.resolve();
+                return;
+            }
+            if (out.exists()) out.delete();
+        }
         if (!eng.startTake(useBacking ? backingFile() : null, 2, startMs, bpm, out)) {
             call.reject("No se pudo iniciar la grabación.");
             return;
@@ -531,7 +612,7 @@ public class KronaStudioAudioPlugin extends Plugin {
 
     @PluginMethod
     public void stopTake(PluginCall call) {
-        KronaAudioEngine.TakeInfo info = getEngine().stopTake();
+        KronaAudioEngine.TakeInfo info = nativeTake ? stopNativeTake() : getEngine().stopTake();
         JSObject res = new JSObject();
         res.put("bytes", info.dataBytes);
         res.put("latencyMs", info.latencyMs);
@@ -570,7 +651,8 @@ public class KronaStudioAudioPlugin extends Plugin {
     public void getStatus(PluginCall call) {
         KronaAudioEngine eng = getEngine();
         JSObject res = new JSObject();
-        res.put("recording", eng.isRecording());
+        res.put("recording", nativeTake || eng.isRecording());
+        res.put("engine", KronaNative.AVAILABLE ? "cpp" : "java");
         res.put("playing", eng.isPlaying());
         res.put("exporting", eng.isExporting());
         res.put("hasBeat", eng.hasBeat());
@@ -584,9 +666,11 @@ public class KronaStudioAudioPlugin extends Plugin {
         if (engine != null) {
             engine.release();
         }
+        if (nativeTake) stopNativeTake();
         closeBacking();
-        fxWorker.shutdownNow();
-        trackFx = null;
+        // El procesador C++ se libera en su propio hilo, después del bloque que esté en curso.
+        fxWorker.execute(() -> { trackFx = null; freeNativeFx(); });
+        fxWorker.shutdown();
         super.handleOnDestroy();
     }
 }
