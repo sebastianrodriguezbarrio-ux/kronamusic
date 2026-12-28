@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { beatWindow, softenTake } from "@/lib/studio/live";
 import { requestStudioMicrophone } from "@/lib/studio/microphone";
+import { DEFAULT_MIC, MIC_CODE, levelTake, readMicSetup } from "@/lib/studio/micSetup";
+import { StudioMicSetup } from "./StudioMicSetup";
 import { useBlocker } from "@tanstack/react-router";
 import { FACTORY_PRESETS, PRESET_GROUPS, searchPresets, type PresetGroup } from "@/lib/studio/factoryPresets";
 import { createPocket } from "@/lib/studio/pocket";
@@ -18,7 +20,7 @@ import { StudioTimeline } from "./StudioTimeline";
 import { FxGraphic, Knob, NoteKeys, VuMeter } from "./StudioFaceplates";
 import { takeLatency, trimHead } from "@/lib/studio/latency";
 import { nativeFullEngine, nativeFxPlatform, nativeResidual, prepareNativeFx, prepareNativeTrack } from "@/lib/studio/nativeFx";
-import { TAKE_RATE, beginTake, cancelTake, disableNativeTake, endTake, nativeTakeReady, sendBacking, takeTiming } from "@/lib/studio/nativeTake";
+import { TAKE_RATE, beginTake, cancelTake, disableNativeTake, endTake, micChoiceReady, nativeTakeReady, sendBacking, takeTiming } from "@/lib/studio/nativeTake";
 import { cn } from "@/lib/utils";
 import { useKrona } from "@/lib/krona/store";
 import { NOTE_NAMES, type Scale } from "@/lib/studio/autotune";
@@ -141,6 +143,7 @@ export function KronaStudio() {
   const [pocket, setPocket] = useState(true);
   const [eqProposal, setEqProposal] = useState<{ result: EqProposal; tracks: StudioTrack[]; mastering: MasterSettings; key: number; scale: Scale; pocket: boolean } | null>(null);
   const [notice, setNotice] = useState(false);
+  const [micAsk, setMicAsk] = useState(false);
   const [recordCorrection, setRecordCorrection] = useState(0);
   const [clipMenu, setClipMenu] = useState<{ trackId: string; clipId: string } | null>(null);
   const [mixIdeas, setMixIdeas] = useState<MixSuggestion[] | null>(null);
@@ -442,7 +445,7 @@ export function KronaStudio() {
       }
       if (!mounted.current) return true;
       await ctxRef.current?.suspend().catch(() => undefined);
-      const release = await beginTake({ startMs: offset * 1000, bpm: metro ? bpm : 0, backing: !!mix, onError: () => { if (nativeTake.current) { toast("La grabación se interrumpió. Se guarda lo grabado."); void finishNative(); } } });
+      const release = await beginTake({ startMs: offset * 1000, bpm: metro ? bpm : 0, backing: !!mix, mic: MIC_CODE[(readMicSetup() ?? DEFAULT_MIC).mode], onError: () => { if (nativeTake.current) { toast("La grabación se interrumpió. Se guarda lo grabado."); void finishNative(); } } });
       if (!mounted.current) { release(); cancelTake(); return true; }
       nativeTake.current = { id, offset, release };
     } catch (e) {
@@ -473,7 +476,7 @@ export function KronaStudio() {
       raw.getChannelData(0).set(samples);
       // The engine measures how early the take started; that head is removed so the voice lands on the beat.
       const { head, shift } = takeTiming(latencyMs, recordCorrection);
-      const buffer = softenTake(trimHead(ac, await lowCut(raw), head));
+      const buffer = softenTake(levelTake(trimHead(ac, await lowCut(raw), head), (readMicSetup() ?? DEFAULT_MIC).boost));
       if (mounted.current) await placeTake(take.id, buffer, take.offset + shift);
     } catch { if (mounted.current) toast("No se pudo guardar la toma."); }
     finally { if (mounted.current) setBusy(""); }
@@ -496,7 +499,7 @@ export function KronaStudio() {
         if (!mounted.current) return;
         setRecording(false); stop(); setBusy("Guardando toma…");
         try {
-          const buffer = softenTake(trimHead(ctx(), await lowCut(await ctx().decodeAudioData(await new Blob(chunks, { type: rec.mimeType }).arrayBuffer())), head));
+          const buffer = softenTake(levelTake(trimHead(ctx(), await lowCut(await ctx().decodeAudioData(await new Blob(chunks, { type: rec.mimeType }).arrayBuffer())), head), (readMicSetup() ?? DEFAULT_MIC).boost));
           if (mounted.current) await placeTake(id, buffer, offset);
         } catch { if (mounted.current) toast("No se pudo guardar la toma."); }
         finally { if (mounted.current) setBusy(""); }
@@ -513,6 +516,13 @@ export function KronaStudio() {
     } catch { streamRef.current?.getTracks().forEach((s) => s.stop()); recorder.current = null; stop(); toast("Permite el micrófono para grabar."); }
   }
 
+  // First visit on this phone: the artist tries the three microphones once and keeps one.
+  useEffect(() => {
+    if (readMicSetup()) return;
+    let live = true;
+    void micChoiceReady().then((ok) => { if (ok && live) setMicAsk(true); });
+    return () => { live = false; };
+  }, []);
   useEffect(() => {
     setNotice(localStorage.getItem(`krona-studio-notice-${owner}`) !== "1");
     const stored = Number(localStorage.getItem(`krona-record-correction-${owner}`));
@@ -693,6 +703,7 @@ export function KronaStudio() {
     <Sheet open={notice} onClose={() => { localStorage.setItem(`krona-studio-notice-${owner}`, "1"); setNotice(false); }} title="Aviso importante">
       <div className="space-y-3 text-sm"><p className="font-bold text-primary">Tu voz, tu estilo, tus herramientas.</p><p>Cada artista sonará diferente. Explora los efectos hasta encontrar tu estilo: KRONA te da herramientas para grabar, afinar y mezclar.</p><p>La calidad también depende del micrófono, el espacio y tu teléfono. Usa audífonos con cable y desactiva con bypass los efectos que no necesitas. Muchos efectos a la vez pueden ralentizar algunos teléfonos.</p><p>Si escuchas cortes, prueba menos efectos y exporta para comparar. No necesitas aceptar fallos ni forzar tu voz.</p><KButton className="w-full" onClick={() => { localStorage.setItem(`krona-studio-notice-${owner}`, "1"); setNotice(false); }}>Entendido · Entrar al estudio</KButton></div>
     </Sheet>
+    <StudioMicSetup open={micAsk && !notice} first onClose={() => setMicAsk(false)} />
     <Sheet open={eqProposal !== null} onClose={() => setEqProposal(null)} title="Auto-EQ · Mezcla completa">
       {eqProposal && <div className="space-y-3 text-sm"><p>Análisis del balance de energía del audio renderizado, incluidos efectos y master. Es orientativo, no compara con una canción profesional.</p><p>{eqProposal.result.silent ? "No hay señal suficiente para proponer cambios." : "Ajuste propuesto sobre tu EQ actual:"}</p><p className="text-primary">Graves {eqProposal.result.low} dB · Medios {eqProposal.result.mid} dB · Agudos {eqProposal.result.high} dB</p><p>Solo cambia el EQ general; conserva el estilo de masterización y los efectos.</p><div className="flex gap-2"><KButton disabled={eqProposal.result.silent} onClick={() => {
         if (eqProposal.tracks !== tracks || eqProposal.mastering !== mastering || eqProposal.key !== key || eqProposal.scale !== scale || eqProposal.pocket !== pocket) { toast("La mezcla cambió. Analízala de nuevo antes de aplicar."); setEqProposal(null); return; }

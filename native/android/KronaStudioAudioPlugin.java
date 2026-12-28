@@ -46,7 +46,7 @@ public class KronaStudioAudioPlugin extends Plugin {
     private volatile boolean nativeTake = false;
     private Thread takeMeter;
     private static final String[] NATIVE_SOURCES = {
-        "UNPROCESSED (sin filtro)", "VOICE_RECOGNITION (limpio)", "MIC (estandar)"
+        "UNPROCESSED (sin filtro)", "VOICE_RECOGNITION (limpio)", "MIC (estandar)", "CAMCORDER (video)"
     };
 
     private void freeNativeFx() {
@@ -446,7 +446,9 @@ public class KronaStudioAudioPlugin extends Plugin {
         JSObject res = new JSObject(); res.put("version", 1);
         res.put("engine", KronaNative.AVAILABLE ? "cpp" : "java");
         // Pista completa (K-Tune, efectos, Wide y Space) solo con el motor C++; sin él la pantalla conserva los suyos.
-        res.put("job", KronaNative.AVAILABLE ? 1 : 0); call.resolve(res);
+        res.put("job", KronaNative.AVAILABLE ? 1 : 0);
+        // La toma acepta el micrófono elegido (estándar, video o sin filtro) en los dos motores.
+        res.put("mic", 1); call.resolve(res);
     }
 
     @PluginMethod
@@ -648,13 +650,15 @@ public class KronaStudioAudioPlugin extends Plugin {
         }
         int startMs = Math.max(0, call.getInt("startMs", 0));
         int bpm = Math.max(0, Math.min(300, call.getInt("bpm", 0)));
+        // Micrófono elegido por el artista para este teléfono: 0 estándar, 1 video, 2 sin filtro.
+        int mic = Math.max(0, Math.min(2, call.getInt("mic", 0)));
         boolean useBacking = call.getBoolean("useBacking", false) && backingReady && backingFile().exists();
         File out = takeFile();
         if (out.exists()) out.delete();
         if (KronaNative.AVAILABLE) {
             boolean started = false;
             try {
-                started = KronaNative.takeStart(useBacking ? backingFile().getAbsolutePath() : "", 2, startMs, bpm, out.getAbsolutePath());
+                started = KronaNative.takeStart(useBacking ? backingFile().getAbsolutePath() : "", 2, startMs, bpm, out.getAbsolutePath(), mic);
             } catch (Throwable ignored) {
                 // Cualquier fallo del motor C++ deja la toma en manos del motor en Java.
             }
@@ -666,7 +670,7 @@ public class KronaStudioAudioPlugin extends Plugin {
             }
             if (out.exists()) out.delete();
         }
-        if (!eng.startTake(useBacking ? backingFile() : null, 2, startMs, bpm, out)) {
+        if (!eng.startTake(useBacking ? backingFile() : null, 2, startMs, bpm, out, mic)) {
             call.reject("No se pudo iniciar la grabación.");
             return;
         }

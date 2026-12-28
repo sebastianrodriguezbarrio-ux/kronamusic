@@ -45,7 +45,7 @@ oboe::DataCallbackResult TakeEngine::Output::onAudioReady(oboe::AudioStream*, vo
     return oboe::DataCallbackResult::Continue;
 }
 
-bool TakeEngine::start(const std::string& backingPath, int channels, int64_t startMs, int bpm, const std::string& outPath) {
+bool TakeEngine::start(const std::string& backingPath, int channels, int64_t startMs, int bpm, const std::string& outPath, int mic) {
     if (running.load()) return false;
     core.reset(new TakeCore());
     if (!core->open(backingPath, channels, startMs, bpm, outPath)) { core.reset(); return false; }
@@ -56,13 +56,19 @@ bool TakeEngine::start(const std::string& backingPath, int channels, int64_t sta
     monitor = core->hasMonitor();
     recStartNs = playStartNs = recCallNs = playCallNs = INT64_MIN;
 
-    // Cleanest microphone first; phones that lack one fall through to the next.
-    const oboe::InputPreset presets[] = {oboe::InputPreset::Unprocessed, oboe::InputPreset::VoiceRecognition, oboe::InputPreset::Generic};
+    // The microphone the artist chose for this phone comes first; a phone that lacks it falls through
+    // to the next. The standard one is the default: the unprocessed one arrives far too quiet on many
+    // phones and the voice-recognition one is tuned for speech, which thins a singing voice.
+    struct Choice { oboe::InputPreset preset; int code; };
+    const Choice generic{oboe::InputPreset::Generic, 2}, camcorder{oboe::InputPreset::Camcorder, 3},
+        unprocessed{oboe::InputPreset::Unprocessed, 0}, recognition{oboe::InputPreset::VoiceRecognition, 1};
+    const Choice order[3][3] = {{generic, camcorder, recognition}, {camcorder, generic, recognition}, {unprocessed, generic, camcorder}};
+    const Choice* presets = order[mic == 1 || mic == 2 ? mic : 0];
     for (int i = 0; i < 3 && !inStream; i++) {
         oboe::AudioStreamBuilder b;
         common(b, 1);
-        b.setDirection(oboe::Direction::Input)->setInputPreset(presets[i])->setDataCallback(&input)->setErrorCallback(&input);
-        if (b.openStream(inStream) == oboe::Result::OK) source = i; else inStream.reset();
+        b.setDirection(oboe::Direction::Input)->setInputPreset(presets[i].preset)->setDataCallback(&input)->setErrorCallback(&input);
+        if (b.openStream(inStream) == oboe::Result::OK) source = presets[i].code; else inStream.reset();
     }
     if (!inStream) { closeStreams(); core->finish(); core.reset(); return false; }
 

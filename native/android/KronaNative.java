@@ -34,8 +34,9 @@ final class KronaNative {
     static native boolean jobRead(int id, int offsetFrames, float[] interleavedStereoOut);
     static native void jobClear();
 
-    static native boolean takeStart(String backingPcmPath, int channels, long startMs, int bpm, String outputWavPath);
-    /** { audio bytes, latency ms, measured 0/1, microphone source 0..2, gaps }. */
+    /** mic: 0 standard, 1 video (camcorder), 2 unprocessed. */
+    static native boolean takeStart(String backingPcmPath, int channels, long startMs, int bpm, String outputWavPath, int mic);
+    /** { audio bytes, latency ms, measured 0/1, microphone source 0..3, gaps }. */
     static native double[] takeStop();
     /** { level 0..1, elapsed ms, microphone lost 0/1 }. */
     static native double[] takeMeter();

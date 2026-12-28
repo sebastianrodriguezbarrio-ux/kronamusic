@@ -127,11 +127,6 @@ export function effectiveFx(fx: TrackFx, beat = false): TrackFx {
 }
 /** Whether a voice must go through the tuner (correction, octave layer or both). */
 export function needsTune(fx: TrackFx): boolean { return fx.tune > 0 || !!fx.pitch; }
-/** Level for a fresh take: quiet phone or cable mics are raised towards -6 dB (at most +12 dB) so every
- * device feeds the gate and compressor alike; hot takes are left alone. */
-export function takeGain(peak: number): number {
-  return peak > 0.01 && peak < 0.5 ? Math.min(4, 0.5 / peak) : 1;
-}
 const readyContexts = new WeakMap<BaseAudioContext, Promise<void>>();
 export function prepareTrackProcessors(ctx: BaseAudioContext): Promise<void> {
   let ready = readyContexts.get(ctx);

@@ -114,12 +114,12 @@ JNIEXPORT void JNICALL Java_com_kronamusic_app_KronaNative_jobClear(JNIEnv*, jcl
 // ---- Takes ----
 
 JNIEXPORT jboolean JNICALL Java_com_kronamusic_app_KronaNative_takeStart(
-    JNIEnv* env, jclass, jstring backing, jint channels, jlong startMs, jint bpm, jstring output) {
+    JNIEnv* env, jclass, jstring backing, jint channels, jlong startMs, jint bpm, jstring output, jint mic) {
     std::lock_guard<std::mutex> guard(gTakeLock);
     if (gTake && gTake->active()) return JNI_FALSE;
     gTake.reset(new (std::nothrow) krona::TakeEngine());
     if (!gTake) return JNI_FALSE;
-    if (!gTake->start(text(env, backing), channels, startMs, bpm, text(env, output))) { gTake.reset(); return JNI_FALSE; }
+    if (!gTake->start(text(env, backing), channels, startMs, bpm, text(env, output), mic)) { gTake.reset(); return JNI_FALSE; }
     return JNI_TRUE;
 }
 

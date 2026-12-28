@@ -179,8 +179,9 @@ public class KronaAudioEngine {
      * con metronomo opcional, y graba el microfono en outputFile (WAV mono).
      */
     public boolean startTake(final File backingPcm, final int channels, final long startMs,
-                             final int bpm, final File outputFile) {
+                             final int bpm, final File outputFile, final int mic) {
         if (recording || playing || exporting || outputFile == null) return false;
+        micMode = mic == 1 || mic == 2 ? mic : 0;
         final boolean hasBacking = backingPcm != null && backingPcm.exists() && backingPcm.length() > 0
             && (channels == 1 || channels == 2);
         final boolean withMonitor = hasBacking || bpm > 0;
@@ -370,18 +371,22 @@ public class KronaAudioEngine {
         }
     }
 
+    private volatile int micMode = 0;
+
     @SuppressLint("MissingPermission")
     private AudioRecord createRecorder(int minBufferBytes) {
-        int[] sources = new int[] {
-            MediaRecorder.AudioSource.UNPROCESSED,
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            MediaRecorder.AudioSource.MIC
-        };
-        String[] names = new String[] {
-            "UNPROCESSED (sin filtro)",
-            "VOICE_RECOGNITION (limpio)",
-            "MIC (estandar)"
-        };
+        // Primero el microfono que eligio el artista (0 estandar, 1 video, 2 sin filtro); si el telefono
+        // no lo tiene se prueba el siguiente. El estandar es el predeterminado: el sin filtro entra muy
+        // bajo en muchos telefonos y el de reconocimiento de voz adelgaza una voz cantada.
+        final int mic = MediaRecorder.AudioSource.MIC, cam = MediaRecorder.AudioSource.CAMCORDER,
+            raw = MediaRecorder.AudioSource.UNPROCESSED, rec0 = MediaRecorder.AudioSource.VOICE_RECOGNITION;
+        final int[][] orders = {{mic, cam, rec0}, {cam, mic, rec0}, {raw, mic, cam}};
+        int[] sources = orders[micMode];
+        String[] names = new String[sources.length];
+        for (int i = 0; i < sources.length; i++) {
+            names[i] = sources[i] == mic ? "MIC (estandar)" : sources[i] == cam ? "CAMCORDER (video)"
+                : sources[i] == raw ? "UNPROCESSED (sin filtro)" : "VOICE_RECOGNITION (limpio)";
+        }
 
         AudioFormat format = new AudioFormat.Builder()
             .setSampleRate(SAMPLE_RATE)

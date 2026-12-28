@@ -1,3 +1,9 @@
+# Micrófono y ganancia al grabar
+- [x] Cada toma se nivela sola (hacia -6 dB, máximo +18 dB) sin filtros, más una ganancia de entrada opcional.
+- [x] Motor Android (C++ y Java): micrófono Estándar por defecto, con Video y Sin filtro a elección; antes iba primero el sin filtro.
+- [x] Prueba de micrófono la primera vez en el estudio y cambio desde Perfil → Configuración. 9 pruebas nuevas y navegador con Android simulado (7 comprobaciones).
+- [ ] Escuchar las tres opciones en un teléfono real: requiere publicar la web y compilar la APK nueva.
+
 # Efectos del estudio en Android
 - [x] Procesadores nativos: EQ, Gate, S-Clean, CL-Tube, Wall, Heat, Radio y Echo.
 - [x] Conectar escucha, mezcla de grabación y exportación; mantener K-Tune, Wide, Space y Master actuales.

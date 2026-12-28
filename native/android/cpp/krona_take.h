@@ -16,14 +16,15 @@ struct TakeInfo {
     int64_t dataBytes = 0;
     double latencyMs = 0;   // how long the take ran before the backing was heard
     bool measured = false;  // true when both audio clocks answered
-    int source = -1;        // 0 unprocessed, 1 voice recognition, 2 plain microphone
+    int source = -1;        // 0 unprocessed, 1 voice recognition, 2 plain microphone, 3 camcorder
     int64_t gaps = 0;       // times the audio thread found a queue empty or full
 };
 
 class TakeEngine {
 public:
     ~TakeEngine() { stop(); }
-    bool start(const std::string& backingPath, int channels, int64_t startMs, int bpm, const std::string& outPath);
+    /** mic: the artist's choice for this phone. 0 standard, 1 video (camcorder), 2 unprocessed. */
+    bool start(const std::string& backingPath, int channels, int64_t startMs, int bpm, const std::string& outPath, int mic = 0);
     TakeInfo stop();
     bool active() const { return running.load(); }
     bool micLost() const { return lost.load(); }

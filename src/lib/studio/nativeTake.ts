@@ -5,7 +5,8 @@ interface StudioAudioPlugin {
   backingBegin(): Promise<void>;
   backingAppend(o: { data: string }): Promise<void>;
   backingEnd(): Promise<void>;
-  startTake(o: { startMs: number; bpm: number; useBacking: boolean }): Promise<void>;
+  startTake(o: { startMs: number; bpm: number; useBacking: boolean; mic: number }): Promise<void>;
+  fxCapabilities(): Promise<{ mic?: number }>;
   stopTake(): Promise<{ bytes: number; latencyMs: number }>;
   readTake(o: { offset: number; length: number }): Promise<{ data: string }>;
   addListener(event: "error", cb: (e: { message?: string }) => void): Promise<PluginListenerHandle>;
@@ -23,6 +24,12 @@ const api = () => (plugin ??= registerPlugin<StudioAudioPlugin>("KronaStudioAudi
 /** True only inside the Android app that ships the engine; an older install keeps the browser recorder. */
 export function nativeTakeReady() {
   return !broken && Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("KronaStudioAudio");
+}
+let micChoice: Promise<boolean> | null = null;
+/** Whether this install's engine lets the artist pick the microphone; an older APK ignores the choice. */
+export function micChoiceReady(): Promise<boolean> {
+  if (!nativeTakeReady()) return Promise.resolve(false);
+  return micChoice ??= api().fxCapabilities().then((r) => r.mic === 1).catch(() => false);
 }
 /** After a failure the studio records with the browser for the rest of the session. */
 export function disableNativeTake() { broken = true; sent = null; }
@@ -74,9 +81,9 @@ export async function sendBacking(mix: AudioBuffer | null): Promise<void> {
   sent = mix;
 }
 /** Starts backing + metronome + microphone in the engine; `onError` fires if the mic dies mid-take. */
-export async function beginTake(o: { startMs: number; bpm: number; backing: boolean; onError: (message: string) => void }): Promise<() => void> {
+export async function beginTake(o: { startMs: number; bpm: number; backing: boolean; mic?: number; onError: (message: string) => void }): Promise<() => void> {
   const handle = await api().addListener("error", (e) => o.onError(e.message ?? ""));
-  try { await api().startTake({ startMs: Math.max(0, Math.round(o.startMs)), bpm: Math.round(o.bpm), useBacking: o.backing }); }
+  try { await api().startTake({ startMs: Math.max(0, Math.round(o.startMs)), bpm: Math.round(o.bpm), useBacking: o.backing, mic: o.mic ?? 0 }); }
   catch (e) { void handle.remove(); throw e; }
   return () => { void handle.remove(); };
 }

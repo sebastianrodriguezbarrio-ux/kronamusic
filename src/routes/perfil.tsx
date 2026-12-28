@@ -2,11 +2,13 @@ import { BarChart3 } from "lucide-react";
 import { BlockedUsers } from "@/components/krona/SafetyActions";
 import { AccountDeletion } from "@/components/krona/AccountDeletion";
 import { ApkDownloadLink } from "@/components/krona/AndroidUpdate";
+import { StudioMicSetup } from "@/components/krona/StudioMicSetup";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Camera,
   ExternalLink,
   Handshake,
+  Mic,
   Pause,
   Play,
   Rocket,
@@ -608,6 +610,7 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
   const bannerInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<Profile>(profile);
   const [lastOpen, setLastOpen] = useState(open);
+  const [micOpen, setMicOpen] = useState(false);
   if (open !== lastOpen) {
     setLastOpen(open);
     if (open) setDraft(profile);
@@ -634,6 +637,7 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
   ];
 
   return (
+    <>
     <Sheet
       open={open}
       onClose={onClose}
@@ -657,6 +661,22 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
       <div className="space-y-6 pt-1">
         <ApkDownloadLink />
         <BlockedUsers />
+        <section className="space-y-3">
+          <h3 className="font-display text-xs font-bold text-primary">Estudio</h3>
+          <button
+            type="button"
+            onClick={() => setMicOpen(true)}
+            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-elevated p-3 text-left"
+          >
+            <Mic className="size-5 shrink-0 text-primary" />
+            <span className="min-w-0">
+              <span className="block text-sm font-bold">Configuración de micrófono estudio</span>
+              <span className="block text-xs text-muted-foreground">
+                Elige con qué micrófono graba este teléfono y la ganancia de entrada
+              </span>
+            </span>
+          </button>
+        </section>
         <section className="space-y-3">
           <h3 className="font-display text-xs font-bold text-primary">Foto y banner</h3>
           <div className="relative overflow-hidden rounded-2xl border border-border">
@@ -860,6 +880,8 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
         )}
       </div>
     </Sheet>
+    <StudioMicSetup open={micOpen} onClose={() => setMicOpen(false)} />
+    </>
   );
 }
 
