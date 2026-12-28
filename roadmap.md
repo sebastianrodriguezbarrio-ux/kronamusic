@@ -17,6 +17,8 @@
 - [x] K-Tune, Wide y Space pasados a C++ (K-Tune idéntico muestra por muestra al actual; Space comparado con el reverb del navegador). La pista sale preparada del motor y la pantalla solo pone volumen, paneo y master.
 - [ ] Master y la reproducción de la mezcla siguen en la pantalla web.
 
+- [x] APK descargable actualizada en la web con la compilación que trae el motor en C++ (libkrona_audio y liboboe en arm64, arm de 32 bits y x86_64); /krona.apk y /descargar entregan ese archivo, comprobado descargándolo del sitio publicado.
+
 # Motor de audio de Android
 - [x] Motor rectificado: disco por bloques, salida más estable, corte limpio si falla el micrófono, borrado completo de pistas.
 - [x] Grabar en la app Android usa el motor (base + metrónomo + micrófono) con respaldo al grabador del navegador.
