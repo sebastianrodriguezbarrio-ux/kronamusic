@@ -9,12 +9,13 @@
 #include "krona_fx.h"
 #include "krona_space.h"
 #include "krona_tune.h"
+#include "krona_noise.h"
 
 namespace krona {
 
 class StudioJob {
 public:
-    static constexpr int PARAMS = 23;
+    static constexpr int PARAMS = 24;
     /** Starts receiving a take. Replaces whatever take was held before. */
     bool begin(int newId, int newRate, int newChannels, long long newFrames) {
         clear();
@@ -35,23 +36,29 @@ public:
      *  Returns the frames of the result, -1 when this take is not held (send it again), -2 on bad input. */
     long long run(int forId, int forRate, int forChannels, long long forFrames, const double* p, int count) {
         if (!holds(forId, forRate, forChannels, forFrames)) return -1;
-        if (!p || count != PARAMS) return -2;
+        if (!p || (count != PARAMS && count != 23)) return -2;
         for (int i = 0; i < count; i++) if (!std::isfinite(p[i])) return -2;
         const size_t tail = static_cast<size_t>(fxClamp(p[22], 0, rate * 6.0));
         const size_t total = frames + tail;
         try {
             out.assign(total * 2, 0.f);
+            const double noiseAmount = count == PARAMS ? fxClamp(p[23], 0, 1) : 0;
+            if (noiseAmount > 0 && noiseAmount != cleanedAmount) {
+                cleanedSrc = reduceNoise(src.data(), frames, channels, noiseAmount); cleanedAmount = noiseAmount;
+            }
+            const auto& cleaned = noiseAmount > 0 ? cleanedSrc : src;
+            if (noiseAmount != mappedNoise) { mapped = false; mappedNoise = noiseAmount; }
             const bool tuning = p[0] > 0 || p[1] != 0;
             if (tuning) {
                 // One voice in, one voice out: both sides get the same tuned voice.
                 std::vector<float> mono(frames);
-                for (size_t i = 0; i < frames; i++) mono[i] = channels == 2 ? src[i * 2] / 2 + src[i * 2 + 1] / 2 : src[i];
+                for (size_t i = 0; i < frames; i++) mono[i] = channels == 2 ? cleaned[i * 2] / 2 + cleaned[i * 2 + 1] / 2 : cleaned[i];
                 if (!mapped) { map = analyzeVoice(mono.data(), frames, rate); mapped = true; }
                 TuneSettings t; t.strength = p[0]; t.shift = p[1]; t.key = static_cast<int>(p[2]); t.scale = static_cast<int>(p[3]);
                 const std::vector<float> tuned = tuneVoice(mono.data(), frames, rate, t, map);
                 for (size_t i = 0; i < frames; i++) out[i * 2] = out[i * 2 + 1] = tuned[i];
             } else {
-                for (size_t i = 0; i < frames; i++) { out[i * 2] = src[i * static_cast<size_t>(channels)]; out[i * 2 + 1] = src[i * static_cast<size_t>(channels) + static_cast<size_t>(channels) - 1]; }
+                for (size_t i = 0; i < frames; i++) { out[i * 2] = cleaned[i * static_cast<size_t>(channels)]; out[i * 2 + 1] = cleaned[i * static_cast<size_t>(channels) + static_cast<size_t>(channels) - 1]; }
             }
             FxSettings f;
             f.gate = p[4]; f.saturation = p[5]; f.phone = p[6]; f.deess = p[7]; f.low = p[8]; f.mid = p[9]; f.high = p[10];
@@ -71,12 +78,15 @@ public:
     }
     void clear() {
         id = -1; rate = 0; channels = 0; frames = 0; mapped = false;
-        std::vector<float>().swap(src); std::vector<float>().swap(out); map = VoiceMap();
+        std::vector<float>().swap(src); std::vector<float>().swap(out); std::vector<float>().swap(cleanedSrc); cleanedAmount = -1; map = VoiceMap();
     }
 private:
     int id = -1, rate = 0, channels = 0;
     size_t frames = 0;
     bool mapped = false;
+    double mappedNoise = -1;
+    double cleanedAmount = -1;
+    std::vector<float> cleanedSrc;
     std::vector<float> src, out;
     VoiceMap map;
 };

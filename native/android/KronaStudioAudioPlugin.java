@@ -447,6 +447,7 @@ public class KronaStudioAudioPlugin extends Plugin {
         res.put("engine", KronaNative.AVAILABLE ? "cpp" : "java");
         // Pista completa (K-Tune, efectos, Wide y Space) solo con el motor C++; sin él la pantalla conserva los suyos.
         res.put("job", KronaNative.AVAILABLE ? 1 : 0);
+        res.put("nvoid", KronaNative.AVAILABLE ? 1 : 0);
         // La toma acepta el micrófono elegido (estándar, video o sin filtro) en los dos motores.
         res.put("mic", 1); call.resolve(res);
     }

@@ -7,8 +7,10 @@ import type { Clip } from "./clips";
 import { createPocket } from "./pocket";
 
 export type PresetId = "dry" | "trap" | "clean" | "space" | "warm";
-export type FxModule = "tune" | "eq" | "gate" | "saturation" | "doubler" | "phone" | "deess" | "comp" | "limit" | "delayMix" | "reverb";
+export type FxModule = "nvoid" | "tune" | "eq" | "gate" | "saturation" | "doubler" | "phone" | "deess" | "comp" | "limit" | "delayMix" | "reverb";
 export interface TrackFx {
+  /** Native-only background noise suppression, 0..1. */
+  nvoid?: number;
   /** Reverb: seconds before the room opens, room blend 0..1, low-cut in Hz and how much the voice pushes it down. */
   reverbPre?: number;
   reverbSize?: number;
@@ -118,11 +120,11 @@ export const PRESETS: Record<PresetId, { name: string; fx: TrackFx }> = {
 /** Bypass retains knob values; the instrumental never uses monophonic tuning. */
 export function effectiveFx(fx: TrackFx, beat = false): TrackFx {
   const out = { ...fx };
-  for (const id of ["tune", "gate", "saturation", "doubler", "phone", "deess", "comp", "limit", "delayMix", "reverb"] as const)
+  for (const id of ["nvoid", "tune", "gate", "saturation", "doubler", "phone", "deess", "comp", "limit", "delayMix", "reverb"] as const)
     if (fx.bypass?.[id]) out[id] = 0;
   if (fx.bypass?.eq) { out.low = 0; out.mid = 0; out.high = 0; }
   if (beat || fx.bypass?.tune) out.pitch = 0;
-  if (beat) out.tune = 0;
+  if (beat) { out.tune = 0; out.nvoid = 0; }
   return out;
 }
 /** Whether a voice must go through the tuner (correction, octave layer or both). */

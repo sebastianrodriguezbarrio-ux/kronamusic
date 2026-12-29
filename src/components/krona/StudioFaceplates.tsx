@@ -65,14 +65,16 @@ export function VuMeter({ reduction }: { reduction: number }) {
   </div>;
 }
 
-export type FxKind = "gate" | "deess" | "limit" | "saturation" | "doubler" | "phone" | "delayMix" | "reverb" | "eq";
+export type FxKind = "nvoid" | "gate" | "deess" | "limit" | "saturation" | "doubler" | "phone" | "delayMix" | "reverb" | "eq";
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 const line = (fn: (x: number) => number, n = 60) => Array.from({ length: n + 1 }, (_, i) => `${(i / n) * 300},${58 - clamp(fn(i / n)) * 54}`).join(" ");
 /** Small display that draws what each processor is doing with its current settings. */
 export function FxGraphic({ kind, amount, time = 0.25, feedback = 0.3, low = 0, mid = 0, high = 0 }: { kind: FxKind; amount: number; time?: number; feedback?: number; low?: number; mid?: number; high?: number }) {
   const a = clamp(amount);
   let body: ReactNode;
-  if (kind === "gate") {
+  if (kind === "nvoid") {
+    body = <><polyline points={line((x) => .45 + .25 * Math.sin(x * 35) + .12 * Math.sin(x * 113))} fill="none" className="stroke-muted-foreground" opacity="0.4" /><polyline points={line((x) => .45 + .25 * Math.sin(x * 35) + .12 * (1 - a) * Math.sin(x * 113))} fill="none" className="stroke-primary" strokeWidth="2" /></>;
+  } else if (kind === "gate") {
     const threshold = a * 0.7;
     body = <>{Array.from({ length: 30 }, (_, i) => { const h = 0.12 + 0.8 * Math.abs(Math.sin(i * 1.7) * Math.sin(i * 0.31)); return <rect key={i} x={i * 10 + 2} y={58 - h * 54} width="6" height={h * 54} rx="1" className="fill-primary" opacity={h < threshold ? 0.15 : 0.9} />; })}
       <line x1="0" x2="300" y1={58 - threshold * 54} y2={58 - threshold * 54} className="stroke-foreground" strokeDasharray="4 3" /></>;

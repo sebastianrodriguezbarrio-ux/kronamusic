@@ -82,12 +82,14 @@ JNIEXPORT jboolean JNICALL Java_com_kronamusic_app_KronaNative_jobAppend(JNIEnv*
 /** Frames of the result; -1 = the take is not held here (send it again); -2 = refused. */
 JNIEXPORT jlong JNICALL Java_com_kronamusic_app_KronaNative_jobRun(
     JNIEnv* env, jclass, jint id, jint rate, jint channels, jint frames, jdoubleArray params) {
-    if (!params || env->GetArrayLength(params) != krona::StudioJob::PARAMS) return -2;
-    jdouble p[krona::StudioJob::PARAMS];
-    env->GetDoubleArrayRegion(params, 0, krona::StudioJob::PARAMS, p);
+    if (!params) return -2;
+    const jsize count = env->GetArrayLength(params);
+    if (count != 23 && count != krona::StudioJob::PARAMS) return -2;
+    jdouble p[krona::StudioJob::PARAMS] = {0};
+    env->GetDoubleArrayRegion(params, 0, count, p);
     try {
         std::lock_guard<std::mutex> guard(gJobLock);
-        return gJob.run(id, rate, channels, frames, p, krona::StudioJob::PARAMS);
+        return gJob.run(id, rate, channels, frames, p, count);
     } catch (...) { return -2; }
 }
 

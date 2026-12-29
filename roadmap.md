@@ -1,3 +1,8 @@
+# KRONA N-void
+- [x] Reducción espectral de ruido en C++ antes de K-Tune, con perilla y bypass; caché por toma/intensidad y compatibilidad con trabajos antiguos.
+- [x] Pruebas C++: ruido constante reducido, armónicos graves/agudos conservados, silencio, estéreo y bypass; pruebas del estudio y navegador con Android simulado y web.
+- [ ] Escucha real: requiere una APK nueva y el teléfono del propietario.
+
 # Micrófono y ganancia al grabar
 - [x] Cada toma se nivela sola (hacia -6 dB, máximo +18 dB) sin filtros, más una ganancia de entrada opcional.
 - [x] Motor Android (C++ y Java): micrófono Estándar por defecto, con Video y Sin filtro a elección; antes iba primero el sin filtro.

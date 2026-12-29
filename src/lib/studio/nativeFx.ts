@@ -14,26 +14,36 @@ export function nativeFxParams(fx: TrackFx) {
 /** True once this install proved it has the C++ engine that also does K-Tune, Wide and Space. */
 let fullEngine = false;
 export function nativeFullEngine() { return fullEngine; }
+let noiseSupport = false;
+let capabilities: Promise<{ version: number; job?: number; nvoid?: number }> | null = null;
+export async function nativeNoiseReady() {
+  if (!nativeFxPlatform() || jobFailed) return false;
+  capabilities ??= registerPlugin<JobBridge>("KronaStudioAudio").fxCapabilities();
+  try { const r = await capabilities; noiseSupport = r.version === 1 && r.job === 1 && r.nvoid === 1; }
+  catch { noiseSupport = false; }
+  return noiseSupport;
+}
 /** Only disable processors whose result is now in the prepared PCM. Keep original knob values.
  * `full`: the C++ engine also baked K-Tune, Wide and Space, so nothing but volume and pan is left for the screen. */
 export function nativeResidual(fx: TrackFx, full = fullEngine): TrackFx {
   const bypass = { ...fx.bypass };
   for (const id of NATIVE_MODULES) bypass[id] = true;
   if (full) { bypass.tune = true; bypass.doubler = true; bypass.reverb = true; }
+  if (full && noiseSupport) bypass.nvoid = true;
   return { ...fx, bypass };
 }
 const SCALE_IDS: Record<Scale, number> = { cromatica: 0, mayor: 1, menor: 2 };
 /** Everything the C++ engine needs to prepare one track, in the order krona_studio.h reads it. `fx` is the effective one. */
-export function nativeJobParams(fx: TrackFx, key: number, scale: Scale, stereo: boolean, sampleRate: number): number[] {
+export function nativeJobParams(fx: TrackFx, key: number, scale: Scale, stereo: boolean, sampleRate: number, nvoid = false): number[] {
   const p = nativeFxParams(fx), r = reverbParams(fx), tune = needsTune(fx);
   return [tune ? fx.tune : 0, tune ? fx.pitch ?? 0 : 0, key, SCALE_IDS[scale],
     p.gate, p.saturation, p.phone, p.deess, p.low, p.mid, p.high, p.comp, p.limit, p.delayTime, p.delayFeedback, p.delayMix,
     // The screen's doubler sums both sides of a stereo take, so the engine gets the same level.
     (fx.doubler ?? 0) * 0.35 * (stereo ? 2 : 1), r.short, r.long, r.pre, r.cut, r.duck,
-    fx.delayMix > 0 || fx.reverb > 0 ? sampleRate * 4 : 0];
+    fx.delayMix > 0 || fx.reverb > 0 ? sampleRate * 4 : 0, ...(nvoid ? [Math.min(1, Math.max(0, fx.nvoid ?? 0))] : [])];
 }
 export interface JobBridge {
-  fxCapabilities(): Promise<{ version: number; job?: number }>;
+  fxCapabilities(): Promise<{ version: number; job?: number; nvoid?: number }>;
   jobBegin(o: { id: number; sampleRate: number; channels: number; frames: number }): Promise<void>;
   jobAppend(o: { id: number; data: string }): Promise<void>;
   /** frames < 0: the engine no longer holds this take and it must be sent again. */
@@ -161,8 +171,9 @@ let jobFailed = false;
  * `buffer` is the raw take and `fx` the effective settings. Null when this install cannot do it (older app, no C++ engine,
  * a failed job) or the track uses no effect: the caller then tunes and mixes as before, so no effect is ever lost. */
 export async function prepareNativeTrack(buffer: AudioBuffer, fx: TrackFx, key: number, scale: Scale, ctx: BaseAudioContext, signal?: AbortSignal): Promise<PreparedTrack | null> {
+  if (fx.nvoid && !await nativeNoiseReady()) throw new Error("N-void requiere la APK nueva con motor C++. Desactívalo para continuar.");
   if (jobFailed || !nativeFxPlatform()) return null;
-  if (!(needsTune(fx) || fx.doubler || fx.reverb || fx.gate || fx.saturation || fx.phone || fx.deess || fx.low || fx.mid || fx.high || fx.comp || fx.limit || fx.delayMix)) return null;
+  if (!(fx.nvoid || needsTune(fx) || fx.doubler || fx.reverb || fx.gate || fx.saturation || fx.phone || fx.deess || fx.low || fx.mid || fx.high || fx.comp || fx.limit || fx.delayMix)) return null;
   try {
     const bridge = registerPlugin<JobBridge>("KronaStudioAudio");
     jobSupport ??= bridge.fxCapabilities().then((r) => r.version === 1 && r.job === 1).catch(() => false);
@@ -170,11 +181,12 @@ export async function prepareNativeTrack(buffer: AudioBuffer, fx: TrackFx, key: 
     fullEngine = true;
     checkAbort(signal);
     jobProcessor ??= new NativeJobProcessor(bridge);
-    const out = await jobProcessor.render(buffer, nativeJobParams(fx, key, scale, buffer.numberOfChannels > 1, buffer.sampleRate), ctx, signal);
+    const out = await jobProcessor.render(buffer, nativeJobParams(fx, key, scale, buffer.numberOfChannels > 1, buffer.sampleRate, noiseSupport), ctx, signal);
     return { buffer: out, fx: nativeResidual(fx, true), native: true, open: true };
   } catch (e) {
     if (signal?.aborted) throw e;
     jobFailed = true; fullEngine = false;
+    if (fx.nvoid) throw new Error("No se pudo preparar N-void. Desactívalo para continuar con los demás efectos.");
     return null;
   }
 }

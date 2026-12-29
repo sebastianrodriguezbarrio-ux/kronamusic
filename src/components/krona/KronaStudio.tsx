@@ -19,7 +19,7 @@ import { deletePersonalPreset, listPersonalPresets, personalPreset, savePersonal
 import { StudioTimeline } from "./StudioTimeline";
 import { FxGraphic, Knob, NoteKeys, VuMeter } from "./StudioFaceplates";
 import { takeLatency, trimHead } from "@/lib/studio/latency";
-import { nativeFullEngine, nativeFxPlatform, nativeResidual, prepareNativeFx, prepareNativeTrack } from "@/lib/studio/nativeFx";
+import { nativeNoiseReady, nativeFullEngine, nativeFxPlatform, nativeResidual, prepareNativeFx, prepareNativeTrack } from "@/lib/studio/nativeFx";
 import { TAKE_RATE, beginTake, cancelTake, disableNativeTake, endTake, micChoiceReady, nativeTakeReady, sendBacking, takeTiming } from "@/lib/studio/nativeTake";
 import { cn } from "@/lib/utils";
 import { useKrona } from "@/lib/krona/store";
@@ -111,6 +111,8 @@ function LiveReduction({ playing, position, read }: { playing: boolean; position
 
 export function KronaStudio() {
   const { setStudioOpen, toast, user, verified } = useKrona();
+  const [noiseReady, setNoiseReady] = useState(false);
+  useEffect(() => { let active = true; void nativeNoiseReady().then((ready) => { if (active) setNoiseReady(ready); }); return () => { active = false; }; }, []);
   useEffect(() => { void requestStudioMicrophone(); }, []);
   const saveAudio = async (blob: Blob, name: string) => { setBusy("Guardando archivo…"); try { toast(await deliverAudio(blob, name)); } catch { toast("No se pudo guardar el audio en el teléfono."); } finally { setBusy(""); } };
   const [tracks, setTracks] = useState<StudioTrack[]>(initialTracks);
@@ -795,6 +797,11 @@ export function KronaStudio() {
         {keyResult && <KButton variant="ghost" className="h-7 w-full text-xs text-primary" disabled={recording || !!busy} onClick={() => tonalChange(() => { setKey(keyResult.key); setScale(keyResult.scale); setKeyStatus(`Aplicada manualmente: ${keyResult.label}.`); })}>Usar {keyResult.label}</KButton>}
         <PitchGraph points={points} cursor={cursor} offset={track.offset} />
         <p className="text-[10px] text-muted-foreground">El beat no se afina. Al grabar no se monitoriza la voz afinada en directo; AutoPitch procesa la toma al reproducirla.</p></FxSection>
+        <FxSection name="KRONA N-void" description="Reduce el ruido de fondo antes de afinar la voz" enabled={noiseReady && track.id !== "track-0" && fxEnabled("nvoid") && !!track.fx.nvoid} disabled={!noiseReady || track.id === "track-0" || recording || !!busy} onToggle={() => { if (!track.fx.nvoid) update(track.id, { fx: { ...track.fx, nvoid: .4, bypass: { ...track.fx.bypass, nvoid: false } } }); else toggleFx("nvoid"); }}>
+          <FxGraphic kind="nvoid" amount={fxEnabled("nvoid") ? track.fx.nvoid ?? 0 : 0} />
+          <div className="flex justify-center"><Knob label="Intensidad de N-void" caption="Reducción" value={track.fx.nvoid ?? 0} display={`${Math.round((track.fx.nvoid ?? 0) * 100)}%`} disabled={!noiseReady || track.id === "track-0" || recording || !!busy} onChange={(v) => update(track.id, { fx: { ...track.fx, nvoid: v } })} /></div>
+          <p className="text-[10px] text-muted-foreground">{!noiseReady ? "Disponible en Android con la APK nueva que incluye N-void. En web y APK anteriores permanece desactivado." : track.id === "track-0" ? "Solo para voces; el beat permanece protegido." : "Empieza entre 30 y 50%. Ayuda con ruido constante; demasiada reducción puede quitar detalles de la voz. Se procesa al escuchar y exportar, no en el micrófono en directo."}</p>
+        </FxSection>
         <FxSection name="KRONA Q3" description="EQ de pista: graves, medios y agudos" enabled={fxEnabled("eq")} disabled={recording || !!busy} onToggle={() => toggleFx("eq")}>
         <FxGraphic kind="eq" amount={0} low={fxEnabled("eq") ? track.fx.low : 0} mid={fxEnabled("eq") ? track.fx.mid : 0} high={fxEnabled("eq") ? track.fx.high : 0} /><div className="flex justify-around">{(["low", "mid", "high"] as const).map((band, i) => <Knob key={band} label={`${["Graves", "Medios", "Agudos"][i]} de la pista`} caption={["Graves", "Medios", "Agudos"][i]!} min={-12} max={12} step={0.5} display={`${track.fx[band] > 0 ? "+" : ""}${track.fx[band]} dB`} disabled={recording || !!busy} value={track.fx[band]} onChange={(v) => update(track.id, { fx: { ...track.fx, [band]: v } })} />)}</div>
         </FxSection>

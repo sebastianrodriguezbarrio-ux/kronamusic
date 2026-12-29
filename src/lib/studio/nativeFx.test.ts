@@ -13,6 +13,15 @@ function bridge(): FxBridge {
     fxProcess: vi.fn(async ({ data }) => ({ data })), fxEnd: vi.fn(async () => undefined) };
 }
 describe("efectos de Android", () => {
+  it("N-void usa un parámetro adicional solo en APK compatibles y conserva bypass y beat", () => {
+    const fx = { ...PRESETS.dry.fx, nvoid: .6 };
+    expect(nativeJobParams(fx, 0, "menor", false, 44100)).toHaveLength(23);
+    expect(nativeJobParams(fx, 0, "menor", false, 44100, true)[23]).toBe(.6);
+    expect(nativeJobParams(effectiveFx({ ...fx, bypass: { nvoid: true } }), 0, "menor", false, 44100, true)[23]).toBe(0);
+    expect(fx.nvoid).toBe(.6);
+    expect(effectiveFx(fx, true).nvoid).toBe(0);
+    expect(nativeJobParams({ ...fx, nvoid: 2 }, 0, "menor", false, 44100, true)[23]).toBe(1);
+  });
   it("bypass conserva las perillas y no vuelve a aplicar los ocho efectos", () => {
     const original = { ...PRESETS.trap.fx, gate: .6, phone: .5, saturation: .4, bypass: { comp: true } };
     const sent = nativeFxParams(effectiveFx(original));

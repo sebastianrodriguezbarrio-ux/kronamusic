@@ -182,7 +182,43 @@ static void studio() {
     job.clear(); p[21] = 0; check(job.run(7, RATE, 1, n, p, StudioJob::PARAMS) == -1, "a cleared take is gone");
 }
 
+static void noiseReduction() {
+    const size_t frames = RATE * 3;
+    std::vector<float> noisy(frames), voice(frames);
+    uint32_t seed = 123;
+    for (size_t i = 0; i < frames; ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        const double t = static_cast<double>(i) / RATE;
+        voice[i] = t > 1 && t < 2.5 ? static_cast<float>(.17 * std::sin(t * 2 * 3.14159265358979323846 * 180) + .08 * std::sin(t * 2 * 3.14159265358979323846 * 360) + .04 * std::sin(t * 2 * 3.14159265358979323846 * 6000)) : 0;
+        noisy[i] = voice[i] + static_cast<float>(static_cast<int32_t>(seed) / 2147483648. * .015);
+    }
+    check(reduceNoise(noisy.data(), frames, 1, 0) == noisy, "N-void at zero is sample-identical bypass");
+    const auto mild = reduceNoise(noisy.data(), frames, 1, .35), cleaned = reduceNoise(noisy.data(), frames, 1, 1);
+    double before = 0, after = 0, mid = 0;
+    for (size_t i = RATE / 4; i < RATE * 3 / 4; ++i) { before += noisy[i] * noisy[i]; after += cleaned[i] * cleaned[i]; mid += mild[i] * mild[i]; }
+    std::printf("N-void noise ratio %.3f, mild %.3f\n", std::sqrt(after / before), std::sqrt(mid / before));
+    check(after < before * .4 && after < mid && mid < before, "N-void reduces steady background, with adjustable intensity");
+    auto amplitude = [&](const std::vector<float>& a, double hz) { double s = 0, c = 0; const size_t from = RATE * 5 / 4, end = RATE * 9 / 4; for (size_t i = from; i < end; ++i) { const double phase = i * 2 * 3.14159265358979323846 * hz / RATE; s += a[i] * std::sin(phase); c += a[i] * std::cos(phase); } return 2 * std::sqrt(s * s + c * c) / (end - from); };
+    for (double hz : {180., 360., 6000.}) check(amplitude(cleaned, hz) / amplitude(voice, hz) > .9, "N-void preserves low and high voice harmonics in a noisy take");
+    std::vector<float> silent(frames * 2, 0.f);
+    check(reduceNoise(silent.data(), frames, 2, 1) == silent, "N-void silence stays silent on both channels");
+    std::vector<float> stereo(frames * 2); for (size_t i = 0; i < frames; ++i) { stereo[i * 2] = noisy[i]; stereo[i * 2 + 1] = -noisy[i]; }
+    const auto two = reduceNoise(stereo.data(), frames, 2, .6);
+    bool valid = two.size() == stereo.size(); for (size_t i = 0; i < frames; ++i) valid = valid && std::isfinite(two[i * 2]) && std::fabs(two[i * 2] + two[i * 2 + 1]) < 1e-6;
+    check(valid, "N-void preserves length, channel polarity and finite samples");
+    StudioJob job; double p[StudioJob::PARAMS] = {0};
+    check(job.begin(55, RATE, 1, frames) && job.append(55, noisy.data(), frames), "N-void take uploaded once");
+    p[23] = 1;
+    check(job.run(55, RATE, 1, frames, p, 24) == static_cast<long long>(frames), "N-void renders in StudioJob without adding latency or tail");
+    std::vector<float> result(frames * 2); job.read(55, 0, result.data(), frames);
+    check(std::fabs(result[RATE] - cleaned[RATE / 2]) < 1e-6, "StudioJob applies N-void before the other effects");
+    check(job.run(55, RATE, 1, frames, p, 23) == static_cast<long long>(frames), "legacy 23-parameter job remains accepted");
+    job.read(55, 0, result.data(), frames);
+    check(result[RATE] == noisy[RATE / 2], "legacy jobs and bypass restore the original take");
+}
+
 int main(int argc, char** argv) {
+    noiseReduction();
     effects();
     studio();
     take(argc > 1 ? argv[1] : "/tmp");
