@@ -224,7 +224,7 @@ function Perfil() {
   return (
     <div className="no-scrollbar h-full overflow-y-auto pb-6">
       {/* Banner */}
-      <div className="relative h-36">
+      <div className="relative h-36 md:h-48 xl:h-56">
         {profile.banner ? (
           <img src={profile.banner} alt="Banner del perfil" className="size-full object-cover" />
         ) : (
@@ -242,7 +242,7 @@ function Perfil() {
         <KButton
           variant="glass"
           size="sm"
-          className="absolute top-3 left-3"
+          className="absolute top-3 left-3 md:left-6"
           onClick={() => bannerInput.current?.click()}
         >
           <Camera className="size-4" /> Banner
@@ -250,13 +250,13 @@ function Perfil() {
         <KButton
           variant="glass"
           size="icon"
-          className="absolute top-3 right-3"
+          className="absolute top-3 right-3 md:right-6"
           aria-label="Ajustes del perfil"
           onClick={() => setSettingsOpen(true)}
         >
           <Settings className="size-5" />
         </KButton>
-        <div className="absolute right-3 bottom-3 z-20 flex gap-2">
+        <div className="absolute right-3 bottom-3 z-20 flex gap-2 md:right-6">
           <KButton variant="glass" size="sm" aria-label="Abrir tienda de Krones" onClick={() => setShopOpen(true)}>
             <ShoppingBag className="size-4" /> Tienda
           </KButton>
@@ -279,7 +279,7 @@ function Perfil() {
         </Sheet>
       </div>
 
-      <div className="relative -mt-12 px-4">
+      <div className="relative -mt-12 px-4 md:px-6 xl:mx-auto xl:max-w-6xl">
         <div className="flex items-end justify-between">
           <div className="relative">
             <KAvatar artist={me} size={92} ring />
@@ -318,35 +318,37 @@ function Perfil() {
             <p className="mt-2 text-xs text-muted-foreground">Sin clan</p>
           )}
           {profile.bio && (
-            <p className="mt-3 text-sm leading-relaxed text-foreground/85">{profile.bio}</p>
+            <p className="mt-3 text-sm leading-relaxed text-foreground/85 md:max-w-2xl">{profile.bio}</p>
           )}
         </div>
 
-        <div className="mt-4 flex gap-2">
-          <KButton
-            size="lg"
-            className="flex-1"
-            onClick={() => {
-              setCommunityTab("colaboraciones");
-              void navigate({ to: "/comunidad" });
-            }}
-          >
-            <Handshake className="size-4" /> Colaborar
+        <div className="mt-4 flex flex-col gap-2 md:max-w-2xl md:flex-row">
+          <div className="flex flex-1 gap-2">
+            <KButton
+              size="lg"
+              className="flex-1"
+              onClick={() => {
+                setCommunityTab("colaboraciones");
+                void navigate({ to: "/comunidad" });
+              }}
+            >
+              <Handshake className="size-4" /> Colaborar
+            </KButton>
+            <KButton variant="outline" size="lg" className="flex-1" onClick={() => void navigate({ to: "/estudio" })}>Estudio KRONA</KButton>
+          </div>
+          <KButton variant="soft" size="lg" className="w-full md:w-auto md:flex-1" onClick={() => setStudioOpen(true)}>
+            <Rocket className="size-4" /> Nuevo lanzamiento
           </KButton>
-          <KButton variant="outline" size="lg" className="flex-1" onClick={() => void navigate({ to: "/estudio" })}>Estudio KRONA</KButton>
         </div>
-        <KButton variant="soft" size="lg" className="mt-2 w-full" onClick={() => setStudioOpen(true)}>
-          <Rocket className="size-4" /> Nuevo lanzamiento
-        </KButton>
 
         <SocialLinkChips links={{ ...profile.links, bandlab: "" }} className="mt-3" />
 
-        <div className="mt-4 space-y-2">
+        <div className="mt-4 space-y-2 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
           <VerifiedPromo />
           <RewardAdCard />
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-4 grid grid-cols-3 gap-2 md:gap-3">
           {[
             { v: formatCount(totalLikes), l: "likes" },
             { v: formatCount(totalPlays), l: "reproducciones" },
@@ -384,7 +386,7 @@ function Perfil() {
           people={peopleList === "seguidos" ? followedArtists : krona.followers}
         />
         <h2 className="mt-6 font-display text-sm font-bold">Logros</h2>
-        <div className="no-scrollbar -mx-4 mt-3 flex gap-3 overflow-x-auto px-4">
+        <div className="no-scrollbar -mx-4 mt-3 flex gap-3 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
           {achievements.map((a) => {
             const Icon = achievementIcons[a.icon as keyof typeof achievementIcons];
             return (
@@ -429,13 +431,13 @@ function Perfil() {
           )}
         </Sheet>
 
-        <div className="mt-6 grid grid-cols-2 gap-2" role="tablist" aria-label="Contenido del perfil"><KButton role="tab" aria-selected={profileTab === "temas"} variant={profileTab === "temas" ? "primary" : "soft"} onClick={() => setProfileTab("temas")}>Mis temas</KButton><KButton role="tab" aria-selected={profileTab === "estudio"} variant={profileTab === "estudio" ? "primary" : "soft"} onClick={() => setProfileTab("estudio")}>Estudio</KButton></div>
+        <div className="mt-6 grid grid-cols-2 gap-2 md:max-w-md" role="tablist" aria-label="Contenido del perfil"><KButton role="tab" aria-selected={profileTab === "temas"} variant={profileTab === "temas" ? "primary" : "soft"} onClick={() => setProfileTab("temas")}>Mis temas</KButton><KButton role="tab" aria-selected={profileTab === "estudio"} variant={profileTab === "estudio" ? "primary" : "soft"} onClick={() => setProfileTab("estudio")}>Estudio</KButton></div>
         {profileTab === "estudio" ? <div className="mt-4" role="tabpanel" aria-label="Estudio"><StudioLibrary onOpen={(song) => { queueLibraryItem(krona.user?.uid ?? "test", song.id); void navigate({ to: "/estudio" }); }} /></div> : <>
         <div className="mt-6 flex items-center justify-between">
           <h2 className="font-display text-sm font-bold">Mis temas</h2>
           <span className="text-xs text-muted-foreground">{mySongs.length} temas</span>
         </div>
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-3 space-y-2 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 xl:grid-cols-3">
           {mySongs.map((s) => {
             const active = player.songId === s.id;
             return (
