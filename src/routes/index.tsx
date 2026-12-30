@@ -63,8 +63,8 @@ function Arena() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 px-4 pt-1 pb-3">
-        <div className="mb-2 flex items-center gap-2"><h1 className="min-w-0 flex-1 font-display text-lg font-bold">Arena</h1><KButton variant="ghost" size="iconSm" aria-label="Buscar temas o artistas" onClick={() => setSearching((v) => !v)}><Search className="size-4" /></KButton></div>
+      <div className="shrink-0 px-4 pt-1 pb-3 md:mx-auto md:w-full md:max-w-7xl md:px-6 md:pt-4">
+        <div className="mb-2 flex items-center gap-2"><h1 className="min-w-0 flex-1 font-display text-lg font-bold md:text-2xl">Arena</h1><KButton variant="ghost" size="iconSm" aria-label="Buscar temas o artistas" onClick={() => setSearching((v) => !v)}><Search className="size-4" /></KButton></div>
         {searching && <div className="mb-2 flex gap-2"><input className={inputClass} aria-label="Buscar temas o artistas" placeholder="Tema, artista o @usuario" value={query} onChange={(e) => setQuery(e.target.value)} /><KButton variant="ghost" size="icon" aria-label="Borrar búsqueda" onClick={() => setQuery("")}><X className="size-4" /></KButton></div>}
         <Segmented
           value={tab}
@@ -78,16 +78,21 @@ function Arena() {
       </div>
       <div key={tab} className="animate-screen min-h-0 flex-1">
         {tab !== "duelos" ? (
-          <div ref={feedRef} className="no-scrollbar h-full snap-y snap-mandatory overflow-y-auto px-3">
+          <div
+            ref={feedRef}
+            className="no-scrollbar h-full snap-y snap-mandatory overflow-y-auto px-3 md:mx-auto md:grid md:w-full md:max-w-7xl md:snap-none md:auto-rows-[560px] md:grid-cols-2 md:gap-4 md:px-6 md:pb-6 xl:grid-cols-3"
+          >
             {!feed.length && (
-              <p className="px-3 py-12 text-center text-sm text-muted-foreground">
+              <p className="px-3 py-12 text-center text-sm text-muted-foreground md:col-span-full">
                 {query ? "No hay resultados" : tab === "demos" ? "Todavía no hay demos" : "Todavía no hay lanzamientos"}
               </p>
             )}
             {interleaveAds(feed, verified).map((entry) => entry.kind === "ad" ? (
-              <NativeFeedCard key={`ad-${entry.slot}`} />
+              <div key={`ad-${entry.slot}`} className="h-full snap-start md:pb-0">
+                <NativeFeedCard />
+              </div>
             ) : (
-              <div key={entry.item.id} data-song-id={entry.item.id} className="h-full snap-start pb-3">
+              <div key={entry.item.id} data-song-id={entry.item.id} className="h-full snap-start pb-3 md:pb-0">
                 <FeedCard
                   song={entry.item}
                   onComments={() => setCommentsFor(entry.item.id)}
@@ -97,7 +102,9 @@ function Arena() {
             ))}
           </div>
         ) : (
-          <Duels />
+          <div className="h-full md:mx-auto md:w-full md:max-w-4xl">
+            <Duels />
+          </div>
         )}
       </div>
       <CommentsSheet songId={commentsFor} onClose={() => setCommentsFor(null)} />
