@@ -86,6 +86,7 @@ function Perfil() {
     setCommunityTab,
     verified,
     setWalletOpen,
+    setStudioOpen,
     toast,
   } = krona;
   const player = usePlayer();
@@ -334,6 +335,9 @@ function Perfil() {
           </KButton>
           <KButton variant="outline" size="lg" className="flex-1" onClick={() => void navigate({ to: "/estudio" })}>Estudio KRONA</KButton>
         </div>
+        <KButton variant="soft" size="lg" className="mt-2 w-full" onClick={() => setStudioOpen(true)}>
+          <Rocket className="size-4" /> Nuevo lanzamiento
+        </KButton>
 
         <SocialLinkChips links={{ ...profile.links, bandlab: "" }} className="mt-3" />
 
@@ -896,4 +900,3 @@ function SongLine({ cover, title, sub }: { cover: string; title: string; sub: st
     </div>
   );
 }
-
