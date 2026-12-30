@@ -129,17 +129,17 @@ function Liga() {
   const confirmSection = SECTIONS.find((s) => s.id === confirm);
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto px-4 pb-8 pt-1">
+    <div className="flex h-full flex-col overflow-y-auto px-4 pb-8 pt-1 md:px-6 xl:mx-auto xl:w-full xl:max-w-6xl">
       <ScreenTitle>Liga</ScreenTitle>
-      <div className="mt-4 rounded-2xl border border-primary/40 bg-card p-4">
+      <div className="mt-4 rounded-2xl border border-primary/40 bg-card p-4 md:p-5">
         <p className="text-xs font-bold uppercase tracking-widest text-primary">Temporada de {LIGA_SEASON_DAYS} días</p>
         <p className="mt-1 font-display text-lg font-bold">Quedan {daysLeft} días</p>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground md:max-w-3xl">
           Entrada: {LIGA_ENTRY_COST.toLocaleString("es")} KRONES. Eliges una sola sección y queda bloqueada hasta el final. Solo compite un tema nuevo publicado después de entrar. El ganador de cada sección recibe {LIGA_WINNER_PRIZE.toLocaleString("es")} KRONES.
         </p>
       </div>
 
-      <div className="mt-4 flex flex-col gap-3" role="group" aria-label="Secciones de La Liga">
+      <div className="mt-4 flex flex-col gap-3 md:grid md:grid-cols-3" role="group" aria-label="Secciones de La Liga">
         {SECTIONS.map((s) => {
           const isMine = active?.section === s.id;
           const spectator = !!active && !isMine;
@@ -214,7 +214,7 @@ function Liga() {
           </div>
         )}
 
-        <div className="mt-3 flex flex-col gap-2" aria-live="polite">
+        <div className="mt-3 flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3" aria-live="polite">
           {standings.length ? standings.map((e, i) => (
             <div key={e.uid} className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border bg-card p-3 ${e.uid === uid_ ? "border-primary/60" : "border-border"}`}>
               <span className="w-6 text-center font-display font-bold text-primary">{i + 1}</span>
@@ -224,7 +224,7 @@ function Liga() {
               </span>
               <span className="shrink-0 text-xs font-bold">{e.likes} 💚</span>
             </div>
-          )) : <p className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">Aún no hay temas compitiendo en {selectedSection.label}.</p>}
+          )) : <p className="rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground md:col-span-full">Aún no hay temas compitiendo en {selectedSection.label}.</p>}
         </div>
       </div>
 
@@ -279,9 +279,9 @@ function ChampionList({ items, songOf, nameOf, empty }: {
 }) {
   if (!items.length) return <p className="mt-2 rounded-2xl border border-border bg-card p-4 text-xs text-muted-foreground">{empty}</p>;
   return (
-    <div className="mt-2 grid grid-cols-3 gap-2">
+    <div className="mt-2 grid grid-cols-3 gap-2 md:gap-3">
       {items.map((c) => (
-        <div key={c.section} className="min-w-0 rounded-2xl border border-primary/40 bg-card p-3">
+        <div key={c.section} className="min-w-0 rounded-2xl border border-primary/40 bg-card p-3 md:p-4">
           <p className="text-[10px] font-bold uppercase tracking-widest text-primary">{SECTIONS.find((s) => s.id === c.section)?.label}</p>
           <p className="mt-1 truncate text-sm font-bold">{songOf(c.songId)?.title ?? "Tema"}</p>
           <p className="truncate text-xs text-muted-foreground">{nameOf(c.uid)}</p>
