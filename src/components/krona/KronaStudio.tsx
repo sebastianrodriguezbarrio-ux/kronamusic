@@ -231,12 +231,12 @@ export function KronaStudio() {
       // With the C++ engine every effect arrives in the re-prepared audio: never start the browser's own reverb or doubler meanwhile.
       const baked = nativeChains.current.has(id);
       chain?.apply(baked || nativeFullEngine() ? { ...t, fx: nativeResidual(t.fx), open: baked && nativeFullEngine() } : t);
-      if (tuneChanged || (value.fx && (nativeFxPlatform() || nativeChains.current.has(id)))) scheduleTuning(next);
+      if (tuneChanged || (value.fx && (nativeFxPlatform() || nativeChains.current.has(id)))) scheduleTuning(next, id);
       return;
     }
     void start(playPosition.current, false, next);
   };
-  function scheduleTuning(list: StudioTrack[]) {
+  function scheduleTuning(list: StudioTrack[], onlyId?: string) {
     const job = ++tuneJob.current, playback = generation.current;
     if (tuneTimer.current) clearTimeout(tuneTimer.current);
     // A newer knob position makes the running analysis useless: stop it instead of letting it finish.
@@ -246,7 +246,8 @@ export function KronaStudio() {
     tuneTimer.current = setTimeout(() => {
       void (async () => {
         try {
-          for (const t of audibleTracks(list)) {
+          const targets = onlyId ? audibleTracks(list).filter((t) => t.id === onlyId) : audibleTracks(list);
+          for (const t of targets) {
             const prepared = await preparedBuffer(t, abort.signal);
             const buffer = prepared?.buffer;
             if (!mounted.current || job !== tuneJob.current || playback !== generation.current) return;

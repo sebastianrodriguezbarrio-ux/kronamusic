@@ -41,7 +41,8 @@ public:
         const size_t tail = static_cast<size_t>(fxClamp(p[22], 0, rate * 6.0));
         const size_t total = frames + tail;
         try {
-            out.assign(total * 2, 0.f);
+            if (out.size() != total * 2) out.resize(total * 2);
+            std::fill(out.begin(), out.end(), 0.f);
             const double noiseAmount = count == PARAMS ? fxClamp(p[23], 0, 1) : 0;
             if (noiseAmount > 0 && noiseAmount != cleanedAmount) {
                 cleanedSrc = reduceNoise(src.data(), frames, channels, noiseAmount); cleanedAmount = noiseAmount;
@@ -51,9 +52,12 @@ public:
             const bool tuning = p[0] > 0 || p[1] != 0;
             if (tuning) {
                 // One voice in, one voice out: both sides get the same tuned voice.
-                std::vector<float> mono(frames);
-                for (size_t i = 0; i < frames; i++) mono[i] = channels == 2 ? cleaned[i * 2] / 2 + cleaned[i * 2 + 1] / 2 : cleaned[i];
-                if (!mapped) { map = analyzeVoice(mono.data(), frames, rate); mapped = true; }
+                if (!mapped) {
+                    mono.resize(frames);
+                    for (size_t i = 0; i < frames; i++) mono[i] = channels == 2 ? cleaned[i * 2] / 2 + cleaned[i * 2 + 1] / 2 : cleaned[i];
+                    map = analyzeVoice(mono.data(), frames, rate);
+                    mapped = true;
+                }
                 TuneSettings t; t.strength = p[0]; t.shift = p[1]; t.key = static_cast<int>(p[2]); t.scale = static_cast<int>(p[3]);
                 const std::vector<float> tuned = tuneVoice(mono.data(), frames, rate, t, map);
                 for (size_t i = 0; i < frames; i++) out[i * 2] = out[i * 2 + 1] = tuned[i];
@@ -78,7 +82,7 @@ public:
     }
     void clear() {
         id = -1; rate = 0; channels = 0; frames = 0; mapped = false;
-        std::vector<float>().swap(src); std::vector<float>().swap(out); std::vector<float>().swap(cleanedSrc); cleanedAmount = -1; map = VoiceMap();
+        std::vector<float>().swap(src); std::vector<float>().swap(out); std::vector<float>().swap(cleanedSrc); std::vector<float>().swap(mono); cleanedAmount = -1; mappedNoise = -1; map = VoiceMap();
     }
 private:
     int id = -1, rate = 0, channels = 0;
@@ -86,7 +90,7 @@ private:
     bool mapped = false;
     double mappedNoise = -1;
     double cleanedAmount = -1;
-    std::vector<float> cleanedSrc;
+    std::vector<float> cleanedSrc, mono;
     std::vector<float> src, out;
     VoiceMap map;
 };

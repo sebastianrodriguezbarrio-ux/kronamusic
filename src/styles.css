@@ -139,6 +139,8 @@
     background-color: oklch(0.1 0 0);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;

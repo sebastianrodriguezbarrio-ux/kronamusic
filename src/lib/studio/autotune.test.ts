@@ -52,6 +52,11 @@ describe("sin voz grave de fondo", () => {
     const level = (f: number) => { let re = 0, im = 0; for (let i = 8000; i < 36000; i++) { re += y[i]! * Math.cos(2 * Math.PI * f * i / sr); im += y[i]! * Math.sin(2 * Math.PI * f * i / sr); } return Math.hypot(re, im); };
     expect(level(110) / level(220)).toBeLessThan(0.05);
   });
+  it("ignora sibilancias de alta frecuencia sin convertirlas en notas falsas", () => {
+    const sr = 44100, buf = new Float32Array(2048);
+    for (let i = 0; i < buf.length; i++) buf[i] = 0.15 * Math.sin((2 * Math.PI * 4500 * i) / sr);
+    expect(detectPitch(buf, sr)).toBe(0);
+  });
 });
 
  describe("bordes de grano seguros", () => {

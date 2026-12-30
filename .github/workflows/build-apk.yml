@@ -162,6 +162,8 @@ jobs:
               if (webView != null) {
                 webView.setBackgroundColor(Color.parseColor("#0A0A0A"));
                 webView.getSettings().setTextZoom(100);
+                webView.getSettings().setUseWideViewPort(true);
+                webView.getSettings().setLoadWithOverviewMode(true);
               }
               bridge.addWebViewListener(new WebViewListener() {
                 @Override

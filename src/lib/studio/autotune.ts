@@ -1,4 +1,3 @@
-import * as Pitchfinder from "pitchfinder";
 /** Pure pitch helpers for the free Auto-Tune (tested in autotune.test.ts). */
 export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
 export type Scale = "cromatica" | "mayor" | "menor";
@@ -26,12 +25,49 @@ export function snapFrequency(freq: number, key = 0, scale: Scale = "cromatica")
   return 440 * 2 ** ((best - 69) / 12);
 }
 
-/** Autocorrelation pitch detection; returns 0 when no clear voice pitch. */
+/** Band-limited YIN pitch detection (75..900 Hz vocal range); returns 0 when no clear voice pitch. */
 export function detectPitch(buf: Float32Array, sampleRate: number): number {
   let rms = 0;
   for (let i = 0; i < buf.length; i++) rms += buf[i]! * buf[i]!;
   if (Math.sqrt(rms / buf.length) < 0.01) return 0;
-  return Pitchfinder.YIN({ sampleRate, threshold: 0.12 })(buf) ?? 0;
+  const len = buf.length >> 1;
+  const minTau = Math.max(2, Math.floor(sampleRate / 900));
+  const maxTau = Math.min(len - 1, Math.ceil(sampleRate / 75));
+  if (minTau >= maxTau) return 0;
+  const yin = new Float32Array(maxTau + 1);
+  for (let t = 1; t <= maxTau; t++) {
+    let acc = 0;
+    for (let i = 0; i < len; i++) {
+      const d = buf[i]! - buf[i + t]!;
+      acc = Math.fround(acc + d * d);
+    }
+    yin[t] = acc;
+  }
+  yin[0] = 1;
+  let running = 0;
+  for (let t = 1; t <= maxTau; t++) {
+    running += yin[t]!;
+    yin[t] = running > 0 ? Math.fround(yin[t]! * (t / running)) : 1;
+  }
+  const threshold = 0.14;
+  let tau = minTau;
+  for (; tau <= maxTau; tau++) {
+    if (yin[tau]! < threshold) {
+      while (tau + 1 <= maxTau && yin[tau + 1]! < yin[tau]!) tau++;
+      break;
+    }
+  }
+  if (tau > maxTau || !(yin[tau]! < threshold) || 1 - yin[tau]! < 0.1) return 0;
+  const x0 = tau - 1, x2 = tau + 1 <= maxTau ? tau + 1 : tau;
+  let better: number;
+  if (x2 === tau) better = yin[tau]! <= yin[x0]! ? tau : x0;
+  else {
+    const s0 = yin[x0]!, s1 = yin[tau]!, s2 = yin[x2]!;
+    const denom = 2 * (2 * s1 - s2 - s0);
+    better = denom !== 0 ? tau + (s2 - s0) / denom : tau;
+  }
+  const hz = sampleRate / better;
+  return Number.isFinite(hz) && hz >= 75 && hz <= 900 ? hz : 0;
 }
 
 const tuneCache = new WeakMap<Float32Array, Map<string, Float32Array>>();
@@ -42,35 +78,46 @@ export interface VoiceMap { med: Float32Array; marks: Int32Array }
 const SIZE = 2048, HOP = 512;
 const frameFreq = (med: Float32Array, pos: number) => {
   const v = med[Math.max(0, Math.min(med.length - 1, Math.round((pos - SIZE / 2) / HOP)))] ?? 0;
-  return v >= 70 && v <= 1000 ? v : 0;
+  return v >= 75 && v <= 900 ? v : 0;
 };
 export function analyzeVoice(input: Float32Array, sampleRate: number): VoiceMap {
   const size = SIZE, hop = HOP, dec = 4;
   const frames = Math.max(0, Math.floor((input.length - size) / hop) + 1);
-  // 1) detect pitch on decimated frames (16x cheaper)
+  // 1) detect pitch on anti-aliased decimated frames (vocal band 75..900 Hz)
   const small = new Float32Array(size / dec);
   const raw = new Float32Array(frames);
   for (let f = 0; f < frames; f++) {
     const start = f * hop;
-    for (let i = 0; i < small.length; i++) small[i] = input[start + i * dec]!;
+    for (let i = 0; i < small.length; i++) {
+      const base = start + i * dec;
+      small[i] = 0.25 * (input[base]! + input[base + 1]! + input[base + 2]! + input[base + 3]!);
+    }
     raw[f] = detectPitch(small, sampleRate / dec);
   }
-  // 2) median filter removes glitches; a wider median folds octave errors back
+  // 2) median filter + 1-2 frame dropout bridging inside sustained vowels; wider median folds octave errors back
   // (a frame read one octave low is what made a deep "shadow voice").
   const near = new Float32Array(frames), med = new Float32Array(frames);
   for (let f = 0; f < frames; f++) {
     const w: number[] = [];
     for (let k = f - 2; k <= f + 2; k++) if (k >= 0 && k < frames && raw[k]! > 0) w.push(raw[k]!);
-    near[f] = raw[f]! > 0 && w.length ? w.sort((a, b) => a - b)[w.length >> 1]! : 0;
+    if (raw[f]! > 0 && w.length) {
+      near[f] = w.sort((a, b) => a - b)[w.length >> 1]!;
+    } else {
+      const left = f > 0 && raw[f - 1]! > 0 ? raw[f - 1]! : f > 1 && raw[f - 2]! > 0 ? raw[f - 2]! : 0;
+      const right = f + 1 < frames && raw[f + 1]! > 0 ? raw[f + 1]! : f + 2 < frames && raw[f + 2]! > 0 ? raw[f + 2]! : 0;
+      near[f] = left > 0 && right > 0 && Math.max(left, right) / Math.min(left, right) < 1.35 ? 0.5 * (left + right) : 0;
+    }
   }
   for (let f = 0; f < frames; f++) {
     let v = near[f]!;
     if (v > 0) {
       const w: number[] = [];
       for (let k = Math.max(0, f - 30); k <= Math.min(frames - 1, f + 30); k++) if (near[k]! > 0) w.push(near[k]!);
-      const ref = w.sort((a, b) => a - b)[w.length >> 1]!;
-      while (v < ref * 0.62) v *= 2;
-      while (v > ref * 1.62) v /= 2;
+      if (w.length >= 3) {
+        const ref = w.sort((a, b) => a - b)[w.length >> 1]!;
+        while (v < ref * 0.6) v *= 2;
+        while (v > ref * 1.68) v /= 2;
+      }
     }
     med[f] = v;
   }
@@ -143,8 +190,17 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
   for (let i = out.length - 1; i >= 0; i--) { env += (Math.min(w[i]!, voiced(i)) - env) / glide; w[i] = Math.min(w[i]!, Math.max(env, 0)); }
   for (let i = 0; i < out.length; i++) {
     // Sparse grain edges must not amplify tiny residual weights into metallic bursts.
-    const tuned = out[i]! / Math.max(norm[i]!, 1);
+    const tuned = out[i]! / Math.max(norm[i]!, 0.5);
     out[i] = tuned * w[i]! + input[i]! * (1 - w[i]!);
+  }
+  // 5) Gentle 65 Hz DC/sub-bass blocker on tuned output so PSOLA never adds low-end rumble.
+  const hp = Math.exp((-2 * Math.PI * 65) / sampleRate);
+  let prevIn = 0, prevOut = 0;
+  for (let i = 0; i < out.length; i++) {
+    const x = out[i]!;
+    const y = hp * (prevOut + x - prevIn);
+    prevIn = x; prevOut = y;
+    out[i] = y * w[i]! + x * (1 - w[i]!);
   }
   let m = tuneCache.get(input);
   if (!m) { m = new Map(); tuneCache.set(input, m); }

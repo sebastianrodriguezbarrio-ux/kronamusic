@@ -20,42 +20,46 @@ const int SIZE = 2048, HOP = 512, DEC = 4;
 const double PI = 3.14159265358979323846;
 inline double jsRound(double x) { return std::floor(x + 0.5); }
 
-/** YIN as in the web detector: 32-bit accumulators on purpose, to land on the same pitch. */
+/** Band-limited YIN (75..900 Hz vocal range), matching src/lib/studio/autotune.ts step for step. */
 inline double detectPitch(const float* buf, int n, double rate, std::vector<float>& yin) {
     double power = 0;
     for (int i = 0; i < n; i++) power += static_cast<double>(buf[i]) * buf[i];
     if (std::sqrt(power / n) < 0.01) return 0;
-    int size = 1; while (size < n) size *= 2; size /= 2;
-    const int len = size / 2;
-    if (len < 3) return 0;
-    yin.assign(static_cast<size_t>(len), 0.f);
-    for (int t = 1; t < len; t++) {
+    const int len = n >> 1;
+    const int minTau = std::max(2, static_cast<int>(std::floor(rate / 900.0)));
+    const int maxTau = std::min(len - 1, static_cast<int>(std::ceil(rate / 75.0)));
+    if (minTau >= maxTau) return 0;
+    yin.assign(static_cast<size_t>(maxTau + 1), 0.f);
+    for (int t = 1; t <= maxTau; t++) {
         float acc = 0;
         for (int i = 0; i < len; i++) { const double d = static_cast<double>(buf[i]) - buf[i + t]; acc = static_cast<float>(acc + d * d); }
         yin[t] = acc;
     }
-    yin[0] = 1; yin[1] = 1;
+    yin[0] = 1;
     double running = 0;
-    for (int t = 1; t < len; t++) { running += yin[t]; yin[t] = static_cast<float>(yin[t] * (t / running)); }
-    const double threshold = 0.12;
-    int tau = 2;
-    for (; tau < len; tau++) {
-        if (yin[tau] < threshold) { while (tau + 1 < len && yin[tau + 1] < yin[tau]) tau++; break; }
+    for (int t = 1; t <= maxTau; t++) { running += yin[t]; yin[t] = running > 0 ? static_cast<float>(yin[t] * (t / running)) : 1.f; }
+    const double threshold = 0.14;
+    int tau = minTau;
+    for (; tau <= maxTau; tau++) {
+        if (yin[tau] < threshold) { while (tau + 1 <= maxTau && yin[tau + 1] < yin[tau]) tau++; break; }
     }
-    if (tau == len || !(yin[tau] < threshold)) return 0;
-    if (1.0 - yin[tau] < 0.1) return 0;
-    const int x0 = tau - 1, x2 = tau + 1 < len ? tau + 1 : tau;
+    if (tau > maxTau || !(yin[tau] < threshold) || 1.0 - yin[tau] < 0.1) return 0;
+    const int x0 = tau - 1, x2 = tau + 1 <= maxTau ? tau + 1 : tau;
     double better;
     if (x2 == tau) better = yin[tau] <= yin[x0] ? tau : x0;
-    else { const double s0 = yin[x0], s1 = yin[tau], s2 = yin[x2]; better = tau + (s2 - s0) / (2 * (2 * s1 - s2 - s0)); }
+    else {
+        const double s0 = yin[x0], s1 = yin[tau], s2 = yin[x2];
+        const double denom = 2 * (2 * s1 - s2 - s0);
+        better = denom != 0 ? tau + (s2 - s0) / denom : tau;
+    }
     const double hz = rate / better;
-    return std::isfinite(hz) ? hz : 0;
+    return std::isfinite(hz) && hz >= 75.0 && hz <= 900.0 ? hz : 0;
 }
 inline double frameFreq(const std::vector<float>& med, double pos) {
     if (med.empty()) return 0;
     const double at = std::max(0.0, std::min(static_cast<double>(med.size() - 1), jsRound((pos - SIZE / 2) / HOP)));
     const double v = med[static_cast<size_t>(at)];
-    return v >= 70 && v <= 1000 ? v : 0;
+    return v >= 75 && v <= 900 ? v : 0;
 }
 inline double snapFrequency(double freq, int key, int scale) {
     static const int CHROMATIC[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, MAJOR[] = {0, 2, 4, 5, 7, 9, 11}, MINOR[] = {0, 2, 3, 5, 7, 8, 10};
@@ -83,25 +87,39 @@ inline VoiceMap analyzeVoice(const float* input, size_t n, int rate) {
     map.med.assign(static_cast<size_t>(frames), 0.f);
     for (long f = 0; f < frames; f++) {
         const size_t start = static_cast<size_t>(f) * HOP;
-        for (size_t i = 0; i < small.size(); i++) small[i] = input[start + i * DEC];
+        for (size_t i = 0; i < small.size(); i++) {
+            const size_t base = start + i * DEC;
+            small[i] = static_cast<float>(0.25 * (static_cast<double>(input[base]) + input[base + 1] + input[base + 2] + input[base + 3]));
+        }
         raw[static_cast<size_t>(f)] = static_cast<float>(detectPitch(small.data(), static_cast<int>(small.size()), static_cast<double>(rate) / DEC, yin));
     }
     std::vector<double> w;
     for (long f = 0; f < frames; f++) {
         w.clear();
         for (long k = f - 2; k <= f + 2; k++) if (k >= 0 && k < frames && raw[static_cast<size_t>(k)] > 0) w.push_back(raw[static_cast<size_t>(k)]);
-        std::sort(w.begin(), w.end());
-        near[static_cast<size_t>(f)] = raw[static_cast<size_t>(f)] > 0 && !w.empty() ? static_cast<float>(w[w.size() >> 1]) : 0.f;
+        if (raw[static_cast<size_t>(f)] > 0 && !w.empty()) {
+            std::sort(w.begin(), w.end());
+            near[static_cast<size_t>(f)] = static_cast<float>(w[w.size() >> 1]);
+        } else {
+            const double left = f > 0 && raw[static_cast<size_t>(f - 1)] > 0 ? raw[static_cast<size_t>(f - 1)]
+                : f > 1 && raw[static_cast<size_t>(f - 2)] > 0 ? raw[static_cast<size_t>(f - 2)] : 0.0;
+            const double right = f + 1 < frames && raw[static_cast<size_t>(f + 1)] > 0 ? raw[static_cast<size_t>(f + 1)]
+                : f + 2 < frames && raw[static_cast<size_t>(f + 2)] > 0 ? raw[static_cast<size_t>(f + 2)] : 0.0;
+            near[static_cast<size_t>(f)] = left > 0 && right > 0 && std::max(left, right) / std::min(left, right) < 1.35
+                ? static_cast<float>(0.5 * (left + right)) : 0.f;
+        }
     }
     for (long f = 0; f < frames; f++) {
         double v = near[static_cast<size_t>(f)];
         if (v > 0) {
             w.clear();
             for (long k = std::max(0L, f - 30); k <= std::min(frames - 1, f + 30); k++) if (near[static_cast<size_t>(k)] > 0) w.push_back(near[static_cast<size_t>(k)]);
-            std::sort(w.begin(), w.end());
-            const double ref = w[w.size() >> 1];
-            while (v < ref * 0.62) v *= 2;
-            while (v > ref * 1.62) v /= 2;
+            if (w.size() >= 3) {
+                std::sort(w.begin(), w.end());
+                const double ref = w[w.size() >> 1];
+                while (v < ref * 0.6) v *= 2;
+                while (v > ref * 1.68) v /= 2;
+            }
         }
         map.med[static_cast<size_t>(f)] = static_cast<float>(v);
     }
@@ -171,8 +189,17 @@ inline std::vector<float> tuneVoice(const float* input, size_t n, int rate, cons
         weightAt[i] = static_cast<float>(std::min(static_cast<double>(weightAt[i]), std::max(env, 0.0)));
     }
     for (size_t i = 0; i < n; i++) {
-        const double tuned = out[i] / std::max(static_cast<double>(norm[i]), 1.0), w = weightAt[i];
+        const double tuned = out[i] / std::max(static_cast<double>(norm[i]), 0.5), w = weightAt[i];
         out[i] = static_cast<float>(tuned * w + input[i] * (1 - w));
+    }
+    // Gentle 65 Hz DC/sub-bass blocker on tuned output so PSOLA never adds low-end rumble.
+    const double hp = std::exp((-2.0 * PI * 65.0) / rate);
+    double prevIn = 0, prevOut = 0;
+    for (size_t i = 0; i < n; i++) {
+        const double x = out[i], w = weightAt[i];
+        const double y = hp * (prevOut + x - prevIn);
+        prevIn = x; prevOut = y;
+        out[i] = static_cast<float>(y * w + x * (1.0 - w));
     }
     return out;
 }
