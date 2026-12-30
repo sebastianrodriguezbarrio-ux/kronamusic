@@ -2,7 +2,7 @@ import { Notifications } from "./Notifications";
 import { WelcomeSheet } from "./WelcomeSheet";
 import { OfflineNotice } from "./OfflineNotice";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Crown, Flame, Medal, MessageCircle, Mic, Pause, Play, Plus, Trophy, Users, X, Heart, Headphones } from "lucide-react";
+import { Crown, Flame, Medal, MessageCircle, Mic, Pause, Play, Trophy, Users, X, Heart, Headphones } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { formatCount, formatTime, ME_ID } from "@/lib/krona/data";
@@ -149,7 +149,7 @@ function Header() {
 }
 
 function BottomNav({ pathname }: { pathname: string }) {
-  const { chats, artist, setStudioOpen } = useKrona();
+  const { chats, artist } = useKrona();
   const unread = chats.reduce((n, c) => n + c.unread, 0);
   const me = artist(ME_ID);
   const tabs = [
@@ -165,28 +165,11 @@ function BottomNav({ pathname }: { pathname: string }) {
 
   return (
     <nav className="glass z-20 shrink-0 border-t border-border pb-[max(env(safe-area-inset-bottom),3rem)]">
-      <ul className="grid grid-cols-9">
-        {tabs.map((t, i) => {
+      <ul className="grid grid-cols-8">
+        {tabs.map((t) => {
           const active = t.to === "/" ? pathname === "/" : pathname.startsWith(t.to);
           const Icon = t.icon;
-          const plus =
-            i === 4 ? (
-              <li key="plus" className="flex items-center justify-center">
-                <button
-                  type="button"
-                  onClick={() => setStudioOpen(true)}
-                  aria-label="Lanzamiento"
-                  className="pressable flex h-16 w-full min-w-0 flex-col items-center justify-center gap-1 text-[9px] font-bold text-primary"
-                >
-                  <span className="glow flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                    <Plus className="size-5" strokeWidth={3} />
-                  </span>
-                  <span className="h-6 w-full overflow-hidden font-sans text-center text-[7px] leading-3">Lanzamiento</span>
-                </button>
-              </li>
-            ) : null;
-          return [
-            plus,
+          return (
             <li key={t.to}>
               <Link
                 to={t.to}
@@ -220,8 +203,8 @@ function BottomNav({ pathname }: { pathname: string }) {
                 </span>
                 <span className="flex h-6 w-full items-start justify-center overflow-hidden font-sans text-center text-[8px] leading-3">{t.label}</span>
               </Link>
-            </li>,
-          ];
+            </li>
+          );
         })}
       </ul>
     </nav>
