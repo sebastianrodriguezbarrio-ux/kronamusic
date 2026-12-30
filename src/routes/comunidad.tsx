@@ -54,7 +54,7 @@ function Comunidad() {
   const { communityTab, setCommunityTab, socialError } = useKrona();
   const [searching, setSearching] = useState(false);
   return (
-    <div className="no-scrollbar h-full overflow-y-auto px-4 pb-6">
+    <div className="no-scrollbar h-full overflow-y-auto px-4 pb-6 md:px-6 xl:mx-auto xl:max-w-6xl">
       <div className="flex items-center justify-between">
         <ScreenTitle>Comunidad</ScreenTitle>
         <button
@@ -73,7 +73,7 @@ function Comunidad() {
       )}
       <UserSearchSheet open={searching} onClose={() => setSearching(false)} />
       <Segmented
-        className="mt-4"
+        className="mt-4 md:max-w-md"
         value={communityTab}
         onChange={setCommunityTab}
         options={[
@@ -100,7 +100,7 @@ function Clanes() {
   return (
     <div className="space-y-4">
       {mine && (
-        <div className="relative overflow-hidden rounded-3xl border border-primary/50 bg-card p-4">
+        <div className="relative overflow-hidden rounded-3xl border border-primary/50 bg-card p-4 md:p-5">
           <div className="absolute -top-16 -right-16 size-40 rounded-full bg-primary/15 blur-3xl" />
           <p className="relative text-[10px] font-black uppercase tracking-widest text-primary">
             Tu clan
@@ -168,7 +168,7 @@ function Clanes() {
         </KButton>
       </div>
 
-      <ul className="space-y-2">
+      <ul className="space-y-2 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 xl:grid-cols-3">
         {sorted.map((c, i) => {
           const count = members(c);
           const full = count >= CLAN_MAX_MEMBERS;
@@ -419,11 +419,14 @@ function Colaboraciones() {
           Aún no hay colaboraciones publicadas.
         </p>
       )}
-      <ul className="space-y-3">
+      <ul className="space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 xl:grid-cols-3">
         {list.map((p) => {
           const a = artist(p.authorId);
           return (
-            <li key={p.id} className="animate-fade rounded-2xl border border-border bg-card p-4">
+            <li
+              key={p.id}
+              className="animate-fade flex flex-col rounded-2xl border border-border bg-card p-4"
+            >
               <div className="flex justify-end"><SafetyActions id={p.id} owner={p.authorId} label={`Publicación de ${a.name}`} /></div>
               <div className="flex items-center gap-3">
                 <KAvatar artist={a} size={40} />
@@ -459,7 +462,7 @@ function Colaboraciones() {
                 )}
               </div>
               <p className="mt-2.5 text-sm leading-relaxed text-foreground/90">{p.text}</p>
-              <div className="mt-3 flex items-center justify-between">
+              <div className="mt-auto flex items-center justify-between pt-3">
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   <MessageCircle className="size-3.5" /> {p.replies} respuestas
                 </span>
