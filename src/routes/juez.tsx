@@ -48,18 +48,18 @@ function Juez() {
   const entries = board.entries.filter((e) => song(e.songId));
 
   return (
-    <div className="no-scrollbar h-full overflow-y-auto px-4 pb-6">
+    <div className="no-scrollbar h-full overflow-y-auto px-4 pb-6 md:px-6 xl:mx-auto xl:max-w-6xl">
       <ScreenTitle>
         <span className="inline-flex items-center gap-2">
           <Crown className="size-6 text-primary" /> Juez por juez
         </span>
       </ScreenTitle>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground md:max-w-2xl">
         Escucha un tema y dale like: el tema gana 1 <JuezHeart /> y tú ganas {JUEZ_LIKER_HEARTS} <JuezHeart />. Después
         puedes dejar un comentario y ganas {JUEZ_COMMENTER_HEARTS} <JuezHeart /> más. Un like por tema.
       </p>
 
-      <section className="mt-4 border-y border-primary/40 py-4">
+      <section className="mt-4 border-y border-primary/40 py-4 md:rounded-2xl md:border md:bg-card md:px-5">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-bold">Tus corazones</p>
@@ -79,7 +79,7 @@ function Juez() {
         <p className="mt-1 text-xs text-primary">+{JUEZ_OWNER_LIKE_REWARD} KRONES al dueño por cada like</p>
         <KButton
           variant="outline"
-          className="mt-3 w-full"
+          className="mt-3 w-full md:w-auto"
           disabled={!mySongs.length || myHearts < 1}
           onClick={() => { setInjectSong(mySongs[0]?.id ?? null); setAmount(Math.min(myHearts, 1)); setInjecting(true); }}
         >
@@ -90,9 +90,9 @@ function Juez() {
         )}
       </section>
 
-      <ul className="mt-4 space-y-3">
+      <ul className="mt-4 space-y-3 md:grid md:grid-cols-2 md:gap-3 md:space-y-0 xl:grid-cols-3">
         {entries.length === 0 && (
-          <li className="rounded-2xl border border-border bg-card p-4 text-center text-sm text-muted-foreground">
+          <li className="rounded-2xl border border-border bg-card p-4 text-center text-sm text-muted-foreground md:col-span-full">
             Todavía no hay temas. ¡Sé el primero en subir el tuyo!
           </li>
         )}
@@ -108,7 +108,7 @@ function Juez() {
           const commented = comments.some((c) => c.from === uid);
           const active = player.songId === s.id;
           return (
-            <li key={e.uid} className="rounded-2xl border border-border bg-card p-3">
+            <li key={e.uid} className="flex flex-col rounded-2xl border border-border bg-card p-3">
               <div className="mb-2 flex justify-end"><SafetyActions id={s.id} owner={ownerId(e.uid)} label={s.title} /></div>
               <div className="flex items-center gap-3">
                 <button
@@ -164,7 +164,7 @@ function Juez() {
                 </ul>
               )}
               {liked && !commented && contactAllowed && (
-                <KButton size="sm" variant="ghost" className="mt-2" onClick={() => { setCommentFor(s.id); setText(""); }}>
+                <KButton size="sm" variant="ghost" className="mt-auto self-start pt-2" onClick={() => { setCommentFor(s.id); setText(""); }}>
                   <MessageCircle className="size-4" /> Comentar (+{JUEZ_COMMENTER_HEARTS} <JuezHeart />)
                 </KButton>
               )}
