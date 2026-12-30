@@ -17,6 +17,17 @@ import { StudioExpress } from "./StudioExpress";
 import { Coin, KAvatar } from "./ui";
 import { ApkDownloadLink } from "./AndroidUpdate";
 
+const NAV_TABS = [
+  { to: "/", label: "Arena", icon: Flame },
+  { to: "/rankings", label: "Rankings", icon: Trophy },
+  { to: "/juez", label: "Juez", icon: Crown },
+  { to: "/liga", label: "Liga", icon: Medal },
+  { to: "/comunidad", label: "Comunidad", icon: Users },
+  { to: "/estudio", label: "Estudio", icon: Mic },
+  { to: "/mensajes", label: "Mensajes", icon: MessageCircle },
+  { to: "/perfil", label: "Perfil", icon: null },
+] as const;
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { setOverlay, user } = useKrona();
@@ -29,7 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (locked)
     return (
       <div className="stage flex min-h-dvh items-center justify-center md:p-6">
-        <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background md:h-[min(880px,calc(100dvh-48px))] md:max-w-[400px] md:rounded-[44px] md:border md:border-border-strong md:phone-shadow">
+        <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background md:h-[min(880px,calc(100dvh-48px))] md:max-w-[440px] md:rounded-[32px] md:border md:border-border-strong md:phone-shadow">
           <OfflineNotice />
           <div className="z-30 flex shrink-0 justify-end bg-background px-4 pt-[max(env(safe-area-inset-top),1rem)] md:contents">
             <ApkDownloadLink className="md:fixed md:right-6 md:top-6" />
@@ -45,18 +56,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
 
   return (
-    <div className="stage flex min-h-dvh items-center justify-center md:p-6">
-      <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-background md:h-[min(880px,calc(100dvh-48px))] md:max-w-[400px] md:rounded-[44px] md:border md:border-border-strong md:phone-shadow">
-        <ProfileViewerProvider>
-        <OfflineNotice />
-        {!inConversation && <Header />}
-        <main className="relative min-h-0 flex-1 overflow-hidden">
-          <div key={pathname} className="animate-screen h-full">
-            {children}
-          </div>
-        </main>
-        {!inConversation && <MiniPlayer />}
-        {!inConversation && <BottomNav pathname={pathname} />}
+    <div className="relative flex h-dvh w-full overflow-hidden bg-background">
+      <ProfileViewerProvider>
+        <SideNav pathname={pathname} />
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <OfflineNotice />
+          {!inConversation && <Header />}
+          <main className="relative min-h-0 flex-1 overflow-hidden">
+            <div key={pathname} className="animate-screen h-full">
+              {children}
+            </div>
+          </main>
+          {!inConversation && <MiniPlayer />}
+          {!inConversation && <BottomNav pathname={pathname} />}
+        </div>
         <Toasts />
         <StudioExpress />
         <VerifiedSheet />
@@ -65,12 +78,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <WalletSheet />
         <AdPlayer />
         <AuthSheet />
-        </ProfileViewerProvider>
-        <div
-          ref={setOverlay}
-          className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto"
-        />
-      </div>
+      </ProfileViewerProvider>
+      <div
+        ref={setOverlay}
+        className="pointer-events-none absolute inset-0 z-50 *:pointer-events-auto"
+      />
     </div>
   );
 }
@@ -123,14 +135,14 @@ function useTabSwitchAds(pathname: string) {
 function Header() {
   const { krones, setWalletOpen } = useKrona();
   return (
-    <header className="z-20 flex shrink-0 items-center justify-between px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2">
-      <Link to="/" className="flex items-center gap-1.5" aria-label="KRONA inicio">
+    <header className="z-20 flex shrink-0 items-center justify-between px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2 md:border-b md:border-border md:px-6 md:py-3">
+      <Link to="/" className="flex items-center gap-1.5 md:hidden" aria-label="KRONA inicio">
         <span className="font-display text-[22px] font-black tracking-tight">
           KR<span className="text-primary text-glow">O</span>NA
         </span>
       </Link>
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-        <ApkDownloadLink className="md:fixed md:right-6 md:top-6" />
+        <ApkDownloadLink />
         <button
           type="button"
           onClick={() => setWalletOpen(true)}
@@ -148,25 +160,73 @@ function Header() {
   );
 }
 
+function SideNav({ pathname }: { pathname: string }) {
+  const { chats, artist } = useKrona();
+  const unread = chats.reduce((n, c) => n + c.unread, 0);
+  const me = artist(ME_ID);
+
+  return (
+    <aside className="hidden md:flex md:w-[220px] md:shrink-0 md:flex-col md:border-r md:border-border md:bg-card/60">
+      <div className="flex h-16 shrink-0 items-center px-5">
+        <Link to="/" className="flex items-center gap-1.5" aria-label="KRONA inicio">
+          <span className="font-display text-[22px] font-black tracking-tight">
+            KR<span className="text-primary text-glow">O</span>NA
+          </span>
+        </Link>
+      </div>
+      <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-2" aria-label="Navegación principal">
+        <ul className="flex flex-col gap-1">
+          {NAV_TABS.map((t) => {
+            const active = t.to === "/" ? pathname === "/" : pathname.startsWith(t.to);
+            const Icon = t.icon;
+            return (
+              <li key={t.to}>
+                <Link
+                  to={t.to}
+                  aria-label={t.label}
+                  className={cn(
+                    "pressable flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold transition-colors",
+                    active
+                      ? "bg-primary/15 text-primary"
+                      : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
+                  )}
+                >
+                  <span className="relative shrink-0">
+                    {Icon ? (
+                      <Icon className="size-5" strokeWidth={active ? 2.5 : 2} />
+                    ) : (
+                      <KAvatar
+                        artist={me}
+                        size={20}
+                        className={cn(active && "ring-2 ring-primary")}
+                      />
+                    )}
+                    {t.to === "/mensajes" && unread > 0 && (
+                      <span className="absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-black text-primary-foreground">
+                        {unread}
+                      </span>
+                    )}
+                  </span>
+                  <span className="truncate">{t.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </aside>
+  );
+}
+
 function BottomNav({ pathname }: { pathname: string }) {
   const { chats, artist } = useKrona();
   const unread = chats.reduce((n, c) => n + c.unread, 0);
   const me = artist(ME_ID);
-  const tabs = [
-    { to: "/", label: "Arena", icon: Flame },
-    { to: "/rankings", label: "Rankings", icon: Trophy },
-    { to: "/juez", label: "Juez", icon: Crown },
-    { to: "/liga", label: "Liga", icon: Medal },
-    { to: "/comunidad", label: "Comunidad", icon: Users },
-    { to: "/estudio", label: "Estudio", icon: Mic },
-    { to: "/mensajes", label: "Mensajes", icon: MessageCircle },
-    { to: "/perfil", label: "Perfil", icon: null },
-  ] as const;
 
   return (
-    <nav className="glass z-20 shrink-0 border-t border-border pb-[max(env(safe-area-inset-bottom),3rem)]">
+    <nav className="glass z-20 shrink-0 border-t border-border pb-[max(env(safe-area-inset-bottom),3rem)] md:hidden">
       <ul className="grid grid-cols-8">
-        {tabs.map((t) => {
+        {NAV_TABS.map((t) => {
           const active = t.to === "/" ? pathname === "/" : pathname.startsWith(t.to);
           const Icon = t.icon;
           return (
@@ -221,7 +281,7 @@ function MiniPlayer() {
   const offset = mode === "snippet" ? s.snippetStart : 0;
 
   return (
-    <div className="animate-sheet z-10 shrink-0 px-2 pb-2">
+    <div className="animate-sheet z-10 shrink-0 px-2 pb-2 md:mx-auto md:w-full md:max-w-3xl md:px-4 md:pb-3">
       <div className="overflow-hidden rounded-2xl border border-border-strong bg-elevated">
         <div
           className="group relative h-1.5 cursor-pointer bg-foreground/10"
