@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Search, Trash2 } from "lucide-react";
+import { MessageCircle, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { ClanBadge, inputClass, KAvatar, ScreenTitle } from "@/components/krona/ui";
@@ -34,23 +34,34 @@ function Mensajes() {
   );
 
   return (
-    <div className="no-scrollbar h-full overflow-y-auto px-4 pb-6">
-      <ScreenTitle>Mensajes</ScreenTitle>
-      <div className="relative mt-4">
-        <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          className={cn(inputClass, "rounded-full pl-10")}
-          placeholder="Buscar chats"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          aria-label="Buscar chats"
-        />
+    <div className="flex h-full overflow-hidden">
+      <div className="no-scrollbar h-full w-full overflow-y-auto px-4 pb-6 md:w-[340px] md:shrink-0 md:border-r md:border-border">
+        <ScreenTitle>Mensajes</ScreenTitle>
+        <div className="relative mt-4">
+          <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            className={cn(inputClass, "rounded-full pl-10")}
+            placeholder="Buscar chats"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            aria-label="Buscar chats"
+          />
+        </div>
+        <ul className="mt-4 space-y-1">
+          {sorted.map((c) => (
+            <ChatRow key={c.id} chat={c} query={q} />
+          ))}
+        </ul>
       </div>
-      <ul className="mt-4 space-y-1">
-        {sorted.map((c) => (
-          <ChatRow key={c.id} chat={c} query={q} />
-        ))}
-      </ul>
+      <div className="hidden min-w-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center md:flex">
+        <div className="flex size-16 items-center justify-center rounded-full bg-card text-muted-foreground">
+          <MessageCircle className="size-8" />
+        </div>
+        <p className="font-display text-lg font-bold">Elige una conversación</p>
+        <p className="max-w-xs text-sm text-muted-foreground">
+          Selecciona un chat de la lista para ver tus mensajes sin salir de esta pantalla.
+        </p>
+      </div>
     </div>
   );
 }
