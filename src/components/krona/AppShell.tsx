@@ -33,6 +33,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { setOverlay, user } = useKrona();
   const locked = import.meta.env.MODE !== "test" && !user;
   const inConversation = /^\/mensajes\/.+/.test(pathname);
+  const inStudio = pathname === "/estudio" || pathname.startsWith("/estudio/");
+  const immersive = inConversation || inStudio;
   useTabSwitchAds(pathname);
   useStartupPermissions();
   useLoginStreak(!!user);
@@ -58,17 +60,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex h-dvh w-full overflow-hidden bg-background">
       <ProfileViewerProvider>
-        <SideNav pathname={pathname} />
+        {!inStudio && <SideNav pathname={pathname} />}
+        {inStudio && <QuietPlayer />}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <OfflineNotice />
-          {!inConversation && <Header />}
+          {!immersive && <Header />}
           <main className="relative min-h-0 flex-1 overflow-hidden">
             <div key={pathname} className="animate-screen h-full">
               {children}
             </div>
           </main>
-          {!inConversation && <MiniPlayer />}
-          {!inConversation && <BottomNav pathname={pathname} />}
+          {!immersive && <MiniPlayer />}
+          {!immersive && <BottomNav pathname={pathname} />}
         </div>
         <Toasts />
         <StudioExpress />
@@ -269,6 +272,17 @@ function BottomNav({ pathname }: { pathname: string }) {
       </ul>
     </nav>
   );
+}
+
+/** The studio takes the whole screen, so a song left playing is closed on entry. */
+function QuietPlayer() {
+  const { songId, close } = usePlayer();
+  const open = useRef(songId);
+  open.current = songId;
+  useEffect(() => {
+    if (open.current) close();
+  }, [close]);
+  return null;
 }
 
 function MiniPlayer() {

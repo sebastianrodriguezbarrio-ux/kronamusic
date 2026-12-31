@@ -434,10 +434,16 @@ type RecommendationTrack = {
   boostedAt?: number | undefined; createdAt?: number | undefined;
 };
 
-/** Rank existing songs from this listener's real plays, not other accounts' likes. */
+/**
+ * Rank existing songs from this listener's real plays, not other accounts' likes.
+ * Order: active promotions, then songs uploaded after `since` (the listener's last
+ * visit, newest first), then the rest by taste.
+ */
 export function recommendFeed<T extends RecommendationTrack>(
   candidates: T[], catalog: readonly RecommendationTrack[], listener: ListenerMetrics | null, now: number,
+  since?: number | null,
 ): T[] {
+  const fresh = (track: T) => (since && (track.createdAt ?? 0) > since ? track.createdAt ?? 0 : 0);
   const genres = new Map<Genre, number>();
   const artists = new Map<string, number>();
   for (const track of catalog) {
@@ -454,7 +460,7 @@ export function recommendFeed<T extends RecommendationTrack>(
     .map((track, index) => ({ track, index, score: score(track) }))
     .sort((a, b) => {
       const promotion = boostWaitMs(b.track.boostedAt, now) - boostWaitMs(a.track.boostedAt, now);
-      return promotion || b.score - a.score || a.index - b.index;
+      return promotion || fresh(b.track) - fresh(a.track) || b.score - a.score || a.index - b.index;
     })
     .map(({ track }) => track);
 }

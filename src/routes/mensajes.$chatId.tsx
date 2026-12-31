@@ -1,10 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronLeft, SendHorizontal, UserRoundX } from "lucide-react";
+import { ChevronLeft, Search, SendHorizontal, Trash2, UserRoundX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useChatMeta } from "@/components/krona/chat-meta";
-import { ClanBadge, inputClass, KAvatar, KButton } from "@/components/krona/ui";
+import { ClanBadge, inputClass, KAvatar, KButton, ScreenTitle } from "@/components/krona/ui";
 import { artistOnline, OnlineDot, ProfileTap } from "@/components/krona/social-ui";
+import type { Chat } from "@/lib/krona/data";
 import { CLAN_MAX_MEMBERS } from "@/lib/krona/rules";
 import { useKrona } from "@/lib/krona/store";
 import { cn } from "@/lib/utils";
@@ -30,24 +31,129 @@ function Conversation() {
   const { chats, interactionBlocked } = useKrona();
   const chat = chats.find((c) => c.id === chatId);
   const blockedOwner = chatId.startsWith("dm-") ? chatId.slice(3) : "";
-  if (!chat) {
-    const unavailable = interactionBlocked.has(blockedOwner);
-    return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
-        {unavailable && <UserRoundX className="size-10 text-muted-foreground" />}
-        <p className={unavailable ? "font-display text-lg font-bold" : "text-sm text-muted-foreground"}>
-          {unavailable ? "Usuario no encontrado" : "Este chat no existe o fue eliminado."}
-        </p>
-        <Link to="/mensajes" className="font-bold text-primary">
-          Volver a mensajes
-        </Link>
+
+  return (
+    <div className="flex h-full overflow-hidden">
+      <ChatSidebar activeId={chatId} />
+      <div className="min-w-0 flex-1 overflow-hidden">
+        {!chat ? (
+          <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
+            {interactionBlocked.has(blockedOwner) && <UserRoundX className="size-10 text-muted-foreground" />}
+            <p className={interactionBlocked.has(blockedOwner) ? "font-display text-lg font-bold" : "text-sm text-muted-foreground"}>
+              {interactionBlocked.has(blockedOwner) ? "Usuario no encontrado" : "Este chat no existe o fue eliminado."}
+            </p>
+            <Link to="/mensajes" className="font-bold text-primary">
+              Volver a mensajes
+            </Link>
+          </div>
+        ) : (
+          <ChatView chat={chat} />
+        )}
       </div>
-    );
-  }
-  return <ChatView chat={chat} />;
+    </div>
+  );
 }
 
-function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
+function ChatSidebar({ activeId }: { activeId: string }) {
+  const { chats } = useKrona();
+  const [q, setQ] = useState("");
+  const sorted = [...chats].sort(
+    (a, b) => Number(b.kind === "clan") - Number(a.kind === "clan") || b.unread - a.unread,
+  );
+
+  return (
+    <aside className="no-scrollbar hidden h-full w-[340px] shrink-0 overflow-y-auto border-r border-border px-4 pb-6 md:block">
+      <ScreenTitle>Mensajes</ScreenTitle>
+      <div className="relative mt-4">
+        <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <input
+          className={cn(inputClass, "rounded-full pl-10")}
+          placeholder="Buscar chats"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          aria-label="Buscar chats"
+        />
+      </div>
+      <ul className="mt-4 space-y-1">
+        {sorted.map((c) => (
+          <SidebarChatRow key={c.id} chat={c} query={q} active={c.id === activeId} />
+        ))}
+      </ul>
+    </aside>
+  );
+}
+
+function SidebarChatRow({ chat, query, active }: { chat: Chat; query: string; active: boolean }) {
+  const { artist, myClanId, deleteChat } = useKrona();
+  const canDelete = chat.kind !== "clan" || chat.clanId !== myClanId;
+  const meta = useChatMeta(chat);
+  if (query && !meta.title.toLowerCase().includes(query.toLowerCase())) return null;
+  const last = chat.messages.at(-1);
+  const lastAuthor =
+    last && last.from !== "me" && chat.kind === "clan"
+      ? `${artist(last.from).name.split(" ")[0]}: `
+      : last?.from === "me"
+        ? "Tú: "
+        : "";
+
+  return (
+    <li className="flex items-center gap-1">
+      <Link
+        to="/mensajes/$chatId"
+        params={{ chatId: chat.id }}
+        className={cn(
+          "pressable flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2.5",
+          active ? "bg-card ring-1 ring-primary/40" : "hover:bg-card",
+        )}
+      >
+        <span className="relative">
+          {meta.clan ? (
+            <ClanBadge badge={meta.clan.badge} tone={meta.clan.tone} size={46} />
+          ) : meta.person ? (
+            <span className="relative block"><KAvatar artist={meta.person} size={46} /><OnlineDot online={artistOnline(meta.person)} className="absolute right-0.5 bottom-0.5" /></span>
+          ) : null}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-bold">
+              <span className="truncate">{meta.title}</span>
+              {chat.kind === "clan" && (
+                <span className="shrink-0 rounded-full bg-primary/15 px-1.5 text-[10px] font-black text-primary">
+                  CLAN
+                </span>
+              )}
+            </p>
+            <span className={cn("shrink-0 text-[11px]", chat.unread ? "font-bold text-primary" : "text-muted-foreground")}>
+              {last?.time}
+            </span>
+          </div>
+          <div className="mt-0.5 flex items-center justify-between gap-2">
+            <p className={cn("truncate text-xs", chat.unread ? "font-semibold text-foreground" : "text-muted-foreground")}>
+              {last ? `${lastAuthor}${last.text}` : "Empieza la conversación"}
+            </p>
+            {chat.unread > 0 && (
+              <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-black text-primary-foreground">
+                {chat.unread}
+              </span>
+            )}
+          </div>
+        </div>
+      </Link>
+      {canDelete && (
+        <button
+          type="button"
+          aria-label="Borrar chat"
+          onClick={() => deleteChat(chat.id)}
+          className="pressable flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-card hover:text-destructive"
+        >
+          <Trash2 className="size-4" />
+        </button>
+      )}
+    </li>
+  );
+}
+
+function ChatView({ chat }: { chat: Chat }) {
   const { artist, sendMessage, markRead, typing, clans, myClanId } = useKrona();
   const chatId = chat.id;
   const meta = useChatMeta(chat);
@@ -77,11 +183,11 @@ function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="glass z-10 flex shrink-0 items-center gap-3 border-b border-border px-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3">
+      <header className="glass z-10 flex shrink-0 items-center gap-3 border-b border-border px-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3 md:px-5">
         <Link
           to="/mensajes"
           aria-label="Volver"
-          className="pressable flex size-9 items-center justify-center rounded-full hover:bg-accent"
+          className="pressable flex size-9 items-center justify-center rounded-full hover:bg-accent md:hidden"
         >
           <ChevronLeft className="size-6" />
         </Link>
@@ -115,7 +221,7 @@ function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
         {meta.person && <SafetyActions id={chat.id} owner={meta.person.id} label={`Chat con ${meta.title}`} />}
       </header>
 
-      <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto px-3 py-4">
+      <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto px-3 py-4 md:px-6">
         <p className="pb-2 text-center text-[11px] font-semibold text-muted-foreground">Hoy</p>
         {chat.messages.map((m, i) => {
           const mine = m.from === "me";
@@ -142,7 +248,7 @@ function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
               )}
               <div
                 className={cn(
-                  "max-w-[78%] rounded-3xl px-4 py-2.5 text-sm",
+                  "max-w-[78%] rounded-3xl px-4 py-2.5 text-sm md:max-w-[60%]",
                   mine
                     ? "rounded-br-lg bg-primary text-primary-foreground"
                     : "rounded-bl-lg border border-border bg-card",
@@ -183,7 +289,7 @@ function ChatView({ chat }: { chat: import("@/lib/krona/data").Chat }) {
       </div>
 
       <form
-        className="flex shrink-0 gap-2 border-t border-border px-3 pt-3 pb-[max(env(safe-area-inset-bottom),3rem)]"
+        className="flex shrink-0 gap-2 border-t border-border px-3 pt-3 pb-[max(env(safe-area-inset-bottom),3rem)] md:px-6 md:pb-4"
         onSubmit={async (e) => {
           e.preventDefault();
           if (!text.trim() || busy || !canSend) return;

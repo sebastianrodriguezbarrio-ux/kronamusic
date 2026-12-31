@@ -12,6 +12,7 @@ import { interleaveAds, recommendFeed, sortFeed } from "@/lib/krona/rules";
 import { NativeFeedCard } from "@/components/krona/arena/NativeFeedCard";
 import { arenaFeed } from "@/lib/krona/arena";
 import { useKrona } from "@/lib/krona/store";
+import { useLastVisit } from "@/lib/krona/lastVisit";
 import { getSharedSong } from "@/lib/krona/share.functions";
 
 export const Route = createFileRoute("/")({
@@ -43,7 +44,8 @@ function Arena() {
   const [tab, setTab] = useState<"para-ti" | "demos" | "duelos">("para-ti");
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<string | null>(null);
-  const { songs, artist, listeningHistory, verified } = useKrona();
+  const { songs, artist, listeningHistory, verified, user } = useKrona();
+  const lastVisit = useLastVisit(user?.uid);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const { song: sharedSong } = Route.useSearch();
@@ -58,7 +60,7 @@ function Arena() {
     target?.scrollIntoView({ block: "start" });
   }, [tab, sharedSong, songs]);
   const candidates = arenaFeed(songs, tab === "demos");
-  const feed = (tab === "para-ti" ? recommendFeed(candidates, songs, listeningHistory, Date.now()) : sortFeed(candidates, Date.now()))
+  const feed = (tab === "para-ti" ? recommendFeed(candidates, songs, listeningHistory, Date.now(), lastVisit) : sortFeed(candidates, Date.now()))
     .filter((s) => matchesSearch(query, s.title, artist(s.artistId).name, artist(s.artistId).handle));
 
   return (
@@ -88,9 +90,7 @@ function Arena() {
               </p>
             )}
             {interleaveAds(feed, verified).map((entry) => entry.kind === "ad" ? (
-              <div key={`ad-${entry.slot}`} className="h-full snap-start md:pb-0">
-                <NativeFeedCard />
-              </div>
+              <NativeFeedCard key={`ad-${entry.slot}`} />
             ) : (
               <div key={entry.item.id} data-song-id={entry.item.id} className="h-full snap-start pb-3 md:pb-0">
                 <FeedCard

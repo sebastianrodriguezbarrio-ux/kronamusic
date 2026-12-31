@@ -24,6 +24,17 @@ describe("recomendaciones personales", () => {
   it("ignora likes, contadores inválidos y temas que ya no existen", () => {
     expect(recommendFeed(catalog.slice(1), catalog, { id: "listener", songIds: ["heard"], plays: { heard: -2, missing: 999, other: NaN } }, 10)[0]?.id).toBe("other");
   });
+  it("pone lo subido desde la última visita antes de los gustos, del más nuevo al más viejo", () => {
+    const items = [...catalog.slice(1), track("nuevo-a", "unknown", "Drill", 6), track("nuevo-b", "unknown", "Drill", 8)];
+    expect(recommendFeed(items, catalog, listener, 10, 5).map((s) => s.id)).toEqual(["nuevo-b", "nuevo-a", "artist", "genre", "other"]);
+  });
+  it("respeta los impulsos activos por encima de lo nuevo", () => {
+    const promoted = { ...track("promoted", "unknown", "Drill"), boostedAt: 5 };
+    expect(recommendFeed([track("nuevo", "unknown", "Drill", 8), promoted], catalog, listener, 10, 5).map((s) => s.id)).toEqual(["promoted", "nuevo"]);
+  });
+  it("sin visita anterior conserva el orden por gustos", () => {
+    expect(recommendFeed(catalog.slice(1), catalog, listener, 10, null).map((s) => s.id)).toEqual(["artist", "genre", "other"]);
+  });
   it("considera también artistas colaboradores de temas escuchados", () => {
     const collab = { ...track("collab", "main", "Trap"), collaborators: [{ id: "favorite" }] };
     expect(recommendFeed(catalog.slice(1), [...catalog, collab], { id: "listener", songIds: [], plays: { collab: 4 } }, 10)[0]?.id).toBe("artist");

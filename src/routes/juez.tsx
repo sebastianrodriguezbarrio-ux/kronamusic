@@ -86,7 +86,7 @@ function Juez() {
           <Syringe className="size-4" /> Inyectar corazones a un tema
         </KButton>
         {!mySongs.length && (
-          <p className="mt-2 text-xs text-muted-foreground">Publica un tema con el botón Lanzamiento para participar.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Publica un tema desde tu Perfil con «Nuevo lanzamiento» para participar.</p>
         )}
       </section>
 
