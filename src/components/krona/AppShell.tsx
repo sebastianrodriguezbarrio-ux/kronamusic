@@ -2,7 +2,7 @@ import { Notifications } from "./Notifications";
 import { WelcomeSheet } from "./WelcomeSheet";
 import { OfflineNotice } from "./OfflineNotice";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Crown, Flame, Medal, MessageCircle, Mic, Pause, Play, Trophy, Users, X, Heart, Headphones } from "lucide-react";
+import { Crown, Flame, Medal, MessageCircle, Pause, Play, Trophy, Users, X, Heart, Headphones } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { formatCount, formatTime, ME_ID } from "@/lib/krona/data";
@@ -17,13 +17,12 @@ import { StudioExpress } from "./StudioExpress";
 import { Coin, KAvatar } from "./ui";
 import { ApkDownloadLink } from "./AndroidUpdate";
 
-const NAV_TABS = [
+export const NAV_TABS = [
   { to: "/", label: "Arena", icon: Flame },
   { to: "/rankings", label: "Rankings", icon: Trophy },
   { to: "/juez", label: "Juez", icon: Crown },
   { to: "/liga", label: "Liga", icon: Medal },
   { to: "/comunidad", label: "Comunidad", icon: Users },
-  { to: "/estudio", label: "Estudio", icon: Mic },
   { to: "/mensajes", label: "Mensajes", icon: MessageCircle },
   { to: "/perfil", label: "Perfil", icon: null },
 ] as const;
@@ -228,7 +227,7 @@ function BottomNav({ pathname }: { pathname: string }) {
 
   return (
     <nav className="glass z-20 shrink-0 border-t border-border pb-[max(env(safe-area-inset-bottom),3rem)] md:hidden">
-      <ul className="grid grid-cols-8">
+      <ul className="grid grid-cols-7">
         {NAV_TABS.map((t) => {
           const active = t.to === "/" ? pathname === "/" : pathname.startsWith(t.to);
           const Icon = t.icon;
