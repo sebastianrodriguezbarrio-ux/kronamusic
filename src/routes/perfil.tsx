@@ -431,8 +431,8 @@ function Perfil() {
           )}
         </Sheet>
 
-        <div className="mt-6 grid grid-cols-2 gap-2 md:max-w-md" role="tablist" aria-label="Contenido del perfil"><KButton role="tab" aria-selected={profileTab === "temas"} variant={profileTab === "temas" ? "primary" : "soft"} onClick={() => setProfileTab("temas")}>Mis temas</KButton><KButton role="tab" aria-selected={profileTab === "estudio"} variant={profileTab === "estudio" ? "primary" : "soft"} onClick={() => setProfileTab("estudio")}>Estudio</KButton></div>
-        {profileTab === "estudio" ? <div className="mt-4" role="tabpanel" aria-label="Estudio"><StudioLibrary onOpen={(song) => { queueLibraryItem(krona.user?.uid ?? "test", song.id); void navigate({ to: "/estudio" }); }} /></div> : <>
+        <div className="mt-6 grid grid-cols-2 gap-2 md:max-w-md" role="tablist" aria-label="Contenido del perfil"><KButton role="tab" aria-selected={profileTab === "temas"} variant={profileTab === "temas" ? "primary" : "soft"} onClick={() => setProfileTab("temas")}>Mis temas</KButton><KButton role="tab" aria-selected={profileTab === "estudio"} variant={profileTab === "estudio" ? "primary" : "soft"} onClick={() => setProfileTab("estudio")}>Proyectos</KButton></div>
+        {profileTab === "estudio" ? <div className="mt-4" role="tabpanel" aria-label="Proyectos"><StudioLibrary onOpen={(song) => { queueLibraryItem(krona.user?.uid ?? "test", song.id); void navigate({ to: "/estudio" }); }} /></div> : <>
         <div className="mt-6 flex items-center justify-between">
           <h2 className="font-display text-sm font-bold">Mis temas</h2>
           <span className="text-xs text-muted-foreground">{mySongs.length} temas</span>
