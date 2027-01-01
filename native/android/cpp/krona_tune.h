@@ -61,9 +61,10 @@ inline double frameFreq(const std::vector<float>& med, double pos) {
     const double v = med[static_cast<size_t>(at)];
     return v >= 75 && v <= 900 ? v : 0;
 }
-inline double snapFrequency(double freq, int key, int scale) {
+const double NOTE_STICK = 0.3, MARK_PULL = 0.8;
+/** Nearest in-scale note (MIDI number). */
+inline double snapNote(double freq, int key, int scale) {
     static const int CHROMATIC[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, MAJOR[] = {0, 2, 4, 5, 7, 9, 11}, MINOR[] = {0, 2, 3, 5, 7, 8, 10};
-    if (!(freq > 0)) return freq;
     const int* notes = scale == 1 ? MAJOR : scale == 2 ? MINOR : CHROMATIC;
     const int count = scale == 1 || scale == 2 ? 7 : 12;
     bool allowed[12] = {false};
@@ -75,7 +76,7 @@ inline double snapFrequency(double freq, int key, int scale) {
         const double d = std::fabs(m - midi);
         if (d < bestDist) { bestDist = d; best = m; }
     }
-    return 440 * std::pow(2.0, (best - 69) / 12);
+    return best;
 }
 }  // namespace tune_detail
 
@@ -132,8 +133,13 @@ inline VoiceMap analyzeVoice(const float* input, size_t n, int rate) {
         const long lo = static_cast<long>(jsRound(chained ? last + period * 0.75 : static_cast<double>(pos)));
         const long hi = std::min(total, static_cast<long>(jsRound(chained ? last + period * 1.25 : pos + period)));
         if (lo >= hi) break;
-        long mark = lo; float peak = -INFINITY;
-        for (long i = lo; i < hi; i++) if (input[i] > peak) { peak = input[i]; mark = i; }
+        // Pulled towards one period after the previous mark, so grains never hop between two similar peaks.
+        const double expected = last + period, slope = chained ? MARK_PULL * std::max(static_cast<double>(input[last]), 0.0) / period : 0.0;
+        long mark = lo; double peak = -INFINITY;
+        for (long i = lo; i < hi; i++) {
+            const double score = static_cast<double>(input[i]) - slope * std::fabs(i - expected);
+            if (score > peak) { peak = score; mark = i; }
+        }
         map.marks.push_back(static_cast<int>(mark)); last = mark; pos = mark + 1;
     }
     return map;
@@ -153,16 +159,21 @@ inline std::vector<float> tuneVoice(const float* input, size_t n, int rate, cons
     std::fill(out.begin(), out.end(), 0.f);
     std::vector<float> norm(n, 0.f), weightAt(n);
     std::vector<uint8_t> span(down ? n : 0, 0);
-    double ratio = transpose; long j = 0; bool fresh = true;
+    double ratio = transpose, held = NAN; long j = 0; bool fresh = true;
     for (double center = 0; center < total && count;) {
         const double freq = frameFreq(map.med, center);
-        if (!freq) { center += HOP; ratio = transpose; fresh = true; continue; }
+        if (!freq) { center += HOP; ratio = transpose; fresh = true; held = NAN; continue; }
         const double period = rate / freq;
         while (j + 1 < count && std::fabs(map.marks[static_cast<size_t>(j + 1)] - center) <= std::fabs(map.marks[static_cast<size_t>(j)] - center)) j++;
         const long epoch = map.marks[static_cast<size_t>(j)];
         if (std::fabs(epoch - center) > 1.5 * period) { center += period; fresh = true; continue; }
         if (fresh) { center = static_cast<double>(epoch); fresh = false; }
-        const double target = std::pow(2.0, std::log2(snapFrequency(freq, s.key, s.scale) / freq) * amount) * transpose;
+        // Stay on the held note until another one is clearly nearer: no trembling at the edge between two notes.
+        const double midi = 69 + 12 * std::log2(freq / 440);
+        double note = snapNote(freq, s.key, s.scale);
+        if (!std::isnan(held) && note != held && std::fabs(midi - held) - std::fabs(midi - note) < NOTE_STICK) note = held;
+        held = note;
+        const double target = std::pow(2.0, std::log2(440 * std::pow(2.0, (note - 69) / 12) / freq) * amount) * transpose;
         ratio += (target - ratio) * speed;
         const long radius = static_cast<long>(std::ceil(period)), at = static_cast<long>(jsRound(center));
         for (long i = -radius; i <= radius; i++) {

@@ -501,9 +501,10 @@ export function trackChainParams(t: Pick<StudioTrack, "fx">) {
     limitThreshold: limit ? -1.5 - 10.5 * limit : -1.5,
   };
 }
-/** Undo/redo stacks; capped so long sessions do not keep every buffer forever. */
+/** Undo/redo stacks; capped so long sessions do not keep every replaced take in memory. */
+export const HISTORY_LIMIT = 10;
 export interface History<T> { past: T[]; future: T[] }
-export function pushHistory<T>(h: History<T>, current: T, limit = 40): History<T> {
+export function pushHistory<T>(h: History<T>, current: T, limit = HISTORY_LIMIT): History<T> {
   return { past: [...h.past, current].slice(-limit), future: [] };
 }
 export function undoHistory<T>(h: History<T>, current: T): { h: History<T>; value: T } | null {

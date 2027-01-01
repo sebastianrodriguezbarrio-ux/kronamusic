@@ -63,6 +63,11 @@ describe("estudio multipista", () => {
     expect(redoHistory(h, 1)?.value).toBe(2);
     expect(undoHistory({ past: [], future: [] }, 1)).toBeNull();
   });
+  it("Deshacer conserva solo los últimos 10 pasos para no llenar la memoria", () => {
+    let h: { past: number[]; future: number[] } = { past: [], future: [] };
+    for (let i = 1; i <= 25; i++) h = pushHistory(h, i);
+    expect(h.past).toEqual([16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
+  });
   it("de-esser, compresor y limitador apagados no alteran la señal", () => {
     const p = trackChainParams({ fx: { ...initialTracks()[0]!.fx } });
     expect(p).toEqual({ deessGain: -0, compThreshold: -0, compRatio: 1, makeup: 1, limitThreshold: -1.5 });

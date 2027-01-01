@@ -10,9 +10,8 @@ const SCALES: Record<Scale, number[]> = {
 /** Pitch classes (0..11) allowed by a key and scale. */
 export function scaleNotes(key: number, scale: Scale): number[] { return SCALES[scale].map((n) => (n + key) % 12); }
 
-/** Nearest in-scale frequency for a detected frequency (key = root 0..11, C = 0). */
-export function snapFrequency(freq: number, key = 0, scale: Scale = "cromatica"): number {
-  if (!(freq > 0)) return freq;
+/** Nearest in-scale note (MIDI number) for a detected frequency (key = root 0..11, C = 0). */
+export function snapNote(freq: number, key = 0, scale: Scale = "cromatica"): number {
   const midi = 69 + 12 * Math.log2(freq / 440);
   const allowed = SCALES[scale].map((s) => (s + key) % 12);
   let best = Math.round(midi);
@@ -22,8 +21,18 @@ export function snapFrequency(freq: number, key = 0, scale: Scale = "cromatica")
     const d = Math.abs(m - midi);
     if (d < bestDist) { bestDist = d; best = m; }
   }
-  return 440 * 2 ** ((best - 69) / 12);
+  return best;
 }
+/** Nearest in-scale frequency for a detected frequency (key = root 0..11, C = 0). */
+export function snapFrequency(freq: number, key = 0, scale: Scale = "cromatica"): number {
+  if (!(freq > 0)) return freq;
+  return 440 * 2 ** ((snapNote(freq, key, scale) - 69) / 12);
+}
+/** How much nearer (in semitones) another note must be before K-Tune leaves the note it is holding:
+ * a voice sitting between two notes stays on one instead of flickering between both. */
+export const NOTE_STICK = 0.3;
+/** How strongly a pitch mark prefers to land exactly one period after the previous one. */
+const MARK_PULL = 0.8;
 
 /** Band-limited YIN pitch detection (75..900 Hz vocal range); returns 0 when no clear voice pitch. */
 export function detectPitch(buf: Float32Array, sampleRate: number): number {
@@ -121,8 +130,8 @@ export function analyzeVoice(input: Float32Array, sampleRate: number): VoiceMap 
     }
     med[f] = v;
   }
-  // 3) Chained pitch marks: each mark is searched one period after the previous one,
-  // so grains never hop between two similar peaks of the same cycle.
+  // 3) Chained pitch marks: each mark is searched one period after the previous one and pulled towards
+  // that exact spot, so grains never hop between two similar peaks of the same cycle (a cracking voice).
   const marks: number[] = [];
   for (let pos = 0, last = -1; frames && pos < input.length;) {
     const freq = frameFreq(med, pos);
@@ -131,8 +140,12 @@ export function analyzeVoice(input: Float32Array, sampleRate: number): VoiceMap 
     const chained = last >= 0 && pos - last < 2 * period;
     const lo = Math.round(chained ? last + period * 0.75 : pos), hi = Math.min(input.length, Math.round(chained ? last + period * 1.25 : pos + period));
     if (lo >= hi) break;
+    const expected = last + period, slope = chained ? MARK_PULL * Math.max(input[last]!, 0) / period : 0;
     let mark = lo, peak = -Infinity;
-    for (let i = lo; i < hi; i++) if (input[i]! > peak) { peak = input[i]!; mark = i; }
+    for (let i = lo; i < hi; i++) {
+      const score = input[i]! - slope * Math.abs(i - expected);
+      if (score > peak) { peak = score; mark = i; }
+    }
     marks.push(mark); last = mark; pos = mark + 1;
   }
   return { med, marks: Int32Array.from(marks) };
@@ -159,16 +172,21 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
   const norm = new Float32Array(input.length);
   // Lowered voices leave gaps between grains; `span` marks them as voiced so the raw take never leaks in.
   const span = down ? new Uint8Array(input.length) : null;
-  let ratio = transpose, j = 0, fresh = true;
+  let ratio = transpose, j = 0, fresh = true, held = NaN;
   for (let center = 0; center < input.length && marks.length;) {
     const freq = freqAt(center);
-    if (!freq) { center += hop; ratio = transpose; fresh = true; continue; }
+    if (!freq) { center += hop; ratio = transpose; fresh = true; held = NaN; continue; }
     const period = sampleRate / freq;
     while (j + 1 < marks.length && Math.abs(marks[j + 1]! - center) <= Math.abs(marks[j]! - center)) j++;
     const epoch = marks[j]!;
     if (Math.abs(epoch - center) > 1.5 * period) { center += period; fresh = true; continue; }
     if (fresh) { center = epoch; fresh = false; }
-    const target = 2 ** (Math.log2(snapFrequency(freq, key, scale) / freq) * amount) * transpose;
+    // Stay on the held note until another one is clearly nearer: no trembling at the edge between two notes.
+    const midi = 69 + 12 * Math.log2(freq / 440);
+    let note = snapNote(freq, key, scale);
+    if (held === held && note !== held && Math.abs(midi - held) - Math.abs(midi - note) < NOTE_STICK) note = held;
+    held = note;
+    const target = 2 ** (Math.log2(440 * 2 ** ((note - 69) / 12) / freq) * amount) * transpose;
     ratio += (target - ratio) * speed;
     const radius = Math.ceil(period), at = Math.round(center);
     for (let i = -radius; i <= radius; i++) {
@@ -202,9 +220,8 @@ export function autotune(input: Float32Array, sampleRate: number, opts: { key?: 
     prevIn = x; prevOut = y;
     out[i] = y * w[i]! + x * (1 - w[i]!);
   }
-  let m = tuneCache.get(input);
-  if (!m) { m = new Map(); tuneCache.set(input, m); }
-  m.set(cacheKey, out);
+  // One result per take: earlier knob positions are dropped so they do not pile up in memory.
+  tuneCache.set(input, new Map([[cacheKey, out]]));
   return out;
 }
 
